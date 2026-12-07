@@ -536,7 +536,7 @@ function animate() {
   ) * speed * dt;
 
   player.position.z += (
-    -Math.cos(yaw) * forward +
+    -Math.cos(yaw) * forward -
     Math.sin(yaw) * strafe
   ) * speed * dt;
 
