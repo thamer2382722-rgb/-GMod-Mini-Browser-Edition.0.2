@@ -395,9 +395,9 @@ function animate() {
     Math.sin(yaw) * strafe
   ) * speed * dt;
 
-  // NEW: Rotate the character with the camera in third-person.
+  // Rotate character with camera and correct its model orientation.
   if (cameraMode === 'third') {
-    player.rotation.y = yaw;
+    player.rotation.y = yaw + Math.PI / 2;
   }
 
   if (keys.has('Space')) {
@@ -449,4 +449,3 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
-  
