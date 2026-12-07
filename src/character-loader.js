@@ -1,5 +1,21 @@
-
 import * as THREE from 'three';
+
+const DEFAULT_HEIGHT = 1.8;
+
+// Frames (counted from entering third-person) at which the
+// character's real height is re-measured. Re-measuring lets the
+// skeleton settle into its animated pose before we trust the number.
+const REMEASURE_FRAMES = [0, 30, 120];
+
+const _box = new THREE.Box3();
+const _size = new THREE.Vector3();
+const _target = new THREE.Vector3();
+const _direction = new THREE.Vector3();
+
+let measuredBody = null;
+let measuredHeight = DEFAULT_HEIGHT;
+let framesSinceMeasureStart = 0;
+let wasThird = false;
 
 /**
  * Fits the GLB character to the player's height
@@ -77,6 +93,26 @@ export function integrateCharacter(
   };
 }
 
+/**
+ * Measures the character's real, currently rendered height
+ * (skinning included). Returns null if it can't be measured.
+ */
+function measureBodyHeight(body) {
+  body.updateWorldMatrix(true, true);
+
+  _box.setFromObject(body, true);
+
+  if (_box.isEmpty()) return null;
+
+  _box.getSize(_size);
+
+  if (!Number.isFinite(_size.y) || _size.y <= 0.000001) {
+    return null;
+  }
+
+  return _size.y;
+}
+
 export function updateCameraMode(
   camera,
   {
@@ -95,28 +131,59 @@ export function updateCameraMode(
     body.visible = third;
   }
 
-  const target = new THREE.Vector3(
-  feet.x,
-  feet.y + 1.65,
-  feet.z
-);
-
   if (third) {
-    const direction = new THREE.Vector3(
-      -Math.sin(yaw) * Math.cos(pitch),
-      Math.sin(pitch),
-      -Math.cos(yaw) * Math.cos(pitch)
-    ).normalize();
+    // Start measuring again whenever the body changes
+    // or we have just switched into third-person.
+    if (body !== measuredBody || !wasThird) {
+      measuredBody = body;
+      measuredHeight = DEFAULT_HEIGHT;
+      framesSinceMeasureStart = 0;
+    }
 
-    camera.position.copy(target);
-    camera.position.addScaledVector(direction, -distance);
+    if (body && REMEASURE_FRAMES.includes(framesSinceMeasureStart)) {
+      const height = measureBodyHeight(body);
+
+      if (height) {
+        measuredHeight = height;
+      }
+    }
+
+    framesSinceMeasureStart++;
+
+    // Back up far enough that the whole character fits on screen,
+    // but never closer than the requested distance.
+    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const fitDistance = (measuredHeight * 0.65) / Math.tan(halfFov);
+    const cameraDistance = Math.max(distance, fitDistance);
+
+    // Aim at the middle of the body so head and feet both fit.
+    _target.set(
+      feet.x,
+      feet.y + measuredHeight * 0.6,
+      feet.z
+    );
+
+    _direction
+      .set(
+        -Math.sin(yaw) * Math.cos(pitch),
+        Math.sin(pitch),
+        -Math.cos(yaw) * Math.cos(pitch)
+      )
+      .normalize();
+
+    camera.position.copy(_target);
+    camera.position.addScaledVector(_direction, -cameraDistance);
     camera.position.y = Math.max(camera.position.y, 0.25);
-    camera.lookAt(target);
+    camera.lookAt(_target);
   } else {
-    camera.position.copy(target);
+    _target.set(feet.x, feet.y + eyeHeight, feet.z);
+
+    camera.position.copy(_target);
     camera.rotation.order = 'YXZ';
     camera.rotation.set(pitch, yaw, 0);
   }
 
+  wasThird = third;
+
   camera.updateMatrixWorld(true);
-      }
+}
