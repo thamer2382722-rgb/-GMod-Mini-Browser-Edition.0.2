@@ -1,13 +1,241 @@
-* { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #87b9e8; font-family: system-ui, sans-serif; touch-action: none; }
-canvas { display: block; width: 100%; height: 100%; }
-#startup { position: fixed; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 13px; border-radius: 8px; background: #111c; color: white; font-size: 13px; white-space: nowrap; }
-#help { position: fixed; z-index: 4; left: 12px; bottom: 12px; color: white; background: #1119; padding: 7px 10px; border-radius: 7px; font-size: 12px; }
-#crosshair { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); color: white; font-size: 22px; text-shadow: 0 1px 4px #000; pointer-events: none; }
-#loading { position: fixed; inset: 0; display: grid; place-items: center; color: white; background: #182331; z-index: 10; }
-#touch-ui { display: none; position: fixed; inset: 0; z-index: 6; pointer-events: none; }
-#move-pad { position: absolute; left: 22px; bottom: 28px; width: 132px; height: 132px; border-radius: 50%; background: #ffffff30; border: 2px solid #ffffff80; pointer-events: auto; }
-#stick { position: absolute; left: 41px; top: 41px; width: 46px; height: 46px; border-radius: 50%; background: #ffffffa8; border: 1px solid white; }
-#look-pad { position: absolute; right: 0; top: 15%; width: 52%; height: 65%; pointer-events: auto; }
-#jump { position: absolute; right: 25px; bottom: 35px; width: 76px; height: 76px; border-radius: 50%; border: 2px solid white; color: white; background: #233d66aa; font-weight: 700; pointer-events: auto; }
-@media (pointer: coarse) { #touch-ui { display: block; } #help { display: none; } #crosshair { opacity: .7; } }
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #87b9e8;
+  font-family: system-ui, sans-serif;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Startup message */
+#startup {
+  position: fixed;
+  z-index: 5;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 13px;
+  border-radius: 8px;
+  background: #111c;
+  color: white;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Help text */
+#help {
+  position: fixed;
+  z-index: 4;
+  left: 12px;
+  bottom: 12px;
+  color: white;
+  background: #1119;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+/* Crosshair */
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: white;
+  font-size: 22px;
+  text-shadow: 0 1px 4px #000;
+  pointer-events: none;
+}
+
+/* Top toolbar */
+#toolbar {
+  position: fixed;
+  z-index: 8;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+#toolbar button {
+  pointer-events: auto;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #79c8ff88;
+  border-radius: 14px;
+  color: #dff5ff;
+  background: linear-gradient(
+    145deg,
+    #233d58ee,
+    #101d30ee
+  );
+  box-shadow:
+    0 4px 14px #0007,
+    inset 0 1px 1px #ffffff30,
+    0 0 12px #42aaff30;
+  font-size: 14px;
+  font-weight: 800;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+#toolbar button:active {
+  transform: scale(0.88);
+  background: #2876a8;
+  box-shadow: 0 0 20px #42aaff99;
+}
+
+/* Special camera button */
+#camera-toggle {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  padding: 0;
+  border: 1px solid #75d4ff;
+  border-radius: 18px;
+  color: #a9e7ff;
+  font-size: 25px;
+  background: linear-gradient(
+    145deg,
+    #285a7c,
+    #10253d
+  );
+  box-shadow:
+    0 0 8px #45baff88,
+    0 0 22px #279bff55,
+    inset 0 1px 2px #ffffff55;
+}
+
+#camera-toggle:active {
+  transform: scale(0.86) rotate(-5deg);
+  box-shadow:
+    0 0 12px #70d8ff,
+    0 0 30px #279bffbb;
+}
+
+/* Loading screen */
+#loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #182331;
+  z-index: 10;
+}
+
+/* Mobile controls */
+#touch-ui {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+#move-pad {
+  position: absolute;
+  left: 22px;
+  bottom: 28px;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: #ffffff30;
+  border: 2px solid #ffffff80;
+  pointer-events: auto;
+}
+
+#stick {
+  position: absolute;
+  left: 41px;
+  top: 41px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #ffffffa8;
+  border: 1px solid white;
+}
+
+#look-pad {
+  position: absolute;
+  right: 0;
+  top: 15%;
+  width: 52%;
+  height: 65%;
+  pointer-events: auto;
+}
+
+#jump,
+#spawn,
+#grab {
+  position: absolute;
+  right: 25px;
+  bottom: 35px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid white;
+  color: white;
+  background: #233d66cc;
+  font-weight: 800;
+  pointer-events: auto;
+}
+
+#spawn {
+  right: 110px;
+}
+
+#grab {
+  right: 25px;
+  bottom: 125px;
+}
+
+/* Phone screens */
+@media (pointer: coarse) {
+  #touch-ui {
+    display: block;
+  }
+
+  #help {
+    display: none;
+  }
+
+  #crosshair {
+    opacity: 0.7;
+  }
+
+  #toolbar {
+    top: max(12px, env(safe-area-inset-top));
+    right: 12px;
+  }
+
+  #toolbar button:not(#camera-toggle) {
+    display: none;
+  }
+
+  #camera-toggle {
+    display: grid;
+    place-items: center;
+  }
+}
