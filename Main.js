@@ -1,3 +1,4 @@
+
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
@@ -140,6 +141,39 @@ player.add(placeholder);
 
 let characterBody = placeholder;
 
+// Character animation state
+let characterMixer = null;
+let characterActions = {};
+let currentCharacterAction = null;
+
+function findAnimation(clips, keywords) {
+  return clips.find((clip) => {
+    const name = clip.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    return keywords.some((keyword) => name.includes(keyword));
+  });
+}
+
+function playCharacterAnimation(name) {
+  const nextAction = characterActions[name] || null;
+
+  if (nextAction === currentCharacterAction) return;
+
+  if (currentCharacterAction) {
+    currentCharacterAction.fadeOut(0.18);
+  }
+
+  currentCharacterAction = nextAction;
+
+  if (currentCharacterAction) {
+    currentCharacterAction.reset();
+    currentCharacterAction.setEffectiveTimeScale(1);
+    currentCharacterAction.setEffectiveWeight(1);
+    currentCharacterAction.fadeIn(0.18);
+    currentCharacterAction.play();
+  }
+}
+
 // Loading screen
 const loadingScreen = document.getElementById('loading');
 
@@ -162,9 +196,9 @@ function finishLoading() {
 
 loadingTimeout = setTimeout(finishLoading, 10000);
 
-// Load character
+// Load the NEW rigged character
 new GLTFLoader().load(
-  './public/models/character.glb',
+  './public/models/character_rigged.glb',
 
   (gltf) => {
     try {
@@ -173,7 +207,7 @@ new GLTFLoader().load(
         gltf.scene,
         [placeholder],
         1.8,
-        -Math.PI / 2
+        Math.PI / 2
       );
 
       characterBody = result.holder;
@@ -185,7 +219,38 @@ new GLTFLoader().load(
         }
       });
 
-      console.info('Character loaded successfully:', result);
+      // Set up animations from the GLB file
+      characterMixer = new THREE.AnimationMixer(gltf.scene);
+
+      const clips = gltf.animations || [];
+
+      const walkClip = findAnimation(clips, ['walk']);
+      const runClip = findAnimation(clips, ['run']);
+      const jumpClip = findAnimation(clips, ['jump']);
+      const idleClip = findAnimation(clips, ['idle', 'stand']);
+
+      if (walkClip) {
+        characterActions.walk = characterMixer.clipAction(walkClip);
+      }
+
+      if (runClip) {
+        characterActions.run = characterMixer.clipAction(runClip);
+      }
+
+      if (jumpClip) {
+        characterActions.jump = characterMixer.clipAction(jumpClip);
+      }
+
+      if (idleClip) {
+        characterActions.idle = characterMixer.clipAction(idleClip);
+      }
+
+      console.info(
+        'Rigged character loaded. Animation clips:',
+        clips.map((clip) => clip.name)
+      );
+
+      console.info('Available character actions:', Object.keys(characterActions));
 
     } catch (error) {
       console.error('Character setup failed:', error);
@@ -198,8 +263,8 @@ new GLTFLoader().load(
   undefined,
 
   (error) => {
-    console.error('Could not load character.glb:', error);
-    console.info('Using placeholder character.');
+    console.error('Could not load character_rigged.glb:', error);
+    console.info('Check that the rigged model exists in public/models/.');
     finishLoading();
   }
 );
@@ -407,7 +472,11 @@ function animate() {
     ? strafeInput / inputLength
     : strafeInput;
 
-  const speed = 5.5;
+  const isMoving = inputLength > 0.08;
+  const isRunning =
+    keys.has('ShiftLeft') || keys.has('ShiftRight');
+
+  const speed = isRunning ? 8 : 5.5;
 
   // Move relative to camera direction
   player.position.x += (
@@ -437,6 +506,24 @@ function animate() {
     player.position.y = 0;
     verticalVelocity = 0;
     grounded = true;
+  }
+
+  // Choose the appropriate character animation
+  if (!grounded) {
+    playCharacterAnimation('jump');
+  } else if (isMoving && isRunning) {
+    playCharacterAnimation(
+      characterActions.run ? 'run' : 'walk'
+    );
+  } else if (isMoving) {
+    playCharacterAnimation('walk');
+  } else {
+    playCharacterAnimation('idle');
+  }
+
+  // Update character animation mixer
+  if (characterMixer) {
+    characterMixer.update(dt);
   }
 
   pitch = THREE.MathUtils.clamp(pitch, -1.25, 1.25);
