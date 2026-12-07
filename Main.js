@@ -6,7 +6,10 @@ import {
   updateCameraMode
 } from './character-loader.js';
 
-// Scene
+// =====================================
+// SCENE
+// =====================================
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x91c4ed);
 scene.fog = new THREE.Fog(0x91c4ed, 65, 180);
@@ -19,15 +22,23 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.rotation.order = 'YXZ';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance'
+});
+
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+
 document.body.appendChild(renderer.domElement);
 
-// Lighting
+// =====================================
+// LIGHTING
+// =====================================
+
 scene.add(new THREE.HemisphereLight(0xd9edff, 0x65744b, 2));
 
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -40,7 +51,10 @@ sun.shadow.camera.top = 55;
 sun.shadow.camera.bottom = -55;
 scene.add(sun);
 
-// Materials and world
+// =====================================
+// WORLD
+// =====================================
+
 const mat = (color, roughness = 1) =>
   new THREE.MeshStandardMaterial({ color, roughness });
 
@@ -52,11 +66,11 @@ const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(180, 180),
   grassMat
 );
+
 floor.rotation.x = Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-// Flatgrass-inspired blockout, not the original BSP map.
 function box(x, y, z, sx, sy, sz, material) {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(sx, sy, sz),
@@ -71,11 +85,13 @@ function box(x, y, z, sx, sy, sz, material) {
   return mesh;
 }
 
+// Flatgrass-inspired blockout
 box(0, 0.5, -24, 14, 1, 10, concreteMat);
 box(-17, 1.5, -12, 10, 3, 10, brickMat);
 box(18, 1.5, -17, 12, 3, 8, concreteMat);
 box(0, 0.3, 18, 24, 0.6, 3, concreteMat);
 
+// Water
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(18, 12),
   new THREE.MeshStandardMaterial({
@@ -85,6 +101,7 @@ const water = new THREE.Mesh(
     roughness: 0.25
   })
 );
+
 water.rotation.x = -Math.PI / 2;
 water.position.set(28, 0.04, 18);
 scene.add(water);
@@ -94,11 +111,12 @@ const spawnPad = new THREE.Mesh(
   new THREE.CylinderGeometry(2.5, 2.5, 0.18, 32),
   mat(0xb9b9b9)
 );
+
 spawnPad.position.set(0, 0.09, 7);
 spawnPad.receiveShadow = true;
 scene.add(spawnPad);
 
-// Simple props
+// Props
 const props = [];
 
 for (let i = 0; i < 9; i++) {
@@ -126,7 +144,10 @@ for (let i = 0; i < 9; i++) {
   });
 }
 
-// Player
+// =====================================
+// PLAYER
+// =====================================
+
 const player = new THREE.Group();
 player.position.set(0, 0, 7);
 scene.add(player);
@@ -135,13 +156,17 @@ const placeholder = new THREE.Mesh(
   new THREE.CapsuleGeometry(0.38, 0.9, 4, 8),
   mat(0x405e8c)
 );
+
 placeholder.position.y = 0.95;
 placeholder.castShadow = true;
 player.add(placeholder);
 
 let characterBody = placeholder;
 
-// Character animation state
+// =====================================
+// ANIMATIONS
+// =====================================
+
 let characterMixer = null;
 let characterActions = {};
 let currentCharacterAction = null;
@@ -174,7 +199,10 @@ function playCharacterAnimation(name) {
   }
 }
 
-// Loading screen
+// =====================================
+// LOADING SCREEN
+// =====================================
+
 const loadingScreen = document.getElementById('loading');
 
 let loadingFinished = false;
@@ -194,10 +222,19 @@ function finishLoading() {
   }
 }
 
+// Safety timeout
 loadingTimeout = setTimeout(finishLoading, 10000);
 
-// Load the NEW rigged character
-new GLTFLoader().load(
+// Start gameplay immediately
+finishLoading();
+
+// =====================================
+// LOAD CHARACTER IN BACKGROUND
+// =====================================
+
+const gltfLoader = new GLTFLoader();
+
+gltfLoader.load(
   './public/models/character_rigged.glb',
 
   (gltf) => {
@@ -219,7 +256,6 @@ new GLTFLoader().load(
         }
       });
 
-      // Set up animations from the GLB file
       characterMixer = new THREE.AnimationMixer(gltf.scene);
 
       const clips = gltf.animations || [];
@@ -246,30 +282,31 @@ new GLTFLoader().load(
       }
 
       console.info(
-        'Rigged character loaded. Animation clips:',
+        'Character loaded. Animations:',
         clips.map((clip) => clip.name)
       );
 
-      console.info('Available character actions:', Object.keys(characterActions));
+      console.info(
+        'Available actions:',
+        Object.keys(characterActions)
+      );
 
     } catch (error) {
       console.error('Character setup failed:', error);
-      console.info('Using placeholder character.');
     }
-
-    finishLoading();
   },
 
   undefined,
 
   (error) => {
     console.error('Could not load character_rigged.glb:', error);
-    console.info('Check that the rigged model exists in public/models/.');
-    finishLoading();
   }
 );
 
-// Controls
+// =====================================
+// CONTROLS
+// =====================================
+
 const keys = new Set();
 
 addEventListener('keydown', (event) => {
@@ -343,7 +380,7 @@ if (lookPad) {
   lookPad.addEventListener('pointercancel', releaseLook);
 }
 
-// Mobile movement joystick
+// Mobile joystick
 const movePad = document.getElementById('move-pad');
 const stick = document.getElementById('stick');
 
@@ -400,7 +437,10 @@ if (movePad) {
   movePad.addEventListener('pointercancel', releaseMove);
 }
 
-// Jump
+// =====================================
+// JUMP
+// =====================================
+
 function jump() {
   if (grounded) {
     verticalVelocity = 7.2;
@@ -413,7 +453,10 @@ document.getElementById('jump')?.addEventListener(
   jump
 );
 
-// Camera button: first-person / third-person
+// =====================================
+// CAMERA TOGGLE
+// =====================================
+
 const cameraButton =
   document.getElementById('camera-toggle') ||
   document.getElementById('view');
@@ -443,7 +486,10 @@ if (cameraButton) {
   updateCameraButton();
 }
 
-// Game loop
+// =====================================
+// GAME LOOP
+// =====================================
+
 const clock = new THREE.Clock();
 
 function animate() {
@@ -461,7 +507,6 @@ function animate() {
     (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) +
     moveX;
 
-  // Normalize diagonal movement
   const inputLength = Math.hypot(forwardInput, strafeInput);
 
   const forward = inputLength > 1
@@ -473,12 +518,13 @@ function animate() {
     : strafeInput;
 
   const isMoving = inputLength > 0.08;
+
   const isRunning =
     keys.has('ShiftLeft') || keys.has('ShiftRight');
 
   const speed = isRunning ? 8 : 5.5;
 
-  // Move relative to camera direction
+  // Movement
   player.position.x += (
     -Math.sin(yaw) * forward +
     Math.cos(yaw) * strafe
@@ -489,11 +535,12 @@ function animate() {
     Math.sin(yaw) * strafe
   ) * speed * dt;
 
-  // Rotate character with camera
+  // Character direction
   if (cameraMode === 'third') {
     player.rotation.y = yaw;
   }
 
+  // Keyboard jump
   if (keys.has('Space')) {
     jump();
   }
@@ -508,7 +555,7 @@ function animate() {
     grounded = true;
   }
 
-  // Choose the appropriate character animation
+  // Animation selection
   if (!grounded) {
     playCharacterAnimation('jump');
   } else if (isMoving && isRunning) {
@@ -521,14 +568,14 @@ function animate() {
     playCharacterAnimation('idle');
   }
 
-  // Update character animation mixer
+  // Animation update
   if (characterMixer) {
     characterMixer.update(dt);
   }
 
   pitch = THREE.MathUtils.clamp(pitch, -1.25, 1.25);
 
-  // Update camera
+  // Camera
   updateCameraMode(camera, {
     mode: cameraMode,
     feet: player.position,
@@ -539,7 +586,7 @@ function animate() {
     body: characterBody
   });
 
-  // Simple prop gravity and floor collision
+  // Prop gravity
   for (const prop of props) {
     prop.vy -= 12 * dt;
     prop.mesh.position.y += prop.vy * dt;
@@ -555,7 +602,10 @@ function animate() {
 
 animate();
 
-// Resize
+// =====================================
+// RESIZE
+// =====================================
+
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
