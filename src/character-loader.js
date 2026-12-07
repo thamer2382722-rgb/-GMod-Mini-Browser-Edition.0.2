@@ -96,10 +96,10 @@ export function updateCameraMode(
   }
 
   const target = new THREE.Vector3(
-    feet.x,
-    feet.y + eyeHeight,
-    feet.z
-  );
+  feet.x,
+  feet.y + 1.65,
+  feet.z
+);
 
   if (third) {
     const direction = new THREE.Vector3(
