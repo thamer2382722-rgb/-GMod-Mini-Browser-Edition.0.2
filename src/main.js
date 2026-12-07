@@ -144,12 +144,24 @@ let characterLoaded = false;
 // Character loading
 const loadingScreen = document.getElementById('loading');
 
+let loadingFinished = false;
+let loadingTimeout;
+
 function finishLoading() {
+  if (loadingFinished) return;
+
+  loadingFinished = true;
+
+  if (loadingTimeout) {
+    clearTimeout(loadingTimeout);
+  }
+
   if (loadingScreen) {
     loadingScreen.style.display = 'none';
   }
 }
 
+loadingTimeout = setTimeout(finishLoading, 10000);
 new GLTFLoader().load(
   './public/models/character.glb',
 
