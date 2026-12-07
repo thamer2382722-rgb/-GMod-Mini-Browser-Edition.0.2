@@ -239,3 +239,44 @@ canvas {
     place-items: center;
   }
 }
+
+  
+/* EPIC NEON GREEN CAMERA BUTTON */
+#camera-toggle {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  min-width: 58px;
+  padding: 0;
+  border: 2px solid #62ff91;
+  border-radius: 19px;
+  color: #baffce;
+  font-size: 27px;
+  background: linear-gradient(
+    145deg,
+    #145c35,
+    #071f16
+  );
+  box-shadow:
+    0 0 8px #39ff78,
+    0 0 18px #20ff65aa,
+    0 0 35px #00e85b66,
+    inset 0 0 12px #43ff8844,
+    inset 0 1px 3px #ffffff66;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#camera-toggle:active {
+  transform: scale(0.85);
+  background: linear-gradient(
+    145deg,
+    #27b85b,
+    #06401f
+  );
+  box-shadow:
+    0 0 15px #62ff91,
+    0 0 35px #20ff65,
+    inset 0 0 15px #baffce;
+  }
