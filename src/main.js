@@ -243,7 +243,7 @@ gltfLoader.load(
         gltf.scene,
         [placeholder],
         1.8,
-        Math.PI / 2
+        0
       );
 
       characterBody = result.holder;
