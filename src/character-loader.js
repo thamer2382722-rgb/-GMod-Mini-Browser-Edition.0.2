@@ -43,8 +43,8 @@ export function integrateCharacter(
   const holder = new THREE.Group();
   holder.name = 'characterModel';
 
-  // Rotate the character to correct its facing direction.
-  holder.rotation.y = yawOffset + Math.PI;
+  // Character facing direction: -180 degrees.
+  holder.rotation.y = yawOffset - Math.PI;
 
   holder.add(gltfScene);
 
@@ -119,5 +119,4 @@ export function updateCameraMode(
   }
 
   camera.updateMatrixWorld(true);
-       }
-      
+      }
