@@ -51,7 +51,7 @@ const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(180, 180),
   grassMat
 );
-floor.rotation.x = -Math.PI / 2;
+floor.rotation.x = Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
