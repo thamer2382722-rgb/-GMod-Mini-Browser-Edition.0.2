@@ -139,7 +139,6 @@ placeholder.castShadow = true;
 player.add(placeholder);
 
 let characterBody = placeholder;
-let characterLoaded = false;
 
 // Character loading
 const loadingScreen = document.getElementById('loading');
@@ -162,6 +161,7 @@ function finishLoading() {
 }
 
 loadingTimeout = setTimeout(finishLoading, 10000);
+
 new GLTFLoader().load(
   './public/models/character.glb',
 
@@ -184,7 +184,6 @@ new GLTFLoader().load(
         }
       });
 
-      characterLoaded = true;
       console.info('Character loaded successfully:', result);
 
     } catch (error) {
@@ -348,6 +347,7 @@ const viewButton = document.getElementById('view');
 if (viewButton) {
   viewButton.addEventListener('click', () => {
     cameraMode = cameraMode === 'first' ? 'third' : 'first';
+
     viewButton.textContent =
       cameraMode === 'first' ? 'FIRST PERSON' : 'THIRD PERSON';
   });
@@ -373,6 +373,7 @@ function animate() {
 
   // Normalize diagonal movement.
   const inputLength = Math.hypot(forwardInput, strafeInput);
+
   const forward = inputLength > 1
     ? forwardInput / inputLength
     : forwardInput;
@@ -383,7 +384,7 @@ function animate() {
 
   const speed = 5.5;
 
-  // Move relative to the direction the player faces.
+  // Move relative to camera direction.
   player.position.x += (
     -Math.sin(yaw) * forward +
     Math.cos(yaw) * strafe
@@ -393,6 +394,11 @@ function animate() {
     -Math.cos(yaw) * forward +
     Math.sin(yaw) * strafe
   ) * speed * dt;
+
+  // NEW: Rotate the character with the camera in third-person.
+  if (cameraMode === 'third') {
+    player.rotation.y = yaw;
+  }
 
   if (keys.has('Space')) {
     jump();
@@ -437,9 +443,10 @@ function animate() {
 
 animate();
 
-// Hide loading screen if the model is still loading.
+// Resize
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+  
