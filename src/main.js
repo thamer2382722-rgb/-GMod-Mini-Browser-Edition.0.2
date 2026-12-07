@@ -62,7 +62,7 @@ const body = new THREE.Mesh(new THREE.CapsuleGeometry(.38, .9, 4, 8), mat(0x405e
 body.position.y=.95; body.castShadow=true; player.add(body);
 player.position.set(0,0,7); scene.add(player);
 let characterLoaded = false;
-new GLTFLoader().load('./public/models/character.glb', (gltf) => {
+}, undefined, () => console.info('No character.glb found; using placeholder character.'));
   player.remove(body);
   const model = gltf.scene;
   model.scale.setScalar(0.9);
