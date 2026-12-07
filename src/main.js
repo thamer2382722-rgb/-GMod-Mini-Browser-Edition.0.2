@@ -615,4 +615,17 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-});
+}); // TEMP DEBUG - delete later
+const dbg = document.createElement('div');
+dbg.style.cssText =
+  'position:fixed;top:8px;left:8px;z-index:9999;padding:6px 8px;' +
+  'background:rgba(0,0,0,.6);color:#fff;font:12px monospace;' +
+  'pointer-events:none;white-space:pre';
+document.body.appendChild(dbg);
+
+setInterval(() => {
+  dbg.textContent =
+    `moveX ${moveX.toFixed(2)}  moveY ${moveY.toFixed(2)}\n` +
+    `yaw ${yaw.toFixed(2)}\n` +
+    `x ${player.position.x.toFixed(2)}  z ${player.position.z.toFixed(2)}`;
+}, 100);
