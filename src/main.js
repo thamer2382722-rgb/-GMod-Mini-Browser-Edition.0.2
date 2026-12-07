@@ -5,6 +5,12 @@ import {
   updateCameraMode
 } from './character-loader.js';
 
+// Temporary facing test: add ?turn=90 (or 0, 180, 270) to the game's address.
+const turnDegrees = parseFloat(
+  new URLSearchParams(location.search).get('turn') ?? '0'
+) || 0;
+const characterTurn = (turnDegrees * Math.PI) / 180;
+
 // =====================================
 // SCENE
 // =====================================
@@ -243,7 +249,7 @@ gltfLoader.load(
         gltf.scene,
         [placeholder],
         1.8,
-        0
+        characterTurn
       );
 
       characterBody = result.holder;
