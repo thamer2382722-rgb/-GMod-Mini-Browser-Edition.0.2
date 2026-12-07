@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#182331" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>GMod Mini Browser Edition — Beta v0.1</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.12.0/rapier.es.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="startup">Lag issue fixed by Handsomeeditor.</div>
+  <div id="notice"></div>
+  <div id="hud">
+    <div id="help">WASD: move · Shift: run · Space: jump · Click: lock mouse · LMB: push · Hold RMB/E: grab · Wheel: grab distance · Q: spawn · R: reset · V: view · G: graphics</div>
+    <div id="crosshair">+</div>
+    <div id="toolbar">
+      <button id="install" hidden>INSTALL</button>
+      <button id="view">VIEW</button>
+      <button id="gfx">GFX</button>
+      <button id="fs">⛶</button>
+    </div>
+  </div>
+  <div id="touch-ui">
+    <div id="move-pad"><div id="stick"></div></div>
+    <div id="look-pad"></div>
+    <button id="spawn">SPAWN</button>
+    <button id="grab">GRAB</button>
+    <button id="jump">JUMP</button>
+  </div>
+  <div id="loading">Loading sandbox…</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
