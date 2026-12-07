@@ -1,56 +1,108 @@
-// Service worker: makes the game load fast and work offline after the first visit.
-//  - Your own files (html/js/css): network first (so edits show up), cache as the fallback.
-//  - CDN libraries (pinned versions) and .glb models: cache first (big, never change).
-// Bump VERSION to force every device to drop old cached files.
-const VERSION = 'gmm-v3';
-const SHELL = [
-  './', './index.html', './manifest.webmanifest',
-  './src/style.css', './src/main.js', './src/input.js', './src/world.js', './src/props.js', './src/character.js', './src/character-loader.js', './src/wasm.js',
-  './icons/icon-192.png', './icons/icon-512.png',
-];
-const CDN_HOSTS = ['cdn.jsdelivr.net'];
-const NETWORK_TIMEOUT_MS = 4000;   // on a bad connection, fall back to the cache instead of hanging
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+// GMod Mini Browser Edition — Service Worker
+// Version 4: corrected file list
+
+const VERSION = 'gmm-v4';
+
+const SHELL = [
+  './',
+  './index.html',
+  './src/style.css',
+  './src/main.js',
+  './src/character-loader.js'
+];
+
+const CDN_HOSTS = ['cdn.jsdelivr.net'];
+
+const NETWORK_TIMEOUT_MS = 4000;
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(VERSION)
+      .then(cache => cache.addAll(SHELL))
+      .then(() => self.skipWaiting())
+  );
 });
 
-self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys =>
+        Promise.all(
+          keys
+            .filter(key => key !== VERSION)
+            .map(key => caches.delete(key))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
 
-async function put(req, res) {
-  if (res && res.ok) { const c = await caches.open(VERSION); await c.put(req, res.clone()); }
-  return res;
+async function put(request, response) {
+  if (response && response.ok) {
+    const cache = await caches.open(VERSION);
+    await cache.put(request, response.clone());
+  }
+  return response;
 }
 
-async function cacheFirst(req) {
-  const hit = await caches.match(req);
-  if (hit) return hit;
-  return put(req, await fetch(req));
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+
+  return put(request, await fetch(request));
 }
 
-async function networkFirst(req) {
+async function networkFirst(request) {
   try {
-    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), NETWORK_TIMEOUT_MS));
-    return await put(req, await Promise.race([fetch(req), timeout]));
-  } catch (err) {
-    const hit = await caches.match(req, { ignoreSearch: true });
-    if (hit) return hit;
-    if (req.mode === 'navigate') { const page = await caches.match('./index.html'); if (page) return page; }
-    throw err;
+    const timeout = new Promise((_, reject) => {
+      setTimeout(
+        () => reject(new Error('Network timeout')),
+        NETWORK_TIMEOUT_MS
+      );
+    });
+
+    const response = await Promise.race([
+      fetch(request),
+      timeout
+    ]);
+
+    return put(request, response);
+
+  } catch (error) {
+    const cached = await caches.match(request, {
+      ignoreSearch: true
+    });
+
+    if (cached) return cached;
+
+    if (request.mode === 'navigate') {
+      const page = await caches.match('./index.html');
+      if (page) return page;
+    }
+
+    throw error;
   }
 }
 
-self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  const same = url.origin === location.origin;
-  if (!same && !CDN_HOSTS.includes(url.hostname)) return;     // leave everything else alone
-  const heavy = !same || url.pathname.endsWith('.glb');
-  e.respondWith(heavy ? cacheFirst(req) : networkFirst(req));
+self.addEventListener('fetch', event => {
+  const request = event.request;
+
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  const sameOrigin = url.origin === self.location.origin;
+
+  if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) {
+    return;
+  }
+
+  const heavy =
+    !sameOrigin || url.pathname.endsWith('.glb');
+
+  event.respondWith(
+    heavy
+      ? cacheFirst(request)
+      : networkFirst(request)
+  );
 });
