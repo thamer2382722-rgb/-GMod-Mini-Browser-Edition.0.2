@@ -66,7 +66,7 @@ const floor = new THREE.Mesh(
   grassMat
 );
 
-floor.rotation.x = Math.PI / 2;
+floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
@@ -332,7 +332,7 @@ let lookPointer = null;
 let lastLookX = 0;
 let lastLookY = 0;
 
-let cameraMode = 'first';
+let cameraMode = 'third';
 
 // Desktop mouse look
 renderer.domElement.addEventListener('click', () => {
@@ -610,4 +610,3 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
-                 
