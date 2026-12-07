@@ -125,7 +125,7 @@ for (let i = 0; i < 9; i++) {
   });
 }
 
-// Player and placeholder
+// Player
 const player = new THREE.Group();
 player.position.set(0, 0, 7);
 scene.add(player);
@@ -140,7 +140,7 @@ player.add(placeholder);
 
 let characterBody = placeholder;
 
-// Character loading
+// Loading screen
 const loadingScreen = document.getElementById('loading');
 
 let loadingFinished = false;
@@ -162,6 +162,7 @@ function finishLoading() {
 
 loadingTimeout = setTimeout(finishLoading, 10000);
 
+// Load character
 new GLTFLoader().load(
   './public/models/character.glb',
 
@@ -249,31 +250,33 @@ addEventListener('mousemove', (event) => {
 // Mobile look
 const lookPad = document.getElementById('look-pad');
 
-lookPad.addEventListener('pointerdown', (event) => {
-  lookPointer = event.pointerId;
-  lastLookX = event.clientX;
-  lastLookY = event.clientY;
-  lookPad.setPointerCapture(event.pointerId);
-});
+if (lookPad) {
+  lookPad.addEventListener('pointerdown', (event) => {
+    lookPointer = event.pointerId;
+    lastLookX = event.clientX;
+    lastLookY = event.clientY;
+    lookPad.setPointerCapture(event.pointerId);
+  });
 
-lookPad.addEventListener('pointermove', (event) => {
-  if (event.pointerId !== lookPointer) return;
+  lookPad.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== lookPointer) return;
 
-  yaw -= (event.clientX - lastLookX) * 0.006;
-  pitch -= (event.clientY - lastLookY) * 0.006;
+    yaw -= (event.clientX - lastLookX) * 0.006;
+    pitch -= (event.clientY - lastLookY) * 0.006;
 
-  lastLookX = event.clientX;
-  lastLookY = event.clientY;
-});
+    lastLookX = event.clientX;
+    lastLookY = event.clientY;
+  });
 
-function releaseLook(event) {
-  if (event.pointerId === lookPointer) {
-    lookPointer = null;
+  function releaseLook(event) {
+    if (event.pointerId === lookPointer) {
+      lookPointer = null;
+    }
   }
-}
 
-lookPad.addEventListener('pointerup', releaseLook);
-lookPad.addEventListener('pointercancel', releaseLook);
+  lookPad.addEventListener('pointerup', releaseLook);
+  lookPad.addEventListener('pointercancel', releaseLook);
+}
 
 // Mobile movement joystick
 const movePad = document.getElementById('move-pad');
@@ -281,17 +284,19 @@ const stick = document.getElementById('stick');
 
 let movePointer = null;
 
-movePad.addEventListener('pointerdown', (event) => {
-  movePointer = event.pointerId;
-  movePad.setPointerCapture(event.pointerId);
-  updateStick(event);
-});
-
-movePad.addEventListener('pointermove', (event) => {
-  if (event.pointerId === movePointer) {
+if (movePad && stick) {
+  movePad.addEventListener('pointerdown', (event) => {
+    movePointer = event.pointerId;
+    movePad.setPointerCapture(event.pointerId);
     updateStick(event);
-  }
-});
+  });
+
+  movePad.addEventListener('pointermove', (event) => {
+    if (event.pointerId === movePointer) {
+      updateStick(event);
+    }
+  });
+}
 
 function updateStick(event) {
   const rect = movePad.getBoundingClientRect();
@@ -325,8 +330,10 @@ function releaseMove(event) {
   stick.style.transform = '';
 }
 
-movePad.addEventListener('pointerup', releaseMove);
-movePad.addEventListener('pointercancel', releaseMove);
+if (movePad) {
+  movePad.addEventListener('pointerup', releaseMove);
+  movePad.addEventListener('pointercancel', releaseMove);
+}
 
 // Jump
 function jump() {
@@ -336,21 +343,39 @@ function jump() {
   }
 }
 
-document.getElementById('jump').addEventListener(
+document.getElementById('jump')?.addEventListener(
   'pointerdown',
   jump
 );
 
-// First-person / third-person switch
-const viewButton = document.getElementById('view');
+// Camera button: first-person / third-person
+const cameraButton =
+  document.getElementById('camera-toggle') ||
+  document.getElementById('view');
 
-if (viewButton) {
-  viewButton.addEventListener('click', () => {
+function updateCameraButton() {
+  if (!cameraButton) return;
+
+  cameraButton.setAttribute(
+    'aria-label',
+    cameraMode === 'first'
+      ? 'Switch to third-person view'
+      : 'Switch to first-person view'
+  );
+
+  cameraButton.title =
+    cameraMode === 'first'
+      ? 'Switch to third-person view'
+      : 'Switch to first-person view';
+}
+
+if (cameraButton) {
+  cameraButton.addEventListener('click', () => {
     cameraMode = cameraMode === 'first' ? 'third' : 'first';
-
-    viewButton.textContent =
-      cameraMode === 'first' ? 'FIRST PERSON' : 'THIRD PERSON';
+    updateCameraButton();
   });
+
+  updateCameraButton();
 }
 
 // Game loop
@@ -371,7 +396,7 @@ function animate() {
     (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) +
     moveX;
 
-  // Normalize diagonal movement.
+  // Normalize diagonal movement
   const inputLength = Math.hypot(forwardInput, strafeInput);
 
   const forward = inputLength > 1
@@ -384,7 +409,7 @@ function animate() {
 
   const speed = 5.5;
 
-  // Move relative to camera direction.
+  // Move relative to camera direction
   player.position.x += (
     -Math.sin(yaw) * forward +
     Math.cos(yaw) * strafe
@@ -395,9 +420,9 @@ function animate() {
     Math.sin(yaw) * strafe
   ) * speed * dt;
 
-  // Rotate character with camera and correct its model orientation.
+  // Rotate character with camera
   if (cameraMode === 'third') {
-    player.rotation.y = yaw + Math.PI / 2;
+    player.rotation.y = yaw;
   }
 
   if (keys.has('Space')) {
