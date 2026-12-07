@@ -1,0 +1,45 @@
+{
+  "metresPerSourceUnit": 0.0254,
+  "floorSourceZ": -12800.0,
+  "yawConvention": "radians, same as main.js: forward = (-sin(yaw), -cos(yaw))",
+  "spawns": [
+    {
+      "classname": "info_player_start",
+      "position": [
+        -12.2126,
+        13.0302,
+        18.8983
+      ],
+      "yaw": -1.570796,
+      "sourceOrigin": [
+        -480.811,
+        -744.027,
+        -12287.0
+      ],
+      "sourceAngles": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "classname": "info_player_teamspawn",
+      "position": [
+        -14.2857,
+        13.0302,
+        2.4193
+      ],
+      "yaw": -1.570796,
+      "sourceOrigin": [
+        -562.428,
+        -95.2463,
+        -12287.0
+      ],
+      "sourceAngles": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ]
+}
