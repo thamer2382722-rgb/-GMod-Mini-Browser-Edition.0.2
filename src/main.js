@@ -1,128 +1,433 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  integrateCharacter,
+  updateCameraMode
+} from './character-loader.js';
 
+// Scene
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x91c4ed);
 scene.fog = new THREE.Fog(0x91c4ed, 65, 180);
 
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 300);
-camera.position.set(0, 1.7, 8);
+const camera = new THREE.PerspectiveCamera(
+  75,
+  innerWidth / innerHeight,
+  0.1,
+  300
+);
+camera.rotation.order = 'YXZ';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xd9edff, 0x65744b, 2.0));
+// Lighting
+scene.add(new THREE.HemisphereLight(0xd9edff, 0x65744b, 2));
+
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(-25, 45, 20); sun.castShadow = true;
+sun.position.set(-25, 45, 20);
+sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -55; sun.shadow.camera.right = 55;
-sun.shadow.camera.top = 55; sun.shadow.camera.bottom = -55;
+sun.shadow.camera.left = -55;
+sun.shadow.camera.right = 55;
+sun.shadow.camera.top = 55;
+sun.shadow.camera.bottom = -55;
 scene.add(sun);
 
-const mat = (color, roughness=1) => new THREE.MeshStandardMaterial({ color, roughness });
-const grassMat = mat(0x638d45), concreteMat = mat(0x9b9b94), brickMat = mat(0x95624e);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), grassMat);
-floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+// Materials and world
+const mat = (color, roughness = 1) =>
+  new THREE.MeshStandardMaterial({ color, roughness });
 
-// Simple Flatgrass-inspired blockout, not the original BSP map.
-function box(x,y,z,sx,sy,sz,material) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz), material);
-  m.position.set(x,y,z); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+const grassMat = mat(0x638d45);
+const concreteMat = mat(0x9b9b94);
+const brickMat = mat(0x95624e);
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(180, 180),
+  grassMat
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Flatgrass-inspired blockout, not the original BSP map.
+function box(x, y, z, sx, sy, sz, material) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(sx, sy, sz),
+    material
+  );
+
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  return mesh;
 }
+
 box(0, 0.5, -24, 14, 1, 10, concreteMat);
 box(-17, 1.5, -12, 10, 3, 10, brickMat);
 box(18, 1.5, -17, 12, 3, 8, concreteMat);
-box(0, 0.3, 18, 24, 0.6, 3, concreteMat); // low ramp-like platform
-const water = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), new THREE.MeshStandardMaterial({color:0x347fa7, transparent:true, opacity:.78, roughness:.25}));
-water.rotation.x=-Math.PI/2; water.position.set(28,.04,18); scene.add(water);
+box(0, 0.3, 18, 24, 0.6, 3, concreteMat);
+
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(18, 12),
+  new THREE.MeshStandardMaterial({
+    color: 0x347fa7,
+    transparent: true,
+    opacity: 0.78,
+    roughness: 0.25
+  })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.set(28, 0.04, 18);
+scene.add(water);
 
 // Spawn pad
-const spawn = new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,.18,32), mat(0xb9b9b9));
-spawn.position.set(0,.09,7); spawn.receiveShadow=true; scene.add(spawn);
+const spawnPad = new THREE.Mesh(
+  new THREE.CylinderGeometry(2.5, 2.5, 0.18, 32),
+  mat(0xb9b9b9)
+);
+spawnPad.position.set(0, 0.09, 7);
+spawnPad.receiveShadow = true;
+scene.add(spawnPad);
 
-// Props with deliberately simple gravity and floor collision.
+// Simple props
 const props = [];
-for (let i=0;i<9;i++) {
-  const size = .8 + (i%3)*.25;
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size,size,size), mat([0xb66b45,0x7897b4,0xb7a45c][i%3]));
-  mesh.position.set(-7+(i%3)*2.2, 2.5+Math.floor(i/3)*1.5, -2-Math.floor(i/3)*2.2);
-  mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
-  props.push({mesh, vy:0, half:size/2});
+
+for (let i = 0; i < 9; i++) {
+  const size = 0.8 + (i % 3) * 0.25;
+
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(size, size, size),
+    mat([0xb66b45, 0x7897b4, 0xb7a45c][i % 3])
+  );
+
+  mesh.position.set(
+    -7 + (i % 3) * 2.2,
+    2.5 + Math.floor(i / 3) * 1.5,
+    -2 - Math.floor(i / 3) * 2.2
+  );
+
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  props.push({
+    mesh,
+    vy: 0,
+    half: size / 2
+  });
 }
 
-// Character GLB is optional: copy your exported file to public/models/character.glb.
-// This prototype uses a simple capsule-like placeholder if no model is present.
+// Player and placeholder
 const player = new THREE.Group();
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(.38, .9, 4, 8), mat(0x405e8c));
-body.position.y=.95; body.castShadow=true; player.add(body);
-player.position.set(0,0,7); scene.add(player);
+player.position.set(0, 0, 7);
+scene.add(player);
+
+const placeholder = new THREE.Mesh(
+  new THREE.CapsuleGeometry(0.38, 0.9, 4, 8),
+  mat(0x405e8c)
+);
+placeholder.position.y = 0.95;
+placeholder.castShadow = true;
+player.add(placeholder);
+
+let characterBody = placeholder;
 let characterLoaded = false;
-}, undefined, () => console.info('No character.glb found; using placeholder character.'));
-  player.remove(body);
-  const model = gltf.scene;
-  model.scale.setScalar(0.9);
-  model.position.y = 0;
-  model.traverse(o => { if (o.isMesh) { o.castShadow=true; o.receiveShadow=true; } });
-  player.add(model); characterLoaded = true;
-}, undefined, () => console.info('No character.glb found; using placeholder character.'));
 
-// Controls: keyboard on desktop, virtual joystick + drag-look on touch.
-const keys = new Set();
-addEventListener('keydown', e => { keys.add(e.code); if (e.code==='Space') e.preventDefault(); });
-addEventListener('keyup', e => keys.delete(e.code));
-let yaw = 0, pitch = 0, verticalVelocity = 0, grounded = true;
-let moveX=0, moveY=0, lookPointer=null, lastLookX=0, lastLookY=0;
-renderer.domElement.addEventListener('click', () => { if (matchMedia('(pointer:fine)').matches) renderer.domElement.requestPointerLock?.(); });
-addEventListener('mousemove', e => { if (document.pointerLockElement===renderer.domElement) { yaw -= e.movementX*.002; pitch -= e.movementY*.002; } });
-const lookPad = document.getElementById('look-pad');
-lookPad.addEventListener('pointerdown', e => { lookPointer=e.pointerId; lastLookX=e.clientX; lastLookY=e.clientY; lookPad.setPointerCapture(e.pointerId); });
-lookPad.addEventListener('pointermove', e => { if (e.pointerId!==lookPointer) return; yaw -= (e.clientX-lastLookX)*.006; pitch -= (e.clientY-lastLookY)*.006; lastLookX=e.clientX; lastLookY=e.clientY; });
-lookPad.addEventListener('pointerup', e => { if (e.pointerId===lookPointer) lookPointer=null; });
-const movePad=document.getElementById('move-pad'), stick=document.getElementById('stick');
-let movePointer=null;
-movePad.addEventListener('pointerdown', e => { movePointer=e.pointerId; movePad.setPointerCapture(e.pointerId); updateStick(e); });
-movePad.addEventListener('pointermove', e => { if(e.pointerId===movePointer) updateStick(e); });
-function updateStick(e) {
-  const r=movePad.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
-  let dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=43;
-  if(len>max){dx=dx/len*max;dy=dy/len*max;}
-  stick.style.transform=`translate(${dx}px,${dy}px)`;
-  moveX=dx/max; moveY=-dy/max;
-}
-function releaseMove(e){ if(e.pointerId===movePointer){movePointer=null;moveX=moveY=0;stick.style.transform='';} }
-movePad.addEventListener('pointerup',releaseMove); movePad.addEventListener('pointercancel',releaseMove);
-function jump(){ if(grounded){verticalVelocity=7.2;grounded=false;} }
-document.getElementById('jump').addEventListener('pointerdown', jump);
+// Character loading
+const loadingScreen = document.getElementById('loading');
 
-const clock = new THREE.Clock();
-function animate(){
-  requestAnimationFrame(animate);
-  const dt=Math.min(clock.getDelta(),.033);
-  const forward = (keys.has('KeyW')||keys.has('ArrowUp') ? 1:0) - (keys.has('KeyS')||keys.has('ArrowDown') ? 1:0) + moveY;
-  const strafe = (keys.has('KeyD')||keys.has('ArrowRight') ? 1:0) - (keys.has('KeyA')||keys.has('ArrowLeft') ? 1:0) + moveX;
-  const speed=5.5, sin=Math.sin(yaw), cos=Math.cos(yaw);
-  player.position.x += (strafe*cos-forward*sin)*speed*dt;
-  player.position.z += (strafe*sin+forward*cos)*speed*dt;
-  if(keys.has('Space')) jump();
-  verticalVelocity -= 19*dt; player.position.y += verticalVelocity*dt;
-  if(player.position.y<=0){player.position.y=0;verticalVelocity=0;grounded=true;}
-  player.rotation.y=yaw;
-  pitch=THREE.MathUtils.clamp(pitch,-1.25,1.25);
-  const target=new THREE.Vector3(player.position.x,player.position.y+1.45,player.position.z);
-  camera.position.copy(target);
-  camera.rotation.order='YXZ'; camera.rotation.y=yaw; camera.rotation.x=pitch;
-
-  for(const p of props){
-    p.vy-=12*dt; p.mesh.position.y+=p.vy*dt;
-    if(p.mesh.position.y-p.half<.02){p.mesh.position.y=p.half+.02;p.vy=0;}
+function finishLoading() {
+  if (loadingScreen) {
+    loadingScreen.style.display = 'none';
   }
-  renderer.render(scene,camera);
 }
+
+new GLTFLoader().load(
+  './public/models/character.glb',
+
+  (gltf) => {
+    try {
+      const result = integrateCharacter(
+        player,
+        gltf.scene,
+        [placeholder],
+        1.8,
+        0
+      );
+
+      characterBody = result.holder;
+
+      result.holder.traverse((object) => {
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+
+      characterLoaded = true;
+      console.info('Character loaded successfully:', result);
+
+    } catch (error) {
+      console.error('Character setup failed:', error);
+      console.info('Using placeholder character.');
+    }
+
+    finishLoading();
+  },
+
+  undefined,
+
+  (error) => {
+    console.error('Could not load character.glb:', error);
+    console.info('Using placeholder character.');
+    finishLoading();
+  }
+);
+
+// Controls
+const keys = new Set();
+
+addEventListener('keydown', (event) => {
+  keys.add(event.code);
+
+  if (event.code === 'Space') {
+    event.preventDefault();
+  }
+});
+
+addEventListener('keyup', (event) => {
+  keys.delete(event.code);
+});
+
+let yaw = 0;
+let pitch = 0;
+let verticalVelocity = 0;
+let grounded = true;
+
+let moveX = 0;
+let moveY = 0;
+
+let lookPointer = null;
+let lastLookX = 0;
+let lastLookY = 0;
+
+let cameraMode = 'first';
+
+// Desktop mouse look
+renderer.domElement.addEventListener('click', () => {
+  if (matchMedia('(pointer:fine)').matches) {
+    renderer.domElement.requestPointerLock?.();
+  }
+});
+
+addEventListener('mousemove', (event) => {
+  if (document.pointerLockElement === renderer.domElement) {
+    yaw -= event.movementX * 0.002;
+    pitch -= event.movementY * 0.002;
+  }
+});
+
+// Mobile look
+const lookPad = document.getElementById('look-pad');
+
+lookPad.addEventListener('pointerdown', (event) => {
+  lookPointer = event.pointerId;
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+  lookPad.setPointerCapture(event.pointerId);
+});
+
+lookPad.addEventListener('pointermove', (event) => {
+  if (event.pointerId !== lookPointer) return;
+
+  yaw -= (event.clientX - lastLookX) * 0.006;
+  pitch -= (event.clientY - lastLookY) * 0.006;
+
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+});
+
+function releaseLook(event) {
+  if (event.pointerId === lookPointer) {
+    lookPointer = null;
+  }
+}
+
+lookPad.addEventListener('pointerup', releaseLook);
+lookPad.addEventListener('pointercancel', releaseLook);
+
+// Mobile movement joystick
+const movePad = document.getElementById('move-pad');
+const stick = document.getElementById('stick');
+
+let movePointer = null;
+
+movePad.addEventListener('pointerdown', (event) => {
+  movePointer = event.pointerId;
+  movePad.setPointerCapture(event.pointerId);
+  updateStick(event);
+});
+
+movePad.addEventListener('pointermove', (event) => {
+  if (event.pointerId === movePointer) {
+    updateStick(event);
+  }
+});
+
+function updateStick(event) {
+  const rect = movePad.getBoundingClientRect();
+
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+
+  let dx = event.clientX - cx;
+  let dy = event.clientY - cy;
+
+  const length = Math.hypot(dx, dy);
+  const max = 43;
+
+  if (length > max) {
+    dx = (dx / length) * max;
+    dy = (dy / length) * max;
+  }
+
+  stick.style.transform = `translate(${dx}px, ${dy}px)`;
+
+  moveX = dx / max;
+  moveY = -dy / max;
+}
+
+function releaseMove(event) {
+  if (event.pointerId !== movePointer) return;
+
+  movePointer = null;
+  moveX = 0;
+  moveY = 0;
+  stick.style.transform = '';
+}
+
+movePad.addEventListener('pointerup', releaseMove);
+movePad.addEventListener('pointercancel', releaseMove);
+
+// Jump
+function jump() {
+  if (grounded) {
+    verticalVelocity = 7.2;
+    grounded = false;
+  }
+}
+
+document.getElementById('jump').addEventListener(
+  'pointerdown',
+  jump
+);
+
+// First-person / third-person switch
+const viewButton = document.getElementById('view');
+
+if (viewButton) {
+  viewButton.addEventListener('click', () => {
+    cameraMode = cameraMode === 'first' ? 'third' : 'first';
+    viewButton.textContent =
+      cameraMode === 'first' ? 'FIRST PERSON' : 'THIRD PERSON';
+  });
+}
+
+// Game loop
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(clock.getDelta(), 0.033);
+
+  const forwardInput =
+    (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+    (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) +
+    moveY;
+
+  const strafeInput =
+    (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+    (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) +
+    moveX;
+
+  // Normalize diagonal movement.
+  const inputLength = Math.hypot(forwardInput, strafeInput);
+  const forward = inputLength > 1
+    ? forwardInput / inputLength
+    : forwardInput;
+
+  const strafe = inputLength > 1
+    ? strafeInput / inputLength
+    : strafeInput;
+
+  const speed = 5.5;
+
+  // Move relative to the direction the player faces.
+  player.position.x += (
+    -Math.sin(yaw) * forward +
+    Math.cos(yaw) * strafe
+  ) * speed * dt;
+
+  player.position.z += (
+    -Math.cos(yaw) * forward +
+    Math.sin(yaw) * strafe
+  ) * speed * dt;
+
+  if (keys.has('Space')) {
+    jump();
+  }
+
+  // Gravity
+  verticalVelocity -= 19 * dt;
+  player.position.y += verticalVelocity * dt;
+
+  if (player.position.y <= 0) {
+    player.position.y = 0;
+    verticalVelocity = 0;
+    grounded = true;
+  }
+
+  pitch = THREE.MathUtils.clamp(pitch, -1.25, 1.25);
+
+  // Update camera
+  updateCameraMode(camera, {
+    mode: cameraMode,
+    feet: player.position,
+    yaw,
+    pitch,
+    eyeHeight: 1.65,
+    distance: 3.2,
+    body: characterBody
+  });
+
+  // Simple prop gravity and floor collision
+  for (const prop of props) {
+    prop.vy -= 12 * dt;
+    prop.mesh.position.y += prop.vy * dt;
+
+    if (prop.mesh.position.y - prop.half < 0.02) {
+      prop.mesh.position.y = prop.half + 0.02;
+      prop.vy = 0;
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
 animate();
-document.getElementById('loading').style.display='none';
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+// Hide loading screen if the model is still loading.
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
