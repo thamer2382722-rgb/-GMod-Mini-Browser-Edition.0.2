@@ -154,27 +154,78 @@ canvas {
   pointer-events: none;
 }
 
+/* Invisible joystick touch area, enlarged by about 15% */
 #move-pad {
   position: absolute;
   left: 22px;
   bottom: 28px;
-  width: 132px;
-  height: 132px;
+  width: 152px;
+  height: 152px;
   border-radius: 50%;
-  background: #ffffff30;
-  border: 2px solid #ffffff80;
+  background: transparent;
+  border: none;
   pointer-events: auto;
+  touch-action: none;
 }
 
+/* Invisible joystick stick */
 #stick {
   position: absolute;
-  left: 41px;
-  top: 41px;
+  left: 53px;
+  top: 53px;
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  background: #ffffffa8;
-  border: 1px solid white;
+  background: transparent;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Running icon at the center of the invisible joystick */
+#run-button {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid #62ff91;
+  border-radius: 17px;
+  color: #baffce;
+  background: linear-gradient(
+    145deg,
+    #145c35,
+    #071f16
+  );
+  box-shadow:
+    0 0 8px #39ff78,
+    0 0 18px #20ff65aa,
+    0 0 30px #00e85b66,
+    inset 0 0 12px #43ff8844;
+  font-size: 27px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#run-button:active {
+  transform: translate(-50%, -50%) scale(0.88);
+  background: linear-gradient(
+    145deg,
+    #27b85b,
+    #06401f
+  );
+  box-shadow:
+    0 0 15px #62ff91,
+    0 0 35px #20ff65,
+    inset 0 0 15px #baffce;
 }
 
 #look-pad {
@@ -240,7 +291,6 @@ canvas {
   }
 }
 
-  
 /* EPIC NEON GREEN CAMERA BUTTON */
 #camera-toggle {
   display: grid;
@@ -280,3 +330,4 @@ canvas {
     0 0 35px #20ff65,
     inset 0 0 15px #baffce;
   }
+  
