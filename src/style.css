@@ -216,17 +216,9 @@ canvas {
 }
 
 #run-button:active {
-  transform: translate(-50%, -50%) scale(0.88);
-  background: linear-gradient(
-    145deg,
-    #27b85b,
-    #06401f
-  );
-  box-shadow:
-    0 0 15px #62ff91,
-    0 0 35px #20ff65,
-    inset 0 0 15px #baffce;
+  transform: translate(-50%, -50%) scale(0.90);
 }
+
 
 #look-pad {
   position: absolute;
