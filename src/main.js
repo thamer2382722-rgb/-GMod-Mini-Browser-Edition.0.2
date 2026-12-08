@@ -640,3 +640,49 @@ setInterval(() => {
     `y ${player.position.y.toFixed(2)}  ` +
     `z ${player.position.z.toFixed(2)}`;
 }, 100);
+// TEMP DEBUG - delete later
+(() => {
+  const box = document.createElement('div');
+  box.style.cssText =
+    'position:fixed;top:8px;left:8px;right:8px;z-index:9999;padding:8px;' +
+    'background:rgba(0,0,0,.8);color:#fff;font:11px monospace;' +
+    'white-space:pre-wrap;pointer-events:none;max-height:70vh;overflow:hidden';
+  document.body.appendChild(box);
+  const lines = [];
+  const log = (t) => { lines.push(t); box.textContent = lines.join('\n'); };
+
+  log('debug v1 is running (this main.js is the new one)');
+  addEventListener('error', (e) => log('JS ERROR: ' + e.message));
+  addEventListener('unhandledrejection', (e) =>
+    log('PROMISE ERROR: ' + ((e.reason && e.reason.message) || e.reason)));
+
+  for (const u of ['./public/maps/flatgrass_visual.glb',
+                   './public/maps/flatgrass_collision.glb',
+                   './public/maps/flatgrass_spawns.json',
+                   './src/map-loader.js']) {
+    fetch(u, { cache: 'no-store' })
+      .then(async (r) => log(r.status + ' ' + u + ' ' +
+        (await r.arrayBuffer()).byteLength + ' bytes'))
+      .catch((err) => log('FAIL ' + u + ' ' + err.message));
+  }
+
+  document.querySelectorAll('script[type="module"]').forEach((s) => {
+    if (!s.src) { log('inline module script (no src)'); return; }
+    fetch(s.src, { cache: 'no-store' }).then((r) => r.text()).then((t) =>
+      log('deployed ' + s.src + ': has loadFlatgrassMap=' +
+        t.includes('loadFlatgrassMap') + ', still has old blockout=' +
+        t.includes('box(0, 0.5, -24')));
+  });
+
+  setTimeout(() => {
+    let old = false, mapFound = false;
+    scene.traverse((o) => {
+      if (o.geometry && o.geometry.parameters &&
+          o.geometry.parameters.width === 180) old = true;
+      if (o.material && /FLATGRASS|BRICK/i.test(o.material.name || '')) mapFound = true;
+    });
+    log('after 5s: old floor in scene=' + old + ', converted map in scene=' + mapFound +
+      ', player=(' + player.position.x.toFixed(1) + ', ' +
+      player.position.y.toFixed(1) + ', ' + player.position.z.toFixed(1) + ')');
+  }, 5000);
+})();
