@@ -361,7 +361,15 @@ if (movePad && stick) {
 
   runButton.id = 'run-button';
   runButton.type = 'button';
-  runButton.textContent = '🏃';
+const runIcon = document.createElement('img');
+runIcon.src = './public/run-icon.png';
+runIcon.alt = '';
+runIcon.draggable = false;
+runIcon.style.width = '100%';
+runIcon.style.height = '100%';
+runIcon.style.objectFit = 'contain';
+runIcon.style.pointerEvents = 'none';
+runButton.appendChild(runIcon);
   runButton.setAttribute('aria-label', 'Hold to sprint');
   runButton.title = 'Hold to sprint';
 
