@@ -344,15 +344,59 @@ if (lookPad) {
 }
 
 // =====================================
-// MOBILE JOYSTICK
+// MOBILE JOYSTICK + RUN BUTTON
 // =====================================
 
 const movePad = document.getElementById('move-pad');
 const stick = document.getElementById('stick');
 
 let movePointer = null;
+let touchSprinting = false;
+let sprintPointer = null;
 
 if (movePad && stick) {
+
+  // Create the running icon in the center of the joystick.
+  const runButton = document.createElement('button');
+
+  runButton.id = 'run-button';
+  runButton.type = 'button';
+  runButton.textContent = '🏃';
+  runButton.setAttribute('aria-label', 'Hold to sprint');
+  runButton.title = 'Hold to sprint';
+
+  movePad.appendChild(runButton);
+
+  // Holding the icon activates sprint.
+  runButton.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    sprintPointer = event.pointerId;
+    touchSprinting = true;
+
+    runButton.setPointerCapture(event.pointerId);
+  });
+
+  // Releasing the icon stops sprinting.
+  function releaseSprint(event) {
+    event.stopPropagation();
+
+    if (event.pointerId !== sprintPointer) return;
+
+    sprintPointer = null;
+    touchSprinting = false;
+  }
+
+  runButton.addEventListener('pointerup', releaseSprint);
+  runButton.addEventListener('pointercancel', releaseSprint);
+  runButton.addEventListener('lostpointercapture', releaseSprint);
+
+  runButton.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+  });
+
+  // Normal joystick movement.
   movePad.addEventListener('pointerdown', (event) => {
     movePointer = event.pointerId;
     movePad.setPointerCapture(event.pointerId);
@@ -366,6 +410,20 @@ if (movePad && stick) {
   });
 }
 
+// Stop sprinting if the browser loses focus.
+function stopTouchSprint() {
+  touchSprinting = false;
+  sprintPointer = null;
+}
+
+addEventListener('blur', stopTouchSprint);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopTouchSprint();
+  }
+});
+
 function updateStick(event) {
   const rect = movePad.getBoundingClientRect();
 
@@ -376,7 +434,7 @@ function updateStick(event) {
   let dy = event.clientY - cy;
 
   const length = Math.hypot(dx, dy);
-  const max = 43;
+  const max = 49.45;
 
   if (length > max) {
     dx = (dx / length) * max;
@@ -493,7 +551,9 @@ function animate() {
   const isMoving = mapReady && inputLength > 0.08;
 
   const isRunning =
-    keys.has('ShiftLeft') || keys.has('ShiftRight');
+    touchSprinting ||
+    keys.has('ShiftLeft') ||
+    keys.has('ShiftRight');
 
   const speed = isRunning ? 8 : 5.5;
 
@@ -535,8 +595,6 @@ function animate() {
     player.position.y += verticalVelocity * dt;
 
     // Probe from the previous feet height.
-    // This helps detect the floor even if the player crosses it
-    // between two animation frames.
     const floorY = mapData.groundHeight(
       player.position.x,
       previousFeetY,
@@ -640,6 +698,7 @@ setInterval(() => {
     `y ${player.position.y.toFixed(2)}  ` +
     `z ${player.position.z.toFixed(2)}`;
 }, 100);
+
 // TEMP DEBUG - delete later
 (() => {
   const box = document.createElement('div');
@@ -686,3 +745,4 @@ setInterval(() => {
       player.position.y.toFixed(1) + ', ' + player.position.z.toFixed(1) + ')');
   }, 5000);
 })();
+  
