@@ -20,6 +20,15 @@ export async function loadFlatgrassMap(scene, { base = './public/maps/', rendere
 
   visual.scene.traverse((o) => {
     if (!o.isMesh) return;
+    const materials = Array.isArray(o.material)
+  ? o.material
+  : [o.material];
+
+for (const material of materials) {
+  if (!material) continue;
+  material.side = THREE.DoubleSide;
+  material.needsUpdate = true;
+}
     o.receiveShadow = true;
     o.castShadow = !/flatgrass$/i.test(o.material?.name || ''); // grass floor needs no shadow casting
     if (o.material?.map) o.material.map.anisotropy = aniso;
