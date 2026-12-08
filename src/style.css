@@ -188,25 +188,15 @@ canvas {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 54px;
-  height: 54px;
+  width: 100px;
+  height: 100px;
   padding: 0;
   display: grid;
   place-items: center;
-  border: 2px solid #62ff91;
-  border-radius: 17px;
-  color: #baffce;
-  background: linear-gradient(
-    145deg,
-    #145c35,
-    #071f16
-  );
-  box-shadow:
-    0 0 8px #39ff78,
-    0 0 18px #20ff65aa,
-    0 0 30px #00e85b66,
-    inset 0 0 12px #43ff8844;
-  font-size: 27px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
   cursor: pointer;
   pointer-events: auto;
   touch-action: none;
@@ -216,9 +206,10 @@ canvas {
 }
 
 #run-button:active {
-  transform: translate(-50%, -50%) scale(0.90);
+  transform: translate(-50%, -50%) scale(0.92);
+  background: transparent;
+  box-shadow: none;
 }
-
 
 #look-pad {
   position: absolute;
