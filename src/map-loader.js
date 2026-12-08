@@ -30,11 +30,22 @@ export async function loadFlatgrassMap(
     : 1;
 
   visual.scene.traverse((o) => {
-    if (!o.isMesh) return;
+  if (!o.isMesh) return;
 
-    o.receiveShadow = true;
-    o.castShadow = !/flatgrass$/i.test(o.material?.name || '');
+  o.receiveShadow = true;
+  o.castShadow = true;
 
+  const materials = Array.isArray(o.material)
+    ? o.material
+    : [o.material];
+
+  for (const material of materials) {
+    if (!material) continue;
+
+    material.side = THREE.DoubleSide;
+    material.needsUpdate = true;
+  }
+});
     // Make every visual surface visible from both sides.
     const materials = Array.isArray(o.material)
       ? o.material
