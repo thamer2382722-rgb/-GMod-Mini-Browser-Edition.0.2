@@ -1,10 +1,12 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
 import {
   integrateCharacter,
   updateCameraMode
 } from './character-loader.js';
+
 import { loadFlatgrassMap } from './map-loader.js';
 
 // =====================================
@@ -17,11 +19,16 @@ const turnDegrees = parseFloat(
 
 const characterTurn = (turnDegrees * Math.PI) / 180;
 
+const GRAVITY = 19;
+const JUMP_POWER = 7.2;
+const MAX_STEP_HEIGHT = 0.6;
+
 // =====================================
 // SCENE
 // =====================================
 
 const scene = new THREE.Scene();
+
 scene.background = new THREE.Color(0x91c4ed);
 scene.fog = new THREE.Fog(0x91c4ed, 450, 1100);
 
@@ -41,6 +48,7 @@ const renderer = new THREE.WebGLRenderer({
 
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
+
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -59,6 +67,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 
 sun.position.set(-25, 45, 20);
 sun.castShadow = true;
+
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left = -55;
 sun.shadow.camera.right = 55;
@@ -78,11 +87,14 @@ scene.add(player);
 
 const placeholder = new THREE.Mesh(
   new THREE.CapsuleGeometry(0.38, 0.9, 4, 8),
-  new THREE.MeshStandardMaterial({ color: 0x405e8c })
+  new THREE.MeshStandardMaterial({
+    color: 0x405e8c
+  })
 );
 
 placeholder.position.y = 0.95;
 placeholder.castShadow = true;
+
 player.add(placeholder);
 
 let characterBody = placeholder;
@@ -132,39 +144,45 @@ function finishLoading() {
 loadingTimeout = setTimeout(finishLoading, 15000);
 
 // =====================================
-// ANIMATIONS
+// ANIMATION SYSTEM
 // =====================================
 
 let characterMixer = null;
 let characterActions = {};
 let currentCharacterAction = null;
+let landingPlaying = false;
 
-function findAnimation(clips, keywords) {
+function findAnimation(clips, keywords, exclude = []) {
   return clips.find((clip) => {
-    const name = clip.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const name = clip.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
 
-    return keywords.some((keyword) => name.includes(keyword));
+    return (
+      keywords.some((keyword) => name.includes(keyword)) &&
+      !exclude.some((keyword) => name.includes(keyword))
+    );
   });
 }
 
 function playCharacterAnimation(name) {
   const nextAction = characterActions[name] || null;
 
-  if (nextAction === currentCharacterAction) return;
+  if (!nextAction || nextAction === currentCharacterAction) {
+    return;
+  }
 
   if (currentCharacterAction) {
-    currentCharacterAction.fadeOut(0.18);
+    currentCharacterAction.fadeOut(0.2);
   }
 
   currentCharacterAction = nextAction;
 
-  if (currentCharacterAction) {
-    currentCharacterAction.reset();
-    currentCharacterAction.setEffectiveTimeScale(1);
-    currentCharacterAction.setEffectiveWeight(1);
-    currentCharacterAction.fadeIn(0.18);
-    currentCharacterAction.play();
-  }
+  nextAction.reset();
+  nextAction.setEffectiveTimeScale(1);
+  nextAction.setEffectiveWeight(1);
+  nextAction.fadeIn(0.2);
+  nextAction.play();
 }
 
 // =====================================
@@ -199,36 +217,96 @@ gltfLoader.load(
 
       const clips = gltf.animations || [];
 
+      // Find animations by their names.
       const walkClip = findAnimation(clips, ['walk']);
       const runClip = findAnimation(clips, ['run']);
-      const jumpClip = findAnimation(clips, ['jump']);
-      const idleClip = findAnimation(clips, ['idle', 'stand']);
 
+      const jumpClip = findAnimation(
+        clips,
+        ['jump'],
+        ['land']
+      );
+
+      const idleClip = findAnimation(
+        clips,
+        ['idle', 'stand']
+      );
+
+      const landClip = findAnimation(
+        clips,
+        ['land', 'landing']
+      );
+
+      // Create animation actions.
       if (walkClip) {
-        characterActions.walk = characterMixer.clipAction(walkClip);
+        characterActions.walk =
+          characterMixer.clipAction(walkClip);
       }
 
       if (runClip) {
-        characterActions.run = characterMixer.clipAction(runClip);
+        characterActions.run =
+          characterMixer.clipAction(runClip);
       }
 
       if (jumpClip) {
-        characterActions.jump = characterMixer.clipAction(jumpClip);
+        characterActions.jump =
+          characterMixer.clipAction(jumpClip);
       }
 
       if (idleClip) {
-        characterActions.idle = characterMixer.clipAction(idleClip);
+        characterActions.idle =
+          characterMixer.clipAction(idleClip);
       }
 
-      console.info('Character loaded:', clips.map((clip) => clip.name));
-      console.info('Available actions:', Object.keys(characterActions));
+      if (landClip) {
+        characterActions.land =
+          characterMixer.clipAction(landClip);
+
+        characterActions.land.setLoop(
+          THREE.LoopOnce,
+          1
+        );
+
+        characterActions.land.clampWhenFinished = true;
+      }
+
+      // Normal animations loop continuously.
+      for (const [name, action] of Object.entries(characterActions)) {
+        if (name !== 'land') {
+          action.setLoop(THREE.LoopRepeat, Infinity);
+        }
+      }
+
+      // Landing animation completion.
+      characterMixer.addEventListener('finished', (event) => {
+        if (event.action === characterActions.land) {
+          landingPlaying = false;
+        }
+      });
+
+      console.info(
+        'Character loaded:',
+        clips.map((clip) => clip.name)
+      );
+
+      console.info(
+        'Available animations:',
+        Object.keys(characterActions)
+      );
 
     } catch (error) {
       console.error('Character setup failed:', error);
     }
   },
 
-  undefined,
+  (progress) => {
+    if (progress.total > 0) {
+      console.info(
+        'Character loading:',
+        Math.round(progress.loaded / progress.total * 100) + '%'
+      );
+    }
+  },
 
   (error) => {
     console.error('Could not load character:', error);
@@ -243,7 +321,6 @@ loadFlatgrassMap(scene, { renderer })
   .then((result) => {
     mapData = result;
 
-    // Use the actual BSP spawn position.
     player.position.copy(mapData.spawn.position);
 
     yaw = mapData.spawn.yaw;
@@ -257,14 +334,17 @@ loadFlatgrassMap(scene, { renderer })
     console.info('Flatgrass map loaded!');
     console.info('Spawn:', mapData.spawn.position);
     console.info('Yaw:', mapData.spawn.yaw);
-    console.info('Collision meshes:', mapData.collisionMeshes.length);
+    console.info(
+      'Collision meshes:',
+      mapData.collisionMeshes.length
+    );
 
     finishLoading();
   })
   .catch((error) => {
     mapError = error.message || String(error);
 
-    console.error('Flatgrass map failed to load:', error);
+    console.error('Flatgrass map failed:', error);
 
     finishLoading();
   });
@@ -317,6 +397,7 @@ const lookPad = document.getElementById('look-pad');
 if (lookPad) {
   lookPad.addEventListener('pointerdown', (event) => {
     lookPointer = event.pointerId;
+
     lastLookX = event.clientX;
     lastLookY = event.clientY;
 
@@ -355,27 +436,30 @@ let touchSprinting = false;
 let sprintPointer = null;
 
 if (movePad && stick) {
-
-  // Create the running icon in the center of the joystick.
   const runButton = document.createElement('button');
 
   runButton.id = 'run-button';
   runButton.type = 'button';
-const runIcon = document.createElement('img');
-runIcon.src = './public/run-icon.png';
-runIcon.alt = '';
-runIcon.draggable = false;
-runIcon.style.width = '100%';
-runIcon.style.height = '100%';
-runIcon.style.objectFit = 'contain';
-runIcon.style.pointerEvents = 'none';
-runButton.appendChild(runIcon);
+
+  const runIcon = document.createElement('img');
+
+  runIcon.src = './public/run-icon.png';
+  runIcon.alt = '';
+  runIcon.draggable = false;
+
+  runIcon.style.width = '100%';
+  runIcon.style.height = '100%';
+  runIcon.style.objectFit = 'contain';
+  runIcon.style.pointerEvents = 'none';
+
+  runButton.appendChild(runIcon);
+
   runButton.setAttribute('aria-label', 'Hold to sprint');
   runButton.title = 'Hold to sprint';
 
   movePad.appendChild(runButton);
 
-  // Holding the icon activates sprint.
+  // Hold to sprint.
   runButton.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -386,7 +470,6 @@ runButton.appendChild(runIcon);
     runButton.setPointerCapture(event.pointerId);
   });
 
-  // Releasing the icon stops sprinting.
   function releaseSprint(event) {
     event.stopPropagation();
 
@@ -404,10 +487,19 @@ runButton.appendChild(runIcon);
     event.preventDefault();
   });
 
-  // Normal joystick movement.
+  // Joystick movement.
   movePad.addEventListener('pointerdown', (event) => {
+    if (event.target === runButton ||
+        runButton.contains(event.target)) {
+      return;
+    }
+
+    if (movePointer !== null) return;
+
     movePointer = event.pointerId;
+
     movePad.setPointerCapture(event.pointerId);
+
     updateStick(event);
   });
 
@@ -418,7 +510,6 @@ runButton.appendChild(runIcon);
   });
 }
 
-// Stop sprinting if the browser loses focus.
 function stopTouchSprint() {
   touchSprinting = false;
   sprintPointer = null;
@@ -431,6 +522,10 @@ document.addEventListener('visibilitychange', () => {
     stopTouchSprint();
   }
 });
+
+// =====================================
+// JOYSTICK MOVEMENT
+// =====================================
 
 function updateStick(event) {
   const rect = movePad.getBoundingClientRect();
@@ -459,6 +554,7 @@ function releaseMove(event) {
   if (event.pointerId !== movePointer) return;
 
   movePointer = null;
+
   moveX = 0;
   moveY = 0;
 
@@ -478,14 +574,18 @@ if (movePad) {
 
 function jump() {
   if (mapReady && grounded) {
-    verticalVelocity = 7.2;
+    verticalVelocity = JUMP_POWER;
     grounded = false;
+    landingPlaying = false;
   }
 }
 
 document.getElementById('jump')?.addEventListener(
   'pointerdown',
-  jump
+  (event) => {
+    event.preventDefault();
+    jump();
+  }
 );
 
 // =====================================
@@ -514,7 +614,9 @@ function updateCameraButton() {
 
 if (cameraButton) {
   cameraButton.addEventListener('click', () => {
-    cameraMode = cameraMode === 'first' ? 'third' : 'first';
+    cameraMode =
+      cameraMode === 'first' ? 'third' : 'first';
+
     updateCameraButton();
   });
 
@@ -527,14 +629,12 @@ if (cameraButton) {
 
 const clock = new THREE.Clock();
 
-const GRAVITY = 19;
-const JUMP_POWER = 7.2;
-const MAX_STEP_HEIGHT = 0.6;
-
 function animate() {
   requestAnimationFrame(animate);
 
   const dt = Math.min(clock.getDelta(), 0.033);
+
+  let landedThisFrame = false;
 
   const forwardInput =
     (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
@@ -546,7 +646,10 @@ function animate() {
     (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) +
     moveX;
 
-  const inputLength = Math.hypot(forwardInput, strafeInput);
+  const inputLength = Math.hypot(
+    forwardInput,
+    strafeInput
+  );
 
   const forward = inputLength > 1
     ? forwardInput / inputLength
@@ -583,8 +686,11 @@ function animate() {
       Math.sin(yaw) * strafe
     ) * speed * dt;
 
-    // Prevent walking through walls.
-    [dx, dz] = mapData.slide(player.position, dx, dz);
+    [dx, dz] = mapData.slide(
+      player.position,
+      dx,
+      dz
+    );
 
     player.position.x += dx;
     player.position.z += dz;
@@ -593,16 +699,15 @@ function animate() {
       player.rotation.y = yaw;
     }
 
-    // Keyboard jump.
     if (keys.has('Space')) {
       jump();
     }
 
     // Gravity.
     verticalVelocity -= GRAVITY * dt;
+
     player.position.y += verticalVelocity * dt;
 
-    // Probe from the previous feet height.
     const floorY = mapData.groundHeight(
       player.position.x,
       previousFeetY,
@@ -621,7 +726,13 @@ function animate() {
 
       if (crossedFloor || smallGroundChange) {
         player.position.y = floorY;
+
         verticalVelocity = 0;
+
+        if (!wasGrounded) {
+          landedThisFrame = true;
+        }
+
         grounded = true;
       } else {
         grounded = false;
@@ -635,16 +746,23 @@ function animate() {
   // ANIMATIONS
   // =====================================
 
-  if (!grounded) {
-    playCharacterAnimation('jump');
-  } else if (isMoving && isRunning) {
-    playCharacterAnimation(
-      characterActions.run ? 'run' : 'walk'
-    );
-  } else if (isMoving) {
-    playCharacterAnimation('walk');
-  } else {
-    playCharacterAnimation('idle');
+  if (landedThisFrame && characterActions.land) {
+    landingPlaying = true;
+    playCharacterAnimation('land');
+  }
+
+  if (!landingPlaying) {
+    if (!grounded) {
+      playCharacterAnimation('jump');
+    } else if (isMoving && isRunning) {
+      playCharacterAnimation(
+        characterActions.run ? 'run' : 'walk'
+      );
+    } else if (isMoving) {
+      playCharacterAnimation('walk');
+    } else {
+      playCharacterAnimation('idle');
+    }
   }
 
   if (characterMixer) {
@@ -655,7 +773,11 @@ function animate() {
   // CAMERA
   // =====================================
 
-  pitch = THREE.MathUtils.clamp(pitch, -1.25, 1.25);
+  pitch = THREE.MathUtils.clamp(
+    pitch,
+    -1.25,
+    1.25
+  );
 
   updateCameraMode(camera, {
     mode: cameraMode,
@@ -678,7 +800,9 @@ animate();
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
+
   camera.updateProjectionMatrix();
+
   renderer.setSize(innerWidth, innerHeight);
 });
 
@@ -689,8 +813,9 @@ addEventListener('resize', () => {
 const dbg = document.createElement('div');
 
 dbg.style.cssText =
-  'position:fixed;top:8px;left:8px;z-index:9999;padding:6px 8px;' +
-  'background:rgba(0,0,0,.6);color:#fff;font:12px monospace;' +
+  'position:fixed;top:8px;left:8px;z-index:9999;' +
+  'padding:6px 8px;background:rgba(0,0,0,.6);' +
+  'color:#fff;font:12px monospace;' +
   'pointer-events:none;white-space:pre';
 
 document.body.appendChild(dbg);
@@ -700,57 +825,10 @@ setInterval(() => {
     `map ${mapReady ? 'ready' : mapError ? 'ERROR' : 'loading'}\n` +
     (mapError ? `${mapError}\n` : '') +
     `grounded ${grounded}\n` +
+    `animation ${currentCharacterAction?.getClip().name || 'none'}\n` +
     `moveX ${moveX.toFixed(2)}  moveY ${moveY.toFixed(2)}\n` +
     `yaw ${yaw.toFixed(2)}\n` +
     `x ${player.position.x.toFixed(2)}  ` +
     `y ${player.position.y.toFixed(2)}  ` +
     `z ${player.position.z.toFixed(2)}`;
-}, 100);
-
-// TEMP DEBUG - delete later
-(() => {
-  const box = document.createElement('div');
-  box.style.cssText =
-    'position:fixed;top:8px;left:8px;right:8px;z-index:9999;padding:8px;' +
-    'background:rgba(0,0,0,.8);color:#fff;font:11px monospace;' +
-    'white-space:pre-wrap;pointer-events:none;max-height:70vh;overflow:hidden';
-  document.body.appendChild(box);
-  const lines = [];
-  const log = (t) => { lines.push(t); box.textContent = lines.join('\n'); };
-
-  log('debug v1 is running (this main.js is the new one)');
-  addEventListener('error', (e) => log('JS ERROR: ' + e.message));
-  addEventListener('unhandledrejection', (e) =>
-    log('PROMISE ERROR: ' + ((e.reason && e.reason.message) || e.reason)));
-
-  for (const u of ['./public/maps/flatgrass_visual.glb',
-                   './public/maps/flatgrass_collision.glb',
-                   './public/maps/flatgrass_spawns.json',
-                   './src/map-loader.js']) {
-    fetch(u, { cache: 'no-store' })
-      .then(async (r) => log(r.status + ' ' + u + ' ' +
-        (await r.arrayBuffer()).byteLength + ' bytes'))
-      .catch((err) => log('FAIL ' + u + ' ' + err.message));
-  }
-
-  document.querySelectorAll('script[type="module"]').forEach((s) => {
-    if (!s.src) { log('inline module script (no src)'); return; }
-    fetch(s.src, { cache: 'no-store' }).then((r) => r.text()).then((t) =>
-      log('deployed ' + s.src + ': has loadFlatgrassMap=' +
-        t.includes('loadFlatgrassMap') + ', still has old blockout=' +
-        t.includes('box(0, 0.5, -24')));
-  });
-
-  setTimeout(() => {
-    let old = false, mapFound = false;
-    scene.traverse((o) => {
-      if (o.geometry && o.geometry.parameters &&
-          o.geometry.parameters.width === 180) old = true;
-      if (o.material && /FLATGRASS|BRICK/i.test(o.material.name || '')) mapFound = true;
-    });
-    log('after 5s: old floor in scene=' + old + ', converted map in scene=' + mapFound +
-      ', player=(' + player.position.x.toFixed(1) + ', ' +
-      player.position.y.toFixed(1) + ', ' + player.position.z.toFixed(1) + ')');
-  }, 5000);
-})();
-  
+}, 250);
