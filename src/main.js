@@ -223,7 +223,7 @@ gltfLoader.load(
 
       const jumpClip = findAnimation(
         clips,
-        ['jump'],
+        ['jump_c'], 
         ['land']
       );
 
