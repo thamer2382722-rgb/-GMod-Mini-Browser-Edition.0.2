@@ -52,6 +52,48 @@ async function getDetails(ids) {
   return data?.response?.publishedfiledetails || [];
 }
 
+async function isGMAFile(fileUrl) {
+  let parsed;
+  try { parsed = new URL(fileUrl); } catch { return false; }
+  if (parsed.protocol !== "https:" ||
+      !(parsed.hostname.endsWith(".steamusercontent.com") ||
+        parsed.hostname.endsWith(".akamaihd.net"))) return false;
+
+  let reader;
+  try {
+    const response = await fetch(parsed, {
+      headers: { "Range": "bytes=0-4" },
+      redirect: "follow"
+    });
+    if (!response.ok || !response.body) return false;
+    reader = response.body.getReader();
+    const firstBytes = [];
+    let total = 0;
+    while (total < 5) {
+      const part = await reader.read();
+      if (part.done) break;
+      firstBytes.push(part.value);
+      total += part.value.length;
+    }
+    const header = new Uint8Array(Math.min(total, 5));
+    let offset = 0;
+    for (const part of firstBytes) {
+      const take = Math.min(part.length, header.length - offset);
+      if (take > 0) header.set(part.subarray(0, take), offset);
+      offset += take;
+      if (offset >= header.length) break;
+    }
+    return header.length === 5 &&
+      header[0] === 71 && header[1] === 77 &&
+      header[2] === 65 && header[3] === 68 &&
+      header[4] >= 1 && header[4] <= 3;
+  } catch {
+    return false;
+  } finally {
+    try { await reader?.cancel(); } catch {}
+  }
+}
+
 async function getOneDetail(id) {
   const details = await getDetails([id]);
   const item = details.find(entry => String(entry.publishedfileid) === String(id));
@@ -100,18 +142,12 @@ export default {
         }
 
         const details = await getDetails(ids);
-        const items = details
+        const items = (await Promise.all(details
           .filter(item => Number(item.result) === 1)
-          .map(item => {
+          .map(async item => {
             const id = String(item.publishedfileid);
             const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
-            let downloadAvailable = false;
-            try {
-              const parsed = new URL(fileUrl);
-              downloadAvailable = parsed.protocol === "https:" &&
-                (parsed.hostname.endsWith(".steamusercontent.com") ||
-                 parsed.hostname.endsWith(".akamaihd.net"));
-            } catch {}
+            const downloadAvailable = await isGMAFile(fileUrl);
             return {
               id,
               title: item.title || ("Workshop item " + id),
@@ -121,8 +157,7 @@ export default {
               downloadUrl: downloadAvailable ? new URL("/download?id=" + encodeURIComponent(id), url.origin).toString() : "",
               workshopUrl: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + encodeURIComponent(id)
             };
-          })
-          .filter(item => item.downloadAvailable && item.downloadUrl);
+          }))).filter(item => item.downloadAvailable && item.downloadUrl);
 
         return json({ ok: true, items }, 200, headers);
       } catch (error) {
@@ -140,13 +175,10 @@ export default {
           return json({ ok: false, error: "This addon is larger than the 250 MB browser import limit." }, 413, headers);
         }
         const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
-        let parsed;
-        try { parsed = new URL(fileUrl); } catch {}
-        if (!parsed || parsed.protocol !== "https:" ||
-            !(parsed.hostname.endsWith(".steamusercontent.com") || parsed.hostname.endsWith(".akamaihd.net"))) {
-          return json({ ok: false, error: "Steam did not provide a direct downloadable file for this item. Open its Workshop page instead." }, 404, headers);
+        if (!await isGMAFile(fileUrl)) {
+          return json({ ok: false, error: "This Workshop item is not a verified GMA archive. Only GMAD files are allowed." }, 415, headers);
         }
-
+        const parsed = new URL(fileUrl);
         const file = await fetch(parsed, { redirect: "follow" });
         if (!file.ok || !file.body) {
           return json({ ok: false, error: "Steam's file server returned HTTP " + file.status }, 502, headers);
