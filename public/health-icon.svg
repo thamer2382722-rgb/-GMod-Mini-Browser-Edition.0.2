@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Health">
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6666"/>
+      <stop offset="1" stop-color="#b91524"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+  </defs>
+  <circle cx="64" cy="64" r="54" fill="#111923" opacity=".9" />
+  <circle cx="64" cy="64" r="47" fill="url(#red)" stroke="#fff" stroke-width="5" filter="url(#shadow)"/>
+  <path d="M51 29h26v22h22v26H77v22H51V77H29V51h22z" fill="#fff" stroke="#7d101b" stroke-width="2.5" stroke-linejoin="round"/>
+</svg>
