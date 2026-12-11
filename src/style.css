@@ -535,3 +535,14 @@ canvas {
 #spawn-menu-open{border-color:#62ff91!important;color:#caffd9!important}
 @media(max-width:600px){#spawn-menu{padding:7px}.spawn-window{max-height:86vh;border-radius:12px}.spawn-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px}.spawn-item img{height:86px}.spawn-categories{padding:8px}.spawn-categories button{padding:9px 10px}}
 @media(pointer:coarse){#toolbar button:not(#camera-toggle):not(#spawn-menu-open){display:none!important}#spawn-menu-open{display:block!important;min-width:90px!important;height:44px!important;font-size:11px!important}}
+
+
+/* Installed addon NPC browser controls */
+.spawn-addon-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px 2px;background:#101c28}
+.spawn-addon-tools[hidden]{display:none}
+.spawn-addon-tools label{grid-column:1/-1;color:#9fc2d9;font-size:11px;font-weight:800}
+#spawn-npc-ai,#spawn-addon-refresh{min-width:0;padding:10px;border:1px solid #45677e;border-radius:8px;background:#0b1a27;color:#eaf5ff;font-size:11px}
+#spawn-addon-refresh{border-color:#62ff91;color:#caffd9;font-weight:900}
+.spawn-addon-tools small{grid-column:1/-1;color:#8faabd;font-size:10px;line-height:1.4}
+.spawn-item .spawn-addon-tag{display:block;padding:0 9px 8px;color:#72ff9b;font-size:9px;font-weight:900;letter-spacing:.6px}
+@media(max-width:600px){.spawn-addon-tools{grid-template-columns:1fr}.spawn-addon-tools label,.spawn-addon-tools small{grid-column:auto}}
