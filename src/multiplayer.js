@@ -158,7 +158,7 @@ export const multiplayer = {
   async joinPrivateRoom(code, displayName) {
     return joinRoom(code, displayName);
   },
-  async leaveRoom,
+  leaveRoom,
   get state() { return connectionState; },
   get roomCode() { return currentRoomCode; },
   get players() { return [...remotePlayers.values()]; },
