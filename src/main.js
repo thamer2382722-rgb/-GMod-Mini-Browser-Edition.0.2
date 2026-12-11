@@ -369,10 +369,11 @@ function attachThirdPersonGunToHand() {
   // inherited scale so the weapon keeps its intended world-space size.
   const inverseCharacterScale = 1 / Math.max(characterModelScale, 0.0001);
   thirdPersonGun.scale.setScalar(inverseCharacterScale);
-  // Keep the weapon centered at the wrist initially; hand bone animation
-  // now drives its position and rotation instead of shrinking it with the rig.
-  thirdPersonGun.position.set(0, 0, 0);
-  thirdPersonGun.rotation.set(0, Math.PI, 0);
+  // The world model's barrel axis is reversed relative to the hand's forward
+  // direction. Rotate it toward the character's forward (-Z) and seat its grip
+  // just behind the wrist instead of burying the model inside the palm.
+  thirdPersonGun.position.set(0, 0, -0.20);
+  thirdPersonGun.rotation.set(0, -Math.PI / 2, 0);
   thirdPersonGun.visible = cameraMode === 'third';
 }
 
@@ -386,8 +387,8 @@ function loadGravityGunModels() {
       prepareWeaponModel(gltf.scene, 0.78);
       firstPersonGun.add(gltf.scene);
       firstPersonGun.position.set(0.38, -0.34, -0.68);
-      // The view model's barrel points along +X; rotate it toward camera forward (-Z).
-      firstPersonGun.rotation.set(0, Math.PI / 2, 0);
+      // This GLB's barrel faces -X; rotate it to camera forward (-Z).
+      firstPersonGun.rotation.set(0, -Math.PI / 2, 0);
       firstPersonGun.visible = cameraMode === 'first';
       camera.add(firstPersonGun);
 
@@ -435,7 +436,7 @@ function animateGravityGun(dt) {
     );
     firstPersonGun.rotation.set(
       Math.sin(weaponTime * 2.1) * 0.012,
-      Math.PI / 2 + Math.sin(weaponTime * 1.4) * 0.014,
+      -Math.PI / 2 + Math.sin(weaponTime * 1.4) * 0.014,
       Math.sin(weaponTime * 1.8) * 0.009
     );
   }
