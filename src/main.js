@@ -41,6 +41,7 @@ const camera = new THREE.PerspectiveCamera(
 );
 
 camera.rotation.order = 'YXZ';
+scene.add(camera);
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
@@ -99,6 +100,14 @@ placeholder.castShadow = true;
 player.add(placeholder);
 
 let characterBody = placeholder;
+
+// Gravity Gun view models and procedural presentation animation.
+let firstPersonGun = null;
+let thirdPersonGun = null;
+let weaponGlow = null;
+let weaponTime = 0;
+let weaponEquipProgress = 0;
+let weaponLoaded = false;
 
 // =====================================
 // GAME STATE
@@ -324,6 +333,110 @@ function playCharacterAnimation(name) {
 
 const gltfLoader = new GLTFLoader();
 
+// Fit a weapon model to a predictable world-space size while keeping
+// its original model orientation and proportions.
+function prepareWeaponModel(model, targetLength) {
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  const longest = Math.max(size.x, size.y, size.z);
+  if (!Number.isFinite(longest) || longest <= 0.0001) {
+    throw new Error('Gravity Gun model has no measurable geometry.');
+  }
+  model.scale.multiplyScalar(targetLength / longest);
+  model.updateMatrixWorld(true);
+  const fittedBounds = new THREE.Box3().setFromObject(model);
+  const center = fittedBounds.getCenter(new THREE.Vector3());
+  model.position.sub(center);
+  model.traverse((part) => {
+    if (part.isMesh) {
+      part.frustumCulled = false;
+      part.castShadow = true;
+    }
+  });
+}
+
+function loadGravityGunModels() {
+  const loader = new GLTFLoader();
+
+  loader.load('./public/models/v_superphyscannon.glb', (gltf) => {
+    try {
+      firstPersonGun = new THREE.Group();
+      firstPersonGun.name = 'gravityGunFirstPerson';
+      prepareWeaponModel(gltf.scene, 0.78);
+      firstPersonGun.add(gltf.scene);
+      firstPersonGun.position.set(0.38, -0.34, -0.68);
+      firstPersonGun.rotation.set(0, -0.12, 0);
+      firstPersonGun.visible = cameraMode === 'first';
+      camera.add(firstPersonGun);
+
+      weaponGlow = new THREE.PointLight(0x55cfff, 1.1, 2.2);
+      weaponGlow.position.set(0, 0.02, 0.12);
+      firstPersonGun.add(weaponGlow);
+      weaponLoaded = true;
+      console.info('Gravity Gun first-person model loaded.');
+    } catch (error) {
+      console.error('Could not prepare first-person Gravity Gun:', error);
+    }
+  }, undefined, (error) => {
+    console.error('Could not load first-person Gravity Gun:', error);
+  });
+
+  loader.load('./public/models/w_superphysics.glb', (gltf) => {
+    try {
+      thirdPersonGun = new THREE.Group();
+      thirdPersonGun.name = 'gravityGunThirdPerson';
+      prepareWeaponModel(gltf.scene, 0.82);
+      thirdPersonGun.add(gltf.scene);
+      thirdPersonGun.position.set(0.34, 1.02, -0.2);
+      thirdPersonGun.rotation.set(0, Math.PI, 0);
+      thirdPersonGun.visible = cameraMode === 'third';
+      if (characterBody && characterBody !== placeholder) {
+        characterBody.add(thirdPersonGun);
+      }
+      weaponLoaded = true;
+      console.info('Gravity Gun third-person model loaded.');
+    } catch (error) {
+      console.error('Could not prepare third-person Gravity Gun:', error);
+    }
+  }, undefined, (error) => {
+    console.error('Could not load third-person Gravity Gun:', error);
+  });
+}
+
+function animateGravityGun(dt) {
+  weaponTime += dt;
+  weaponEquipProgress = Math.min(1, weaponEquipProgress + dt * 2.8);
+  const equipEase = weaponEquipProgress * weaponEquipProgress * (3 - 2 * weaponEquipProgress);
+  const bob = Math.sin(weaponTime * 2.4) * 0.009;
+
+  if (firstPersonGun) {
+    firstPersonGun.visible = cameraMode === 'first';
+    firstPersonGun.position.set(
+      0.38 + Math.sin(weaponTime * 1.7) * 0.006,
+      -0.34 - (1 - equipEase) * 0.72 + bob,
+      -0.68
+    );
+    firstPersonGun.rotation.set(
+      Math.sin(weaponTime * 2.1) * 0.012,
+      -0.12 + Math.sin(weaponTime * 1.4) * 0.014,
+      Math.sin(weaponTime * 1.8) * 0.009
+    );
+  }
+
+  if (thirdPersonGun) {
+    thirdPersonGun.visible = cameraMode === 'third';
+    thirdPersonGun.position.y = 1.02 + bob * 0.45;
+    thirdPersonGun.rotation.z = Math.sin(weaponTime * 2.0) * 0.012;
+  }
+
+  if (weaponGlow) {
+    weaponGlow.intensity = 0.85 + (Math.sin(weaponTime * 3.2) + 1) * 0.32;
+  }
+}
+
+loadGravityGunModels();
+
 gltfLoader.load(
   './public/models/character_rigged.glb',
 
@@ -338,6 +451,10 @@ gltfLoader.load(
       );
 
       characterBody = result.holder;
+      if (thirdPersonGun && thirdPersonGun.parent !== characterBody) {
+        thirdPersonGun.removeFromParent();
+        characterBody.add(thirdPersonGun);
+      }
 
       result.holder.traverse((object) => {
         if (object.isMesh) {
@@ -1011,6 +1128,9 @@ function animate() {
   if (characterMixer) {
     characterMixer.update(dt);
   }
+
+  // Procedural idle/equip movement for the Gravity Gun.
+  animateGravityGun(dt);
 
   // =====================================
   // CAMERA
