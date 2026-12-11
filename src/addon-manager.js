@@ -264,8 +264,8 @@ async function searchGitHubFiles(){
     }
     const results=[...unique.values()].slice(0,40);
     // Known public converted Flatgrass asset: include it even when repository discovery misses it.
-    const flatgrassQuery=/\\b(?:gm[_ -]?)?flatgrass\\b/i.test(query);
-    if((githubCategory?.value||'all')==='maps'&&flatgrassQuery&&!results.some(item=>/gm_flatgrass\\.(bsp|glb)$/i.test(item.name||''))){
+    const flatgrassQuery=/\b(?:gm[_ -]?)?flatgrass\b/i.test(query);
+    if((githubCategory?.value||'all')==='maps'&&flatgrassQuery&&!results.some(item=>/gm_flatgrass\.(bsp|glb)$/i.test(item.name||''))){
       const flatgrassRepo='SimusDev/Multiplayer-Test-Fixed';
       const flatgrassPath='Games/source_game/game/levels/source_flatgrass/3d/gm_flatgrass.glb';
       const flatgrassRef='be367eaeae5b39ad4e938bd9e06dcfab5ddd7420';
