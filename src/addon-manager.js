@@ -25,7 +25,7 @@ function setWorkshopStatus(message){if(workshopStatus)workshopStatus.textContent
 function renderWorkshopResults(items){
   if(!workshopResults)return;
   workshopResults.replaceChildren();
-  if(!items.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No public results were found. Try another search.';workshopResults.append(p);return;}
+  if(!items.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No downloadable GMA files were found. Try another search.';workshopResults.append(p);return;}
   for(const item of items){
     const card=document.createElement('article');card.className='workshop-result';
     if(item.previewUrl){const image=document.createElement('img');image.className='workshop-preview';image.src=item.previewUrl;image.alt='Preview for '+(item.title||'Workshop addon');image.loading='lazy';image.referrerPolicy='no-referrer';card.append(image);}
@@ -53,8 +53,7 @@ async function searchWorkshop(){
   if(workshopResults)workshopResults.replaceChildren();
   try{
     const response=await fetch(WORKER_API+'/search'+(query?'?q='+encodeURIComponent(query):''));
-    const data=await response.json();
-    if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed.');
+    let data;\n    try{data=await response.json();}catch{throw new Error('The Workshop server returned an invalid response. Check the Cloudflare Worker deployment.');}\n    if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed (HTTP '+response.status+').');
     const gmaItems=(Array.isArray(data.items)?data.items:[]).filter(item=>item.downloadAvailable===true&&item.downloadUrl);
     renderWorkshopResults(gmaItems);
     setWorkshopStatus('Found '+gmaItems.length+' downloadable GMA addon(s)'+(query?' for “'+query+'”.':' (popular addons).')+' Non-GMA or unavailable files are hidden.');
