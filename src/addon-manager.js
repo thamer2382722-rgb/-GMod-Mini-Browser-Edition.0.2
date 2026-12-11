@@ -181,7 +181,7 @@ async function searchGitHubFiles(){
           .then(releases=>{
             for(const release of (Array.isArray(releases)?releases:[])){
               for(const asset of (Array.isArray(release.assets)?release.assets:[])){
-                if((githubCategory?.value||'all')!=='models'&&githubFileMatches(asset.name))results.push({
+                if(!['models','all'].includes(githubCategory?.value||'all')&&githubFileMatches(asset.name))results.push({
                   title:release.name||asset.name,repository:repo.full_name,name:asset.name,
                   size:asset.size||0,url:asset.browser_download_url,
                   page:release.html_url,kind:'release'
@@ -193,13 +193,13 @@ async function searchGitHubFiles(){
           .then(r=>r.ok?r.json():null)
           .then(tree=>{
             if(!tree||!Array.isArray(tree.tree))return;
-            if((githubCategory?.value||'all')==='models'){
+            if(['models','all'].includes(githubCategory?.value||'all')){
               const grouped=groupRepositoryModels(repo.full_name,tree.tree);
               for(const item of grouped.slice(0,35)){item.branch=repo.default_branch||'main';results.push(item);}
               return;
             }
             for(const file of tree.tree){
-              if(file.type!=='blob'||!githubFileMatches(file.path))continue;
+              if(file.type!=='blob'||!githubFileMatches(file.path)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path)))continue;
               const parts=file.path.split('/');
               const url='https://raw.githubusercontent.com/'+repo.full_name+'/'+(repo.default_branch||'main').split('/').map(encodeURIComponent).join('/')+'/'+parts.map(encodeURIComponent).join('/');
               results.push({
