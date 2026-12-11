@@ -339,6 +339,41 @@ document.getElementById('menu-addons')?.addEventListener('click', () => {
   document.getElementById('addons-open')?.click();
 });
 
+// Multiplayer menu shell. Network actions remain safely gated until a backend is configured.
+const multiplayerPanel = document.getElementById('menu-multiplayer-panel');
+const multiplayerStatus = document.getElementById('mp-status');
+const multiplayerViews = {
+  public: document.getElementById('mp-public-view'),
+  private: document.getElementById('mp-private-view'),
+  lan: document.getElementById('mp-lan-view')
+};
+function setMultiplayerMode(mode) {
+  for (const [key, view] of Object.entries(multiplayerViews)) if (view) view.hidden = key !== mode;
+  document.querySelectorAll('[data-mp-mode]').forEach(tab => tab.classList.toggle('active', tab.dataset.mpMode === mode));
+  if (multiplayerStatus) multiplayerStatus.textContent = mode === 'lan'
+    ? 'LAN discovery will be enabled after the multiplayer service is connected.'
+    : mode === 'private'
+      ? 'Private rooms and invite codes will be enabled after backend setup.'
+      : 'Public server browsing will be enabled after backend setup.';
+}
+document.getElementById('menu-multiplayer')?.addEventListener('click', () => {
+  if (settingsPanel) settingsPanel.hidden = true;
+  if (multiplayerPanel) multiplayerPanel.hidden = false;
+  setMultiplayerMode('public');
+});
+document.getElementById('menu-multiplayer-close')?.addEventListener('click', () => {
+  if (multiplayerPanel) multiplayerPanel.hidden = true;
+});
+document.querySelectorAll('[data-mp-mode]').forEach(tab => tab.addEventListener('click', () => setMultiplayerMode(tab.dataset.mpMode)));
+for (const id of ['mp-refresh-public','mp-create-private','mp-join-private','mp-scan-lan']) {
+  document.getElementById(id)?.addEventListener('click', () => {
+    if (multiplayerStatus) multiplayerStatus.textContent = 'Not connected yet — configure the multiplayer backend before using this option.';
+  });
+}
+document.getElementById('mp-room-code')?.addEventListener('input', event => {
+  event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+});
+
 document.getElementById('menu-settings')?.addEventListener('click', () => {
   if (settingsPanel) settingsPanel.hidden = false;
 });
