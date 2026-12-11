@@ -72,6 +72,29 @@ githubCategory?.addEventListener('change',()=>{if(addonSource==='github')searchG
 
 const MODEL_ASSET_EXTENSIONS=new Set(['mdl','vvd','vtx','phy','ani','vmt','vtf']);
 function modelStem(path){return path.split('/').pop().replace(/\.(mdl|vvd|vtx|phy|ani)$/i,'');}
+const MAP_COMPANION_EXTENSIONS=new Set(['bsp','nav','ain','txt','json','lua','jpg','jpeg','png','vmt','vtf']);
+function groupRepositoryMaps(repo,tree,branch){
+  const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
+  const maps=files.filter(file=>/\\.bsp$/i.test(file.path));
+  return maps.map(map=>{
+    const stem=map.path.split('/').pop().replace(/\\.bsp$/i,'');
+    const dir=map.path.includes('/')?map.path.slice(0,map.path.lastIndexOf('/')+1):'';
+    const assets=files.filter(file=>{
+      const ext=githubExtension(file.path),base=file.path.split('/').pop();
+      if(!MAP_COMPANION_EXTENSIONS.has(ext))return false;
+      if(file.path===map.path)return true;
+      return file.path.startsWith(dir)&&base.toLowerCase().replace(/\\.[^.]+$/,'')===stem.toLowerCase();
+    });
+    const unique=[...new Map(assets.map(file=>[file.path,file])).values()];
+    return {
+      title:stem,modelName:map.path.replace(/^.*?maps\\//i,'').replace(/\\.bsp$/i,''),
+      repository:repo,name:map.path,size:unique.reduce((sum,file)=>sum+(file.size||0),0),
+      assets:unique.map(file=>({path:file.path,size:file.size||0})),
+      branch,url:'',page:'https://github.com/'+repo+'/blob/'+branch+'/'+map.path.split('/').map(encodeURIComponent).join('/'),
+      kind:'asset-package',assetType:'map'
+    };
+  });
+}
 function groupRepositoryModels(repo,tree){
   const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
   const mdls=files.filter(file=>/\.mdl$/i.test(file.path));
@@ -96,7 +119,7 @@ function groupRepositoryModels(repo,tree){
       assets:unique.map(file=>({path:file.path,size:file.size||0})),
       url:'https://raw.githubusercontent.com/'+repo+'/'+(tree.branch||'main')+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
       page:'https://github.com/'+repo+'/blob/'+(tree.branch||'main')+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
-      kind:'model-package'
+      kind:'asset-package',assetType:'model'
     });
   }
   return groups;
@@ -193,13 +216,18 @@ async function searchGitHubFiles(){
           .then(r=>r.ok?r.json():null)
           .then(tree=>{
             if(!tree||!Array.isArray(tree.tree))return;
-            if(['models','all'].includes(githubCategory?.value||'all')){
+            const category=githubCategory?.value||'all';
+            if(['models','all'].includes(category)){
               const grouped=groupRepositoryModels(repo.full_name,tree.tree);
               for(const item of grouped.slice(0,35)){item.branch=repo.default_branch||'main';results.push(item);}
-              return;
             }
+            if(['maps','all'].includes(category)){
+              const grouped=groupRepositoryMaps(repo.full_name,tree.tree,repo.default_branch||'main');
+              for(const item of grouped.slice(0,35)){results.push(item);}
+            }
+            if(category==='models'||category==='maps')return;
             for(const file of tree.tree){
-              if(file.type!=='blob'||!githubFileMatches(file.path)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path)))continue;
+              if(file.type!=='blob'||!githubFileMatches(file.path)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path))||githubExtension(file.path)==='bsp')continue;
               const parts=file.path.split('/');
               const url='https://raw.githubusercontent.com/'+repo.full_name+'/'+(repo.default_branch||'main').split('/').map(encodeURIComponent).join('/')+'/'+parts.map(encodeURIComponent).join('/');
               results.push({
@@ -222,7 +250,7 @@ async function searchGitHubFiles(){
     renderGitHubResults(results);
     const category=GITHUB_CATEGORY_LABELS[githubCategory?.value||'all'];
     setWorkshopStatus(results.length?
-      ((githubCategory?.value||'all')==='models'?'Found '+results.length+' model package(s). Each ZIP keeps the original GMod paths and includes matching model companions and same-name materials/textures.':'Found '+results.length+' '+category+'. Download links open the original GitHub files. .GMA can be imported; other formats are downloaded only for now.'):
+      ((githubCategory?.value||'all')==='models'?'Found '+results.length+' model package(s).':((githubCategory?.value||'all')==='maps'?'Found '+results.length+' map package(s), with matching same-name companion files.':'Found '+results.length+' '+category+'. Models and maps are grouped into ZIP packages; other files are shown individually.')):
       'No '+category+' found in the first '+repos.length+' matching repositories. Try another search or category.');
   }catch(error){
     setWorkshopStatus('GitHub search failed: '+(error?.message||String(error)));
@@ -247,8 +275,8 @@ function renderGitHubResults(items){
     details.append(title,meta);
     const actions=document.createElement('div');actions.className='workshop-result-actions';
     const view=document.createElement('a');view.href=item.page;view.target='_blank';view.rel='noopener noreferrer';view.textContent='VIEW SOURCE';view.className='github-gma-link';
-    if(item.kind==='model-package'){
-      const packageButton=document.createElement('button');packageButton.type='button';packageButton.className='github-gma-download';packageButton.textContent='BUILD MODEL ZIP ('+item.assets.length+' FILES)';
+    if(item.kind==='asset-package'){
+      const packageButton=document.createElement('button');packageButton.type='button';packageButton.className='github-gma-download';packageButton.textContent='BUILD '+(item.assetType==='map'?'MAP':'MODEL')+' ZIP ('+item.assets.length+' FILES)';
       packageButton.addEventListener('click',()=>downloadGitHubModelPackage(item,packageButton));
       actions.append(view,packageButton);
     }else{
