@@ -55,8 +55,9 @@ async function searchWorkshop(){
     const response=await fetch(WORKER_API+'/search'+(query?'?q='+encodeURIComponent(query):''));
     const data=await response.json();
     if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed.');
-    renderWorkshopResults(Array.isArray(data.items)?data.items:[]);
-    setWorkshopStatus('Found '+(data.items?.length||0)+' Workshop result(s)'+(query?' for “'+query+'”.':'.'));
+    const gmaItems=(Array.isArray(data.items)?data.items:[]).filter(item=>item.downloadAvailable===true&&item.downloadUrl);
+    renderWorkshopResults(gmaItems);
+    setWorkshopStatus('Found '+gmaItems.length+' downloadable GMA addon(s)'+(query?' for “'+query+'”.':' (popular addons).')+' Non-GMA or unavailable files are hidden.');
   }catch(error){setWorkshopStatus('Search failed: '+(error?.message||String(error)));}
   finally{if(workshopSearchButton)workshopSearchButton.disabled=false;}
 }
