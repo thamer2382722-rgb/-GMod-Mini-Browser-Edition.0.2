@@ -553,7 +553,7 @@ async function loadGravgunIdleAnimation(characterRoot) {
     }
 
     const source = await response.text();
-    const lines = source.split(/\\r?\\n/);
+    const lines = source.split(/\r?\n/);
     const nodes = new Map();
     const frames = [];
     let section = '';
@@ -572,19 +572,19 @@ async function loadGravgunIdleAnimation(characterRoot) {
       }
 
       if (section === 'nodes') {
-        const match = line.match(/^(\\d+)\\s+"([^"]+)"\\s+(-?\\d+)$/);
+        const match = line.match(/^(\d+)\s+"([^"]+)"\s+(-?\d+)$/);
         if (match) nodes.set(Number(match[1]), match[2]);
         continue;
       }
 
       if (section === 'skeleton') {
-        const timeMatch = line.match(/^time\\s+(\\d+)$/);
+        const timeMatch = line.match(/^time\s+(\d+)$/);
         if (timeMatch) {
           frames.push({ time: Number(timeMatch[1]), bones: new Map() });
           continue;
         }
 
-        const values = line.split(/\\s+/).map(Number);
+        const values = line.split(/\s+/).map(Number);
         if (values.length === 7 && values.every(Number.isFinite) && frames.length) {
           frames[frames.length - 1].bones.set(values[0], values.slice(1));
         }
