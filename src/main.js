@@ -445,7 +445,12 @@ gltfLoader.load(
 loadFlatgrassMap(scene, { renderer })
   .then(async (result) => {
     mapData = result;
-    await initializeRagdollPhysics();
+    try {
+      await initializeRagdollPhysics();
+    } catch (physicsError) {
+      ragdollWorld = null;
+      console.error('Ragdoll physics could not initialize:', physicsError);
+    }
 
     player.position.copy(mapData.spawn.position);
 
