@@ -71,10 +71,10 @@ githubCategory?.addEventListener('change',()=>{if(addonSource==='github')searchG
 
 
 const MODEL_ASSET_EXTENSIONS=new Set(['mdl','vvd','vtx','phy','ani','vmt','vtf']);
-function modelStem(path){return path.split('/').pop().replace(/\\.(mdl|vvd|vtx|phy|ani)$/i,'');}
+function modelStem(path){return path.split('/').pop().replace(/\.(mdl|vvd|vtx|phy|ani)$/i,'');}
 function groupRepositoryModels(repo,tree){
   const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
-  const mdls=files.filter(file=>/\\.mdl$/i.test(file.path));
+  const mdls=files.filter(file=>/\.mdl$/i.test(file.path));
   const groups=[];
   for(const mdl of mdls){
     const stem=modelStem(mdl.path);
@@ -87,11 +87,11 @@ function groupRepositoryModels(repo,tree){
         return path.startsWith(dir)&&base.toLowerCase().startsWith(stem.toLowerCase()+'.');
       }
       return path.toLowerCase().includes('/materials/')&&
-        base.toLowerCase().replace(/\\.(vmt|vtf)$/,'')===stem.toLowerCase();
+        base.toLowerCase().replace(/\.(vmt|vtf)$/,'')===stem.toLowerCase();
     });
     const unique=[...new Map(related.map(file=>[file.path,file])).values()];
     groups.push({
-      title:stem,modelName:mdl.path.replace(/^.*?models\\//i,'').replace(/\\.mdl$/i,''),
+      title:stem,modelName:mdl.path.replace(/^.*?models\//i,'').replace(/\.mdl$/i,''),
       repository:repo,name:mdl.path,size:unique.reduce((sum,file)=>sum+(file.size||0),0),
       assets:unique.map(file=>({path:file.path,size:file.size||0})),
       url:'https://raw.githubusercontent.com/'+repo+'/'+(tree.branch||'main')+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
