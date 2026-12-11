@@ -820,6 +820,7 @@ const mobileGrabButton = document.getElementById('grab');
 if (mobileGrabButton) {
   mobileGrabButton.addEventListener('pointerdown', (event) => {
     event.preventDefault();
+    mobileGrabButton.setPointerCapture(event.pointerId);
     beginPhysgunHold();
   });
   const releaseGrab = (event) => {
@@ -894,6 +895,7 @@ const keys = new Set();
 
 addEventListener('keydown', (event) => {
   keys.add(event.code);
+  if (event.code === 'KeyQ') spawnPhysgunProp();
   if (event.code === 'KeyR') unfreezeAimedPhysgunProp();
 
   if (event.code === 'Space') {
