@@ -195,8 +195,10 @@ async function searchGitHubFiles(){
   setWorkshopStatus('Finding Garry\'s Mod repositories…');
   if(workshopResults)workshopResults.replaceChildren();
   try{
-    const terms='garrysmod OR gmod';
-    const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(terms)+'&per_page=5&sort=stars';
+    const repoCategory=githubCategory?.value||'all';
+    const repoTerms={maps:'garrysmod map',models:'garrysmod models',addons:'garrysmod addon',scripts:'garrysmod lua',materials:'garrysmod materials',images:'garrysmod textures',audio:'garrysmod sounds',all:'garrysmod OR gmod'};
+    const terms=repoTerms[repoCategory]||repoTerms.all;
+    const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(terms)+'&per_page=10&sort=stars';
     const response=await fetch(searchUrl,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
     if(response.status===403||response.status===429)throw new Error('GitHub API rate limit reached. Wait a little and try again.');
     if(!response.ok)throw new Error('GitHub repository search returned HTTP '+response.status+'.');
