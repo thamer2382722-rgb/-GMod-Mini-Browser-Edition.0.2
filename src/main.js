@@ -389,7 +389,7 @@ function attachThirdPersonGunToHand() {
 function addGravityGunGlow(gun) {
   // Warm amber glow to match the Gravity Gun's visible energy color.
   // Avoid using white base material colors, which made the glow look white.
-  const glowColor = new THREE.Color(0xff8a24);
+  const glowColor = new THREE.Color(0x168cff);
 
   gun.traverse((part) => {
     if (!part.isMesh || !part.material) return;
