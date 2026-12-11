@@ -1565,7 +1565,7 @@ addEventListener('resize', () => {
 const dbg = document.createElement('div');
 
 dbg.style.cssText =
-  'position:fixed;top:8px;left:8px;z-index:9999;' +
+  'position:fixed;top:8px;left:8px;z-index:4;' +
   'padding:6px 8px;background:rgba(0,0,0,.6);' +
   'color:#fff;font:12px monospace;' +
   'pointer-events:none;white-space:pre';
