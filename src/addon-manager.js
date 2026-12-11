@@ -108,7 +108,6 @@ function crc32(bytes){
 }
 function makeStoredZip(entries){
   const encoder=new TextEncoder(),locals=[],centrals=[];let offset=0;
-  const put16=(v,n)=>v.setUint16(n,arguments[1],true);
   for(const entry of entries){
     const name=encoder.encode(entry.path),data=entry.data,crc=crc32(data);
     const local=new Uint8Array(30+name.length+data.length),lv=new DataView(local.buffer);
@@ -182,7 +181,7 @@ async function searchGitHubFiles(){
           .then(releases=>{
             for(const release of (Array.isArray(releases)?releases:[])){
               for(const asset of (Array.isArray(release.assets)?release.assets:[])){
-                if(githubFileMatches(asset.name))results.push({
+                if((githubCategory?.value||'all')!=='models'&&githubFileMatches(asset.name))results.push({
                   title:release.name||asset.name,repository:repo.full_name,name:asset.name,
                   size:asset.size||0,url:asset.browser_download_url,
                   page:release.html_url,kind:'release'
