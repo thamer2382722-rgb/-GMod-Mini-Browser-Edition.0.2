@@ -192,7 +192,19 @@ function startPlayerRagdoll() {
 
   // A physical capsule tips and tumbles while the character's death
   // animation supplies the articulated body pose.
-  const centerY = player.position.y + RAGDOLL_PIVOT_HEIGHT;
+  const floorY = mapData?.groundHeight(
+    player.position.x,
+    player.position.y + 2,
+    player.position.z,
+    2
+  );
+  // Keep the capsule's bottom just above the map surface.
+  const centerY = Math.max(
+    player.position.y + RAGDOLL_PIVOT_HEIGHT + 0.12,
+    floorY === null || floorY === undefined
+      ? -Infinity
+      : floorY + RAGDOLL_PIVOT_HEIGHT + 0.12
+  );
   const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(player.position.x, centerY, player.position.z)
     .setRotation({
@@ -717,7 +729,9 @@ function respawnPlayer() {
 
   player.position.copy(mapData.spawn.position);
   yaw = mapData.spawn.yaw;
-  player.rotation.y = yaw;
+  // Clear all pitch/roll left by the ragdoll before restoring spawn yaw.
+  player.rotation.set(0, yaw, 0);
+  player.quaternion.normalize();
 
   verticalVelocity = 0;
   grounded = true;
@@ -728,10 +742,19 @@ function respawnPlayer() {
   keys.clear();
   landingPlaying = false;
 
-  if (characterMixer) characterMixer.stopAllAction();
+  if (characterMixer) {
+    characterMixer.stopAllAction();
+    for (const action of Object.values(characterActions)) {
+      action.reset();
+    }
+  }
   currentCharacterAction = null;
+  landingPlaying = false;
+  if (characterActions.idle) {
+    playCharacterAnimation('idle');
+  }
 
-  console.info('Player respawned.');
+  console.info('Player respawned — rotation and animation reset.');
 }
 
 function jump() {
@@ -929,17 +952,26 @@ function animate() {
     const position = ragdollBody.translation();
     const rotation = ragdollBody.rotation();
 
-    player.position.set(
-      position.x,
-      position.y - RAGDOLL_PIVOT_HEIGHT,
-      position.z
-    );
-    player.quaternion.set(
+    const bodyRotation = new THREE.Quaternion(
       rotation.x,
       rotation.y,
       rotation.z,
       rotation.w
     );
+    // The player origin is at the feet. Rotate the pivot offset too,
+    // otherwise a tumbling body swings its feet through the floor.
+    const pivotOffset = new THREE.Vector3(
+      0,
+      RAGDOLL_PIVOT_HEIGHT,
+      0
+    ).applyQuaternion(bodyRotation);
+
+    player.position.set(
+      position.x - pivotOffset.x,
+      position.y - pivotOffset.y,
+      position.z - pivotOffset.z
+    );
+    player.quaternion.copy(bodyRotation);
   }
 
   // =====================================
