@@ -29,7 +29,7 @@ const GITHUB_EXTENSIONS={
   gma:'addons',zip:'addons','7z':'addons',rar:'addons','tar':'addons',gz:'addons','tgz':'addons',vpk:'addons',
   bsp:'maps',nav:'maps',ain:'maps',
   mdl:'models',phy:'models',vtx:'models',vvd:'models',ani:'models',glb:'models',gltf:'models',obj:'models',fbx:'models',stl:'models',
-  lua:'scripts',json:'scripts',txt:'scripts',cfg:'scripts',ini:'scripts',xml:'scripts',vdf:'scripts',nut:'scripts',js:'scripts',ts:'scripts',kv:'scripts',res:'scripts',dat:'scripts',manifest:'scripts',
+  lua:'scripts',json:'scripts',txt:'scripts',cfg:'scripts',ini:'scripts',xml:'scripts',vdf:'scripts',nut:'scripts',js:'scripts',ts:'scripts',kv:'scripts',res:'scripts',dat:'scripts',manifest:'scripts',html:'scripts',htm:'scripts',css:'scripts',
   vmt:'materials',vtf:'materials',wad:'materials',pcf:'materials',png:'images',jpg:'images',jpeg:'images',webp:'images',tga:'images',bmp:'images',dds:'images',gif:'images',
   wav:'audio',mp3:'audio',ogg:'audio',flac:'audio',mp4:'audio',webm:'audio'
 };
