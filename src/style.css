@@ -546,3 +546,239 @@ canvas {
 .spawn-addon-tools small{grid-column:1/-1;color:#8faabd;font-size:10px;line-height:1.4}
 .spawn-item .spawn-addon-tag{display:block;padding:0 9px 8px;color:#72ff9b;font-size:9px;font-weight:900;letter-spacing:.6px}
 @media(max-width:600px){.spawn-addon-tools{grid-template-columns:1fr}.spawn-addon-tools label,.spawn-addon-tools small{grid-column:auto}}
+
+
+/* Classic Garry's Mod / Source VGUI spawn menu skin */
+#spawn-menu{
+  padding:0;
+  place-items:center;
+  background:rgba(0,0,0,.58);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  font-family:Tahoma,Verdana,Arial,sans-serif;
+}
+.spawn-window{
+  width:min(1080px,calc(100vw - 28px));
+  height:min(690px,calc(100vh - 36px));
+  max-height:calc(100vh - 36px);
+  display:grid;
+  grid-template-columns:190px minmax(0,1fr);
+  grid-template-rows:48px auto 42px minmax(0,1fr) 32px;
+  grid-template-areas:
+    "head head"
+    "cats tools"
+    "cats search"
+    "cats items"
+    "status status";
+  gap:0;
+  overflow:hidden;
+  color:#202a35;
+  background:#c6cbd1;
+  border:1px solid #eef2f5;
+  border-radius:3px;
+  box-shadow:0 8px 34px #000b, inset 0 0 0 1px #7b8792;
+}
+.spawn-header{
+  grid-area:head;
+  min-width:0;
+  padding:0 12px;
+  background:linear-gradient(#536b82,#293f55);
+  border:0;
+  border-bottom:1px solid #182b3d;
+  color:#fff;
+}
+.spawn-header strong{font-size:14px;letter-spacing:.8px;text-shadow:0 1px 1px #000}
+.spawn-header small{color:#d0dbe5;font-size:10px;letter-spacing:.4px}
+.spawn-header button{
+  width:28px;height:27px;border:1px solid #9aa9b7;border-radius:2px;
+  background:linear-gradient(#e4e8eb,#aeb7c0);color:#263746;font-size:20px;
+  line-height:20px;box-shadow:inset 0 1px #fff;
+}
+.spawn-categories{
+  grid-area:cats;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:2px;
+  min-height:0;
+  padding:8px 7px;
+  overflow-y:auto;
+  overflow-x:hidden;
+  background:#aeb6bf;
+  border-right:1px solid #7d8994;
+  scrollbar-color:#8997a4 #cbd0d5;
+}
+.spawn-categories button{
+  flex:0 0 auto;
+  width:100%;
+  min-height:32px;
+  padding:7px 9px;
+  border:1px solid transparent;
+  border-radius:2px;
+  background:transparent;
+  color:#263544;
+  text-align:left;
+  font:12px Tahoma,Verdana,sans-serif;
+  font-weight:600;
+  text-shadow:0 1px #fff8;
+}
+.spawn-categories button::before{
+  content:"›";
+  display:inline-block;
+  width:17px;
+  color:#526d86;
+  font-size:17px;
+  line-height:10px;
+  vertical-align:-1px;
+}
+.spawn-categories button:hover{
+  border-color:#8b9eaf;
+  background:#dce2e7;
+}
+.spawn-categories button.active{
+  border:1px solid #526f89;
+  background:linear-gradient(#6688a7,#3e6385);
+  color:#fff;
+  box-shadow:inset 0 1px #a8c0d5;
+  text-shadow:0 1px #243c52;
+}
+.spawn-categories button.active::before{color:#fff}
+.spawn-addon-tools{
+  grid-area:tools;
+  display:grid;
+  grid-template-columns:auto minmax(130px,1fr) auto;
+  align-items:center;
+  gap:7px;
+  padding:7px 10px;
+  background:#d4d9de;
+  border-bottom:1px solid #a0aab3;
+}
+.spawn-addon-tools[hidden]{display:none}
+.spawn-addon-tools label{
+  grid-column:auto;
+  color:#34495c;
+  font:11px Tahoma,Verdana,sans-serif;
+  font-weight:bold;
+}
+#spawn-npc-ai,#spawn-addon-refresh{
+  min-width:0;
+  min-height:27px;
+  padding:4px 7px;
+  border:1px solid #8997a3;
+  border-radius:2px;
+  background:linear-gradient(#fff,#e1e5e8);
+  color:#253647;
+  font:11px Tahoma,Verdana,sans-serif;
+  box-shadow:inset 0 1px #fff;
+}
+#spawn-addon-refresh{border-color:#607d98;color:#243e56;font-weight:bold}
+.spawn-addon-tools small{
+  grid-column:1/-1;
+  color:#5a6671;
+  font:10px Tahoma,Verdana,sans-serif;
+}
+.spawn-search-wrap{
+  grid-area:search;
+  padding:7px 10px;
+  background:#d4d9de;
+  border-bottom:1px solid #a0aab3;
+}
+#spawn-search{
+  height:27px;
+  padding:4px 8px;
+  border:1px solid #8997a3;
+  border-radius:2px;
+  background:#fff;
+  color:#1d2934;
+  font:12px Tahoma,Verdana,sans-serif;
+  box-shadow:inset 0 1px 2px #0002;
+}
+#spawn-search:focus{border-color:#47779e;box-shadow:0 0 0 1px #47779e}
+.spawn-items{
+  grid-area:items;
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(128px,1fr));
+  align-content:start;
+  gap:7px;
+  min-height:0;
+  padding:10px;
+  overflow-y:auto;
+  background:#e4e7ea;
+  scrollbar-color:#8997a4 #cbd0d5;
+}
+.spawn-item{
+  min-width:0;
+  padding:4px;
+  border:1px solid #a4adb5;
+  border-radius:2px;
+  background:linear-gradient(#f8f9fa,#d9dee2);
+  color:#273746;
+  box-shadow:inset 0 1px #fff,0 1px 1px #0001;
+}
+.spawn-item:hover{
+  border-color:#557b9c;
+  background:linear-gradient(#fff,#dce9f2);
+}
+.spawn-item:active{
+  transform:none;
+  border-color:#365f82;
+  background:#c5d8e7;
+}
+.spawn-item img{
+  height:105px;
+  border:1px solid #aeb7bf;
+  background:#f4f5f6;
+  object-fit:contain;
+}
+.spawn-item strong{
+  padding:6px 5px 2px;
+  color:#24384b;
+  font: bold 11px Tahoma,Verdana,sans-serif;
+}
+.spawn-item small{
+  min-height:27px;
+  padding:0 5px 5px;
+  color:#66727d;
+  font:10px Tahoma,Verdana,sans-serif;
+}
+.spawn-item .spawn-addon-tag{
+  padding:0 5px 5px;
+  color:#315d7d;
+  font: bold 9px Tahoma,Verdana,sans-serif;
+}
+.spawn-empty{
+  color:#566574;
+  font:12px Tahoma,Verdana,sans-serif;
+}
+.spawn-status{
+  grid-area:status;
+  margin:0;
+  padding:8px 10px;
+  background:linear-gradient(#e0e4e8,#c4cbd1);
+  border-top:1px solid #fff;
+  color:#465564;
+  font:10px Tahoma,Verdana,sans-serif;
+}
+#spawn-menu-open{
+  border-color:#8ba0b2!important;
+  color:#fff!important;
+}
+@media(max-width:650px){
+  #spawn-menu{padding:5px}
+  .spawn-window{
+    width:calc(100vw - 10px);
+    height:calc(100vh - 10px);
+    max-height:calc(100vh - 10px);
+    grid-template-columns:112px minmax(0,1fr);
+    grid-template-rows:45px auto 39px minmax(0,1fr) 32px;
+  }
+  .spawn-categories{padding:6px 4px}
+  .spawn-categories button{min-height:35px;padding:6px 5px;font-size:10px}
+  .spawn-categories button::before{width:12px}
+  .spawn-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}
+  .spawn-item img{height:82px}
+  .spawn-addon-tools{grid-template-columns:1fr 1fr;padding:5px 7px}
+  .spawn-addon-tools label,.spawn-addon-tools small{grid-column:1/-1}
+  #spawn-addon-refresh{grid-column:1/-1}
+  .spawn-search-wrap{padding:6px 7px}
+}
