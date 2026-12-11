@@ -109,6 +109,7 @@ let weaponTime = 0;
 let weaponEquipProgress = 0;
 let weaponLoaded = false;
 let rightHandBone = null;
+let characterModelScale = 1;
 
 // =====================================
 // GAME STATE
@@ -364,6 +365,12 @@ function attachThirdPersonGunToHand() {
   // Its local origin is placed at the hand bone instead of the character root.
   thirdPersonGun.removeFromParent();
   rightHandBone.add(thirdPersonGun);
+  // The character GLB is globally scaled to 1.8 units tall. Cancel that
+  // inherited scale so the weapon keeps its intended world-space size.
+  const inverseCharacterScale = 1 / Math.max(characterModelScale, 0.0001);
+  thirdPersonGun.scale.setScalar(inverseCharacterScale);
+  // Keep the weapon centered at the wrist initially; hand bone animation
+  // now drives its position and rotation instead of shrinking it with the rig.
   thirdPersonGun.position.set(0, 0, 0);
   thirdPersonGun.rotation.set(0, Math.PI, 0);
   thirdPersonGun.visible = cameraMode === 'third';
@@ -459,6 +466,7 @@ gltfLoader.load(
       );
 
       characterBody = result.holder;
+      characterModelScale = result.scale;
       rightHandBone = gltf.scene.getObjectByName('hand.R');
       if (rightHandBone) {
         attachThirdPersonGunToHand();
