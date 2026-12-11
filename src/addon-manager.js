@@ -19,6 +19,7 @@ const WORKSHOP_URL='https://steamcommunity.com/workshop/browse/?appid=4000';
 
 const WORKER_API='https://gmod-workshop-api.thamer2382722.workers.dev';
 const workshopResults=document.getElementById('workshop-results');
+let workshopLoaded=false;
 
 function setWorkshopStatus(message){if(workshopStatus)workshopStatus.textContent=message;}
 function renderWorkshopResults(items){
@@ -88,7 +89,7 @@ workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput
 const DB_NAME='gmod-mini-addon-library';
 const DB_VERSION=1;
 function showPanel(show){panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
-openButton?.addEventListener('click',()=>showPanel(true));
+openButton?.addEventListener('click',()=>{showPanel(true);if(!workshopLoaded){workshopLoaded=true;searchWorkshop();}});
 closeButton?.addEventListener('click',()=>showPanel(false));
 panel?.addEventListener('click',e=>{if(e.target===panel)showPanel(false);});
 tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.toggle('active',t===tab));const installed=tab.dataset.tab==='installed';browsePage.hidden=installed;installedPage.hidden=!installed;if(installed)refreshList();}));
