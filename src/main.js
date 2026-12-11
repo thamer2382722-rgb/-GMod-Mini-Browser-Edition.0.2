@@ -359,21 +359,30 @@ function prepareWeaponModel(model, targetLength) {
 }
 
 function attachThirdPersonGunToHand() {
-  if (!thirdPersonGun || !rightHandBone) return;
+  if (!thirdPersonGun) return;
 
-  // Parent the world model to the character's actual animated right hand.
-  // Its local origin is placed at the hand bone instead of the character root.
+  // Prefer the animated right-hand bone. If this GLB uses an unexpected bone
+  // name, keep the weapon visible by attaching it to the character holder.
+  const attachment = rightHandBone || characterBody;
+  if (!attachment) return;
+
   thirdPersonGun.removeFromParent();
-  rightHandBone.add(thirdPersonGun);
-  // The character GLB is globally scaled to 1.8 units tall. Cancel that
-  // inherited scale so the weapon keeps its intended world-space size.
-  const inverseCharacterScale = 1 / Math.max(characterModelScale, 0.0001);
-  thirdPersonGun.scale.setScalar(inverseCharacterScale);
-  // The world model's barrel axis is reversed relative to the hand's forward
-  // direction. Rotate it toward the character's forward (-Z) and seat its grip
-  // just behind the wrist instead of burying the model inside the palm.
-  thirdPersonGun.position.set(0, 0, -0.20);
-  thirdPersonGun.rotation.set(0, -Math.PI / 2, 0);
+  attachment.add(thirdPersonGun);
+
+  if (rightHandBone) {
+    // Cancel the character GLB's inherited scale on the hand-bone path.
+    const inverseCharacterScale = 1 / Math.max(characterModelScale, 0.0001);
+    thirdPersonGun.scale.setScalar(inverseCharacterScale);
+    thirdPersonGun.position.set(0, 0, -0.20);
+  } else {
+    // Root fallback: place the weapon near the character's right hand.
+    thirdPersonGun.scale.setScalar(1);
+    thirdPersonGun.position.set(0.28, 1.08, -0.10);
+    console.warn('Gravity Gun using character-root fallback; right-hand bone was not found.');
+  }
+
+  // Align the barrel with the forward direction after correcting the model axis.
+  thirdPersonGun.rotation.set(0, Math.PI / 2, 0);
   thirdPersonGun.visible = cameraMode === 'third';
 }
 
@@ -387,8 +396,8 @@ function loadGravityGunModels() {
       prepareWeaponModel(gltf.scene, 0.78);
       firstPersonGun.add(gltf.scene);
       firstPersonGun.position.set(0.38, -0.34, -0.68);
-      // This GLB's barrel faces -X; rotate it to camera forward (-Z).
-      firstPersonGun.rotation.set(0, -Math.PI / 2, 0);
+      // Correct the barrel direction toward camera forward (-Z).
+      firstPersonGun.rotation.set(0, Math.PI / 2, 0);
       firstPersonGun.visible = cameraMode === 'first';
       camera.add(firstPersonGun);
 
@@ -436,7 +445,7 @@ function animateGravityGun(dt) {
     );
     firstPersonGun.rotation.set(
       Math.sin(weaponTime * 2.1) * 0.012,
-      -Math.PI / 2 + Math.sin(weaponTime * 1.4) * 0.014,
+      Math.PI / 2 + Math.sin(weaponTime * 1.4) * 0.014,
       Math.sin(weaponTime * 1.8) * 0.009
     );
   }
@@ -469,26 +478,27 @@ gltfLoader.load(
 
       characterBody = result.holder;
       characterModelScale = result.scale;
-      // Support both Mixamo-style and ValveBiped skeleton bone names.
-      rightHandBone =
-        gltf.scene.getObjectByName('hand.R') ||
-        gltf.scene.getObjectByName('ValveBiped.Bip01_R_Hand') ||
-        gltf.scene.getObjectByName('mixamorigRightHand') ||
-        gltf.scene.getObjectByName('RightHand');
-      if (!rightHandBone) {
-        gltf.scene.traverse((object) => {
-          const name = (object.name || '').toLowerCase();
-          if (!rightHandBone && name.includes('hand') &&
-              (name.includes('right') || name.includes('_r') || name.endsWith('.r'))) {
-            rightHandBone = object;
-          }
-        });
-      }
+      // Match common Mixamo, ValveBiped, and abbreviated right-hand names.
+      rightHandBone = null;
+      gltf.scene.traverse((object) => {
+        if (rightHandBone) return;
+        const name = (object.name || '').toLowerCase();
+        const normalized = name.replace(/[^a-z0-9]/g, '');
+        const isRightHand =
+          normalized.includes('righthand') ||
+          normalized.includes('handright') ||
+          normalized.includes('bip01rhand') ||
+          normalized.endsWith('handr') ||
+          normalized.includes('hand_r');
+        if (isRightHand) rightHandBone = object;
+      });
+
       if (rightHandBone) {
         attachThirdPersonGunToHand();
         console.info('Gravity Gun attached to right hand bone:', rightHandBone.name);
       } else {
-        console.error('Gravity Gun could not find the character bone hand.R.');
+        // The fallback keeps the third-person weapon visible with custom rig names.
+        attachThirdPersonGunToHand();
       }
 
       result.holder.traverse((object) => {
