@@ -951,13 +951,26 @@ gltfLoader.load(
       loadGravgunIdleAnimation(gltf.scene).then((gravgunIdleClip) => {
         if (!gravgunIdleClip || !characterMixer) return;
         const previousIdle = characterActions.idle;
+        const wasIdlePlaying = !!previousIdle && currentCharacterAction === previousIdle;
+
         if (previousIdle) {
           previousIdle.stop();
           characterMixer.uncacheAction(previousIdle.getClip(), gltf.scene);
         }
-        characterActions.idle = characterMixer.clipAction(gravgunIdleClip);
-        characterActions.idle.setLoop(THREE.LoopRepeat, Infinity);
-        console.info('Gravity Gun idle animation is ready.');
+
+        const gravgunIdleAction = characterMixer.clipAction(gravgunIdleClip);
+        gravgunIdleAction.setLoop(THREE.LoopRepeat, Infinity);
+        characterActions.idle = gravgunIdleAction;
+
+        // If the original idle was already active, explicitly switch the mixer
+        // to the new action. Updating characterActions.idle alone leaves the
+        // old action referenced by currentCharacterAction and playing forever.
+        if (wasIdlePlaying) {
+          currentCharacterAction = null;
+          playCharacterAnimation('idle');
+        }
+
+        console.info('Gravity Gun idle animation is ready and assigned.');
       });
 
       // Normal animations loop continuously.
