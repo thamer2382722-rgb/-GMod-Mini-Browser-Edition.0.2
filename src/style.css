@@ -508,3 +508,30 @@ canvas {
 .addon-tags { margin-top:8px; }
 .addon-remove { margin-top:10px; padding:8px 12px; border:1px solid #b75d65; border-radius:8px; color:#ffd9dc; background:#54252d; font-weight:800; }
 @media (pointer:coarse) { #addons-open { top:max(12px,env(safe-area-inset-top)); left:12px; bottom:auto; } }
+
+ 
+/* GMod-style spawn menu */
+#spawn-menu{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:12px;background:#050b12b8;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);touch-action:pan-y}
+#spawn-menu.spawn-menu-hidden{display:none}
+.spawn-window{width:min(900px,100%);max-height:min(82vh,760px);display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(155deg,#1b2b3b,#0c1520);border:1px solid #5e8eb477;border-radius:16px;box-shadow:0 18px 70px #000b;color:#eaf5ff}
+.spawn-header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#111e2b;border-bottom:1px solid #45647b66}
+.spawn-header strong{display:block;font-size:17px;letter-spacing:1.5px}
+.spawn-header small{display:block;margin-top:3px;color:#8eafc8;font-size:10px;letter-spacing:1px}
+.spawn-header button{width:38px;height:38px;border:1px solid #6d91aa;border-radius:9px;background:#24394b;color:white;font-size:25px}
+.spawn-categories{display:flex;gap:6px;padding:10px;overflow-x:auto;background:#101c28;scrollbar-width:thin}
+.spawn-categories button{flex:0 0 auto;padding:9px 12px;border:1px solid #42617a;border-radius:8px;background:#1a2b3c;color:#b9d0e2;font-size:11px;font-weight:800}
+.spawn-categories button.active{border-color:#62ff91;background:#17442d;color:#caffd9;box-shadow:0 0 12px #36ff7655}
+.spawn-search-wrap{padding:10px 12px 2px}
+#spawn-search{width:100%;padding:11px 12px;border:1px solid #49667d;border-radius:9px;background:#09131e;color:#fff;font-size:14px;outline:none}
+#spawn-search:focus{border-color:#62ff91;box-shadow:0 0 0 2px #62ff9133}
+.spawn-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;padding:12px;overflow-y:auto;overscroll-behavior:contain;min-height:150px}
+.spawn-item{min-width:0;padding:0;overflow:hidden;text-align:left;border:1px solid #3e5b70;border-radius:10px;background:#172838;color:#edf7ff}
+.spawn-item:active{transform:scale(.97);border-color:#62ff91}
+.spawn-item img{display:block;width:100%;height:96px;object-fit:cover;background:#0b1721}
+.spawn-item strong{display:block;padding:8px 9px 2px;font-size:12px}
+.spawn-item small{display:block;min-height:32px;padding:0 9px 9px;color:#9db5c8;font-size:10px;line-height:1.4}
+.spawn-empty{grid-column:1/-1;padding:24px;text-align:center;color:#a8bdce}
+.spawn-status{margin:0;padding:10px 13px;border-top:1px solid #45647b66;color:#9fbbd0;font-size:11px}
+#spawn-menu-open{border-color:#62ff91!important;color:#caffd9!important}
+@media(max-width:600px){#spawn-menu{padding:7px}.spawn-window{max-height:86vh;border-radius:12px}.spawn-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px}.spawn-item img{height:86px}.spawn-categories{padding:8px}.spawn-categories button{padding:9px 10px}}
+@media(pointer:coarse){#toolbar button:not(#camera-toggle):not(#spawn-menu-open){display:none!important}#spawn-menu-open{display:block!important;min-width:90px!important;height:44px!important;font-size:11px!important}}
