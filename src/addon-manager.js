@@ -26,11 +26,11 @@ let addonSource='steam';
 let workshopLoaded=false;
 
 const GITHUB_EXTENSIONS={
-  gma:'addons',zip:'addons','7z':'addons',rar:'addons','tar':'addons',gz:'addons','tgz':'addons',
+  gma:'addons',zip:'addons','7z':'addons',rar:'addons','tar':'addons',gz:'addons','tgz':'addons',vpk:'addons',
   bsp:'maps',nav:'maps',ain:'maps',
   mdl:'models',phy:'models',vtx:'models',vvd:'models',ani:'models',glb:'models',gltf:'models',obj:'models',fbx:'models',stl:'models',
-  lua:'scripts',json:'scripts',txt:'scripts',cfg:'scripts',ini:'scripts',xml:'scripts',vdf:'scripts',nut:'scripts',js:'scripts',ts:'scripts',
-  vmt:'materials',vtf:'materials',png:'images',jpg:'images',jpeg:'images',webp:'images',tga:'images',bmp:'images',dds:'images',gif:'images',
+  lua:'scripts',json:'scripts',txt:'scripts',cfg:'scripts',ini:'scripts',xml:'scripts',vdf:'scripts',nut:'scripts',js:'scripts',ts:'scripts',kv:'scripts',res:'scripts',dat:'scripts',manifest:'scripts',
+  vmt:'materials',vtf:'materials',wad:'materials',pcf:'materials',png:'images',jpg:'images',jpeg:'images',webp:'images',tga:'images',bmp:'images',dds:'images',gif:'images',
   wav:'audio',mp3:'audio',ogg:'audio',flac:'audio',mp4:'audio',webm:'audio'
 };
 const GITHUB_CATEGORY_LABELS={
@@ -50,7 +50,7 @@ function githubSearchMatches(value,query){
 function githubFileMatches(name){
   const path=String(name||'').toLowerCase(),ext=githubExtension(path),group=GITHUB_EXTENSIONS[ext];
   const category=githubCategory?.value||'all';
-  if(category==='all')return !!group;
+  if(category==='all')return !!ext;
   if(category==='maps'){
     return group==='maps'||(['glb','gltf','obj'].includes(ext)&&/(^|\/)maps?\//.test(path));
   }
