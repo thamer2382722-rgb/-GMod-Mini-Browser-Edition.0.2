@@ -308,6 +308,55 @@ function finishLoading() {
 loadingTimeout = setTimeout(finishLoading, 15000);
 
 // =====================================
+// STARTUP MENU
+// =====================================
+
+const startupMenu = document.getElementById('startup-menu');
+const menuPlayButton = document.getElementById('menu-play');
+const menuStatus = document.getElementById('menu-status');
+const settingsPanel = document.getElementById('menu-settings-panel');
+
+function setStartupStatus(message, canPlay = false) {
+  if (menuStatus) menuStatus.textContent = message;
+  if (menuPlayButton) menuPlayButton.disabled = !canPlay;
+}
+
+function isGameStarted() {
+  return !startupMenu || startupMenu.classList.contains('menu-hidden');
+}
+
+menuPlayButton?.addEventListener('click', () => {
+  if (!mapReady) {
+    setStartupStatus(mapError ? 'WORLD FAILED TO LOAD — REFRESH TO RETRY' : 'LOADING SANDBOX…');
+    return;
+  }
+  startupMenu?.classList.add('menu-hidden');
+  document.getElementById('addons-open')?.blur();
+  keys.clear();
+});
+
+document.getElementById('menu-addons')?.addEventListener('click', () => {
+  document.getElementById('addons-open')?.click();
+});
+
+document.getElementById('menu-settings')?.addEventListener('click', () => {
+  if (settingsPanel) settingsPanel.hidden = false;
+});
+
+document.getElementById('menu-settings-close')?.addEventListener('click', () => {
+  if (settingsPanel) settingsPanel.hidden = true;
+});
+
+document.getElementById('menu-quit')?.addEventListener('click', () => {
+  const status = menuStatus;
+  window.close();
+  if (status) status.textContent = 'TO LEAVE THE GAME, CLOSE THIS BROWSER TAB.';
+});
+
+setStartupStatus('LOADING SANDBOX…');
+
+
+// =====================================
 // ANIMATION SYSTEM
 // =====================================
 
@@ -906,6 +955,7 @@ loadFlatgrassMap(scene, { renderer })
     grounded = true;
 
     mapReady = true;
+    setStartupStatus('WORLD READY — ENTER THE SANDBOX', true);
 
     console.info('Flatgrass map loaded!');
     console.info('Spawn:', mapData.spawn.position);
@@ -919,6 +969,7 @@ loadFlatgrassMap(scene, { renderer })
   })
   .catch((error) => {
     mapError = error.message || String(error);
+    setStartupStatus('WORLD FAILED TO LOAD — REFRESH TO RETRY');
 
     console.error('Flatgrass map failed:', error);
 
@@ -1296,7 +1347,7 @@ function animate() {
     ? strafeInput / inputLength
     : strafeInput;
 
-  const isMoving = mapReady && inputLength > 0.08;
+  const isMoving = isGameStarted() && mapReady && inputLength > 0.08;
 
   const isRunning =
     touchSprinting ||
@@ -1309,7 +1360,7 @@ function animate() {
   // MOVEMENT AND COLLISION
   // =====================================
 
-  if (!isDead && mapReady && mapData) {
+  if (isGameStarted() && !isDead && mapReady && mapData) {
     const wasGrounded = grounded;
     const previousFeetY = player.position.y;
 
