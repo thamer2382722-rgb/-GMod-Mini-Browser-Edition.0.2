@@ -1,0 +1,165 @@
+const GAME_ORIGIN = "https://thamer2382722-rgb.github.io";
+const WORKSHOP_APP_ID = "4000";
+const MAX_RESULTS = 12;
+
+function cors(origin) {
+  return {
+    "Access-Control-Allow-Origin": GAME_ORIGIN,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin"
+  };
+}
+
+function json(data, status, headers) {
+  return new Response(JSON.stringify(data), {
+    status: status || 200,
+    headers: { ...headers, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+  });
+}
+
+function extractIds(html) {
+  const patterns = [
+    /data-publishedfileid=["'](\d{5,})["']/gi,
+    /publishedfileid["']?\s*[:=]\s*["']?(\d{5,})/gi,
+    /sharedfiles\/filedetails\/\?id=(\d{5,})/gi
+  ];
+  const ids = new Set();
+  for (const pattern of patterns) {
+    let match;
+    while ((match = pattern.exec(html)) !== null) {
+      ids.add(match[1]);
+      if (ids.size >= MAX_RESULTS) return [...ids];
+    }
+  }
+  return [...ids];
+}
+
+async function getDetails(ids) {
+  const body = new URLSearchParams();
+  body.set("itemcount", String(ids.length));
+  ids.forEach((id, index) => body.set("publishedfileids[" + index + "]", id));
+  const response = await fetch(
+    "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body
+    }
+  );
+  if (!response.ok) throw new Error("Steam item details returned HTTP " + response.status);
+  const data = await response.json();
+  return data?.response?.publishedfiledetails || [];
+}
+
+async function getOneDetail(id) {
+  const details = await getDetails([id]);
+  const item = details.find(entry => String(entry.publishedfileid) === String(id));
+  if (!item || Number(item.result) !== 1) throw new Error("Steam could not find this public Workshop item.");
+  return item;
+}
+
+export default {
+  async fetch(request) {
+    const origin = request.headers.get("Origin") || "";
+    const headers = cors(origin);
+    if (origin && origin !== GAME_ORIGIN) {
+      return new Response("Origin not allowed", { status: 403 });
+    }
+    if (request.method === "OPTIONS") return new Response(null, { headers });
+    if (request.method !== "GET") return json({ ok: false, error: "GET only." }, 405, headers);
+
+    const url = new URL(request.url);
+
+    if (url.pathname === "/health") {
+      return json({ ok: true, service: "GMod Workshop API" }, 200, headers);
+    }
+
+    if (url.pathname === "/search") {
+      const query = (url.searchParams.get("q") || "").trim().slice(0, 100);
+      if (!query) return json({ ok: false, error: "Enter a search term." }, 400, headers);
+
+      try {
+        const browse = new URL("https://steamcommunity.com/workshop/browse/");
+        browse.searchParams.set("appid", WORKSHOP_APP_ID);
+        browse.searchParams.set("searchtext", query);
+        const page = await fetch(browse, {
+          headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0" },
+          redirect: "follow"
+        });
+        if (!page.ok) return json({ ok: false, error: "Steam Workshop search returned HTTP " + page.status }, 502, headers);
+        const html = await page.text();
+        const ids = extractIds(html);
+        if (!ids.length) {
+          return json({
+            ok: true,
+            items: [],
+            message: "Steam returned its page, but no public item IDs were found in the page markup.",
+            diagnostic: { htmlLength: html.length, titleFound: /workshop/i.test(html) }
+          }, 200, headers);
+        }
+
+        const details = await getDetails(ids);
+        const items = details
+          .filter(item => Number(item.result) === 1)
+          .map(item => {
+            const id = String(item.publishedfileid);
+            const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
+            let downloadAvailable = false;
+            try {
+              const parsed = new URL(fileUrl);
+              downloadAvailable = parsed.protocol === "https:" &&
+                (parsed.hostname.endsWith(".steamusercontent.com") ||
+                 parsed.hostname.endsWith(".akamaihd.net"));
+            } catch {}
+            return {
+              id,
+              title: item.title || ("Workshop item " + id),
+              previewUrl: item.preview_url || "",
+              fileSize: item.file_size || "",
+              downloadAvailable,
+              downloadUrl: downloadAvailable ? new URL("/download?id=" + encodeURIComponent(id), url.origin).toString() : "",
+              workshopUrl: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + encodeURIComponent(id)
+            };
+          });
+
+        return json({ ok: true, items }, 200, headers);
+      } catch (error) {
+        return json({ ok: false, error: String(error?.message || error) }, 502, headers);
+      }
+    }
+
+    if (url.pathname === "/download") {
+      const id = (url.searchParams.get("id") || "").trim();
+      if (!/^\d{5,}$/.test(id)) return json({ ok: false, error: "Invalid Workshop ID." }, 400, headers);
+      try {
+        const item = await getOneDetail(id);
+        const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
+        let parsed;
+        try { parsed = new URL(fileUrl); } catch {}
+        if (!parsed || parsed.protocol !== "https:" ||
+            !(parsed.hostname.endsWith(".steamusercontent.com") || parsed.hostname.endsWith(".akamaihd.net"))) {
+          return json({ ok: false, error: "Steam did not provide a direct downloadable file for this item. Open its Workshop page instead." }, 404, headers);
+        }
+
+        const file = await fetch(parsed, { redirect: "follow" });
+        if (!file.ok || !file.body) {
+          return json({ ok: false, error: "Steam's file server returned HTTP " + file.status }, 502, headers);
+        }
+        const downloadHeaders = {
+          ...headers,
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": 'attachment; filename="workshop_' + id + '.gma"',
+          "Cache-Control": "no-store"
+        };
+        const length = file.headers.get("Content-Length");
+        if (length) downloadHeaders["Content-Length"] = length;
+        return new Response(file.body, { status: 200, headers: downloadHeaders });
+      } catch (error) {
+        return json({ ok: false, error: String(error?.message || error) }, 502, headers);
+      }
+    }
+
+    return json({ ok: false, error: "Use /search?q=weapons or /download?id=WORKSHOP_ID" }, 404, headers);
+  }
+};
