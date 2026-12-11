@@ -8,7 +8,23 @@ import {
 } from './character-loader.js';
 
 import { loadFlatgrassMap } from './map-loader.js';
-import { multiplayer } from './multiplayer.js';
+let multiplayer = null;
+let multiplayerLoadPromise = null;
+
+function getMultiplayer() {
+  if (!multiplayerLoadPromise) {
+    multiplayerLoadPromise = import('./multiplayer.js')
+      .then((module) => {
+        multiplayer = module.multiplayer;
+        return multiplayer;
+      })
+      .catch((error) => {
+        multiplayerLoadPromise = null;
+        throw error;
+      });
+  }
+  return multiplayerLoadPromise;
+}
 
 // =====================================
 // SETTINGS
@@ -362,7 +378,7 @@ function setMultiplayerMode(mode) {
   } else if (multiplayerStatus && mode === 'public') {
     multiplayerStatus.textContent = 'Public server directory is the next step. Private room-code multiplayer is available now.';
   } else if (multiplayerStatus && mode === 'private') {
-    multiplayerStatus.textContent = multiplayer.state === 'connected'
+    multiplayerStatus.textContent = multiplayer?.state === 'connected'
       ? 'Connected to room ' + multiplayer.roomCode + '. Share the code with friends.'
       : 'Create a room or enter a friend’s code. Anyone worldwide can join with the code.';
   }
@@ -390,14 +406,15 @@ async function connectPrivateRoom(createNew) {
   if (joinButton) joinButton.disabled = true;
   try {
     const name = 'Player-' + Math.floor(100 + Math.random() * 900);
+    const mp = await getMultiplayer();
     let code;
     if (createNew) {
-      code = await multiplayer.createPrivateRoom(name);
+      code = await mp.createPrivateRoom(name);
       const codeInput = document.getElementById('mp-room-code');
       if (codeInput) codeInput.value = code;
     } else {
       code = document.getElementById('mp-room-code')?.value || '';
-      await multiplayer.joinPrivateRoom(code, name);
+      await mp.joinPrivateRoom(code, name);
     }
     if (multiplayerStatus) multiplayerStatus.textContent = 'CONNECTED! ROOM CODE: ' + code + ' — SHARE THIS CODE WITH FRIENDS.';
     if (mapReady) {
@@ -425,7 +442,7 @@ document.getElementById('mp-scan-lan')?.addEventListener('click', () => {
   if (multiplayerStatus) multiplayerStatus.textContent = 'Automatic LAN scanning needs a local discovery service; use a private room code for now.';
 });
 
-multiplayer.onChange(snapshot => {
+getMultiplayer().then(mp => mp.onChange(snapshot => {
   if (snapshot.state === 'connected' && multiplayerStatus && multiplayerViews.private && !multiplayerViews.private.hidden) {
     multiplayerStatus.textContent = 'CONNECTED — ROOM ' + snapshot.roomCode + ' — ' + (snapshot.players.length + 1) + ' PLAYER(S).';
   }
@@ -438,13 +455,16 @@ multiplayer.onChange(snapshot => {
       remoteAvatarMeshes.delete(id);
     }
   }
+})).catch(error => {
+  console.warn('Optional multiplayer module could not load:', error);
+  if (multiplayerStatus) multiplayerStatus.textContent = 'MULTIPLAYER MODULE UNAVAILABLE — SINGLE PLAYER IS STILL AVAILABLE.';
 });
 
 function updateMultiplayer(dt) {
-  if (isGameStarted() && mapReady && !isDead && multiplayer.state === 'connected') {
+  if (isGameStarted() && mapReady && !isDead && multiplayer?.state === 'connected') {
     multiplayer.updatePlayer(player.position, yaw);
   }
-  for (const peer of multiplayer.players) {
+  for (const peer of (multiplayer?.players || [])) {
     let avatar = remoteAvatarMeshes.get(peer.id);
     if (!avatar) {
       avatar = new THREE.Mesh(
