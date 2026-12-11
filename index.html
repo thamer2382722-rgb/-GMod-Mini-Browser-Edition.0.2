@@ -63,6 +63,7 @@
     <div id="health-hud" aria-label="Health"><span class="health-label">HEALTH</span><span id="health-value">100</span></div>
     <div id="toolbar">
       <button id="camera-toggle" aria-label="Switch camera view">📷</button>
+      <button id="spawn-menu-open" aria-label="Open spawn menu">SPAWN MENU</button>
       <button id="addons-open" aria-label="Open addons">ADDONS</button>
     </div>
     <button id="install" hidden>INSTALL</button>
@@ -97,6 +98,23 @@
       </div>
       <div id="addons-installed" class="addons-page" hidden><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
       <footer class="addons-footer">Only import addons you trust. Lua scripts are stored as files and are never executed.</footer>
+    </div>
+  </section>
+  <section id="spawn-menu" class="spawn-menu-hidden" aria-hidden="true">
+    <div class="spawn-window">
+      <header class="spawn-header"><div><strong>SPAWN MENU</strong><small>NPCs · MAPS · PROPS · MORE</small></div><button id="spawn-menu-close" aria-label="Close spawn menu">×</button></header>
+      <nav id="spawn-categories" class="spawn-categories" aria-label="Spawn categories">
+        <button type="button" data-spawn-category="npcs" class="active">NPCs</button>
+        <button type="button" data-spawn-category="maps">MAPS</button>
+        <button type="button" data-spawn-category="props">PROPS</button>
+        <button type="button" data-spawn-category="weapons">WEAPONS</button>
+        <button type="button" data-spawn-category="vehicles">VEHICLES</button>
+        <button type="button" data-spawn-category="entities">ENTITIES</button>
+        <button type="button" data-spawn-category="effects">EFFECTS</button>
+      </nav>
+      <div class="spawn-search-wrap"><input id="spawn-search" type="search" placeholder="Search this category…" autocomplete="off"></div>
+      <div id="spawn-items" class="spawn-items" aria-live="polite"></div>
+      <p id="spawn-status" class="spawn-status" role="status">Choose an item to spawn it into your world.</p>
     </div>
   </section>
   <div id="loading">Loading sandbox…</div>
