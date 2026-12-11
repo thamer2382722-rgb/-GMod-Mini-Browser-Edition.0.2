@@ -19,7 +19,89 @@ const WORKSHOP_URL='https://steamcommunity.com/workshop/browse/?appid=4000';
 
 const WORKER_API='https://gmod-workshop-api.thamer2382722.workers.dev';
 const workshopResults=document.getElementById('workshop-results');
+const githubSourceButton=document.getElementById('addon-source-github');
+const steamSourceButton=document.getElementById('addon-source-steam');
+let addonSource='steam';
 let workshopLoaded=false;
+
+function setAddonSource(source){
+  addonSource=source;
+  const github=source==='github';
+  githubSourceButton?.classList.toggle('active',github);
+  steamSourceButton?.classList.toggle('active',!github);
+  const heading=document.querySelector('.workshop-heading strong');
+  const subheading=document.querySelector('.workshop-heading span');
+  if(heading)heading.textContent=github?'GITHUB GMA RELEASES':'STEAM WORKSHOP';
+  if(subheading)subheading.textContent=github?'PUBLIC REPOSITORIES · RELEASE FILES':'GARRY\'S MOD · APP 4000';
+  if(workshopInput)workshopInput.placeholder=github?'Search addon name or type…':'Search maps, weapons, props…';
+  if(workshopSearchButton)workshopSearchButton.textContent=github?'SEARCH GITHUB':'SEARCH';
+  if(workshopHomeButton)workshopHomeButton.hidden=github;
+  if(github)setWorkshopStatus('Search public GitHub releases for .gma files. Only .gma release assets are listed; import each download to validate its GMAD archive.');
+  else setWorkshopStatus('Search Steam Workshop for downloadable GMA archives.');
+  if(workshopResults)workshopResults.replaceChildren();
+}
+githubSourceButton?.addEventListener('click',()=>setAddonSource('github'));
+steamSourceButton?.addEventListener('click',()=>setAddonSource('steam'));
+
+async function searchGitHubGMA(){
+  const query=workshopInput?.value.trim().slice(0,80)||'';
+  if(workshopSearchButton)workshopSearchButton.disabled=true;
+  setWorkshopStatus('Searching public GitHub repositories…');
+  if(workshopResults)workshopResults.replaceChildren();
+  try{
+    const terms=(query?query+' ':'')+'GarrysMod addon';
+    const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(terms)+'&per_page=5&sort=updated';
+    const response=await fetch(searchUrl,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+    if(response.status===403||response.status===429)throw new Error('GitHub search rate limit reached. Wait a little and try again.');
+    if(!response.ok)throw new Error('GitHub search returned HTTP '+response.status+'.');
+    const data=await response.json();
+    const repos=Array.isArray(data.items)?data.items:[];
+    if(!repos.length){
+      renderGitHubResults([]);
+      setWorkshopStatus('No matching public repositories found. Try a broader search such as weapons, maps, or addons.');
+      return;
+    }
+    setWorkshopStatus('Checking the latest releases in '+repos.length+' repositories for actual .gma files…');
+    const releaseLists=await Promise.all(repos.map(async repo=>{
+      try{
+        const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(repo.full_name)+'/releases?per_page=5',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+        if(!r.ok)return [];
+        const releases=await r.json();
+        return (Array.isArray(releases)?releases:[]).flatMap(release=>
+          (Array.isArray(release.assets)?release.assets:[])
+            .filter(asset=>/\.gma$/i.test(asset.name||''))
+            .map(asset=>({title:release.name||repo.name,repository:repo.full_name,tag:release.tag_name||'',name:asset.name,size:asset.size||0,url:asset.browser_download_url,releaseUrl:release.html_url,repoUrl:repo.html_url}))
+        );
+      }catch{return [];}
+    }));
+    const assets=releaseLists.flat().slice(0,20);
+    renderGitHubResults(assets);
+    setWorkshopStatus(assets.length?'Found '+assets.length+' .gma release file(s). Download a file, then use IMPORT .GMA FILE below; the importer checks the GMAD header and archive structure.':'Checked '+repos.length+' repositories, but none of their latest five releases contained a .gma asset. GitHub may have few public GMA releases; try another search.');
+  }catch(error){
+    setWorkshopStatus('GitHub search failed: '+(error?.message||String(error)));
+  }finally{
+    if(workshopSearchButton)workshopSearchButton.disabled=false;
+  }
+}
+
+function renderGitHubResults(items){
+  if(!workshopResults)return;
+  workshopResults.replaceChildren();
+  if(!items.length){
+    const p=document.createElement('p');p.className='addons-empty';p.textContent='No .gma release assets found.';workshopResults.append(p);return;
+  }
+  for(const item of items){
+    const card=document.createElement('article');card.className='workshop-result github-gma-result';
+    const details=document.createElement('div');details.className='workshop-result-details';
+    const title=document.createElement('strong');title.textContent=item.title||item.name;
+    const meta=document.createElement('small');meta.textContent=item.repository+' · '+item.name+(item.size?' · '+(item.size/1024/1024).toFixed(1)+' MB':'');
+    details.append(title,meta);
+    const actions=document.createElement('div');actions.className='workshop-result-actions';
+    const release=document.createElement('a');release.href=item.releaseUrl||item.repoUrl;release.target='_blank';release.rel='noopener noreferrer';release.textContent='VIEW RELEASE';release.className='github-gma-link';
+    const download=document.createElement('a');download.href=item.url;download.target='_blank';download.rel='noopener noreferrer';download.textContent='DOWNLOAD .GMA';download.className='github-gma-download';
+    actions.append(release,download);card.append(details,actions);workshopResults.append(card);
+  }
+}
 
 function setWorkshopStatus(message){if(workshopStatus)workshopStatus.textContent=message;}
 function renderWorkshopResults(items){
@@ -46,6 +128,7 @@ function renderWorkshopResults(items){
   }
 }
 async function searchWorkshop(){
+  if(addonSource==='github')return searchGitHubGMA();
   const query=workshopInput?.value.trim().slice(0,100)||'';
   
   if(workshopSearchButton)workshopSearchButton.disabled=true;
