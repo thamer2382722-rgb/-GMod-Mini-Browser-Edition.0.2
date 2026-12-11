@@ -316,7 +316,7 @@ canvas {
   
 
 
-/* Compact classic Sandbox health display */
+/* Compact classic Sandbox health HUD — muted green panel and yellow readout */
 #health-hud {
   position: fixed;
   z-index: 7;
@@ -325,23 +325,44 @@ canvas {
   display: flex;
   align-items: center;
   gap: 7px;
-  min-height: 27px;
+  min-height: 25px;
   padding: 4px 8px;
-  color: #fff;
-  background: rgba(12, 16, 20, 0.72);
-  border-left: 3px solid #d94a43;
-  border-radius: 3px;
+  color: #ffe66b;
+  background: rgba(66, 91, 58, 0.92);
+  border: 1px solid rgba(190, 211, 126, 0.55);
+  border-radius: 2px;
   font-family: Arial, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.25px;
   line-height: 1;
-  text-shadow: 0 1px 2px #000;
+  text-shadow: 0 1px 2px #26351d;
+  box-shadow: 0 0 5px rgba(150, 205, 93, 0.45);
   pointer-events: none;
+  animation: gmodHealthGlow 2.2s ease-in-out infinite;
 }
 #health-value {
-  color: #fff;
-  font-size: 15px;
+  color: #fff078;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-#health-hud.is-low #health-value { color: #ff655d; }
+#health-hud.is-low {
+  color: #ffe078;
+  animation: gmodHealthLowGlow 0.9s ease-in-out infinite;
+}
+#health-hud.is-low #health-value { color: #fff; }
+@keyframes gmodHealthGlow {
+  0%, 100% {
+    box-shadow: 0 0 4px rgba(150, 205, 93, 0.28), inset 0 0 3px rgba(220, 255, 160, 0.08);
+  }
+  50% {
+    box-shadow: 0 0 10px rgba(164, 230, 102, 0.7), 0 0 16px rgba(126, 205, 72, 0.25), inset 0 0 5px rgba(220, 255, 160, 0.16);
+  }
+}
+@keyframes gmodHealthLowGlow {
+  0%, 100% { box-shadow: 0 0 4px rgba(255, 190, 70, 0.35); }
+  50% { box-shadow: 0 0 12px rgba(255, 190, 70, 0.9), 0 0 18px rgba(255, 140, 45, 0.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #health-hud, #health-hud.is-low { animation: none; }
+}
