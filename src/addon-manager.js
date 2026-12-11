@@ -52,13 +52,15 @@ async function searchWorkshop(){
   setWorkshopStatus(query?'Searching Steam Workshop…':'Loading popular Workshop addons…');
   if(workshopResults)workshopResults.replaceChildren();
   try{
-    const response=await fetch(WORKER_API+'/search'+(query?'?q='+encodeURIComponent(query):''));
+    const response=await fetch(WORKER_API+'/search'+(query?'?q='+encodeURIComponent(query):''),{cache:'no-store'});
     let data;
     try{data=await response.json();}catch{throw new Error('The Workshop server returned an invalid response. Check the Cloudflare Worker deployment.');}
     if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed (HTTP '+response.status+').');
     const gmaItems=(Array.isArray(data.items)?data.items:[]).filter(item=>item.downloadAvailable===true&&item.downloadUrl);
     renderWorkshopResults(gmaItems);
-    setWorkshopStatus('Found '+gmaItems.length+' downloadable GMA addon(s)'+(query?' for “'+query+'”.':' (popular addons).')+' Non-GMA or unavailable files are hidden.');
+    workshopLoaded=true;
+    const stats=data.stats||{};
+    setWorkshopStatus(gmaItems.length?'Found '+gmaItems.length+' verified GMA addon(s)'+(query?' for “'+query+'”.':' (popular addons).')+' Non-GMA files are hidden.':'No verified GMA files in this batch. Checked '+(stats.checked??0)+' items; Steam exposed '+(stats.detailsFound??0)+' item details from '+(stats.idsFound??0)+' IDs. Try a different search.');
   }catch(error){setWorkshopStatus('Search failed: '+(error?.message||String(error)));}
   finally{if(workshopSearchButton)workshopSearchButton.disabled=false;}
 }
@@ -101,7 +103,7 @@ workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput
 const DB_NAME='gmod-mini-addon-library';
 const DB_VERSION=1;
 function showPanel(show){panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
-openButton?.addEventListener('click',()=>{showPanel(true);if(!workshopLoaded){workshopLoaded=true;searchWorkshop();}});
+openButton?.addEventListener('click',()=>{showPanel(true);if(!workshopLoaded)searchWorkshop();});
 closeButton?.addEventListener('click',()=>showPanel(false));
 panel?.addEventListener('click',e=>{if(e.target===panel)showPanel(false);});
 tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.toggle('active',t===tab));const installed=tab.dataset.tab==='installed';browsePage.hidden=installed;installedPage.hidden=!installed;if(installed)refreshList();}));
