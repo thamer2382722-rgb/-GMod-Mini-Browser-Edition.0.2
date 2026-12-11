@@ -102,9 +102,9 @@ function makeAssetPackage(repo,title,primary,assets,branch,assetType){
 }
 function groupRepositoryMaps(repo,tree,branch){
   const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
-  const primaries=files.filter(file=>/\.(bsp|glb|gltf)$/i.test(file.path)&&(/(^|\/)maps?\//i.test(file.path)||/gm[_-]/i.test(file.path.split('/').pop())));
+  const primaries=files.filter(file=>/\.(bsp|glb|gltf|obj)$/i.test(file.path)&&(/(^|\/)maps?\//i.test(file.path)||/gm[_-]/i.test(file.path.split('/').pop())));
   return primaries.map(map=>{
-    const stem=map.path.split('/').pop().replace(/\.(bsp|glb|gltf)$/i,'');
+    const stem=map.path.split('/').pop().replace(/\.(bsp|glb|gltf|obj)$/i,'');
     const dir=map.path.includes('/')?map.path.slice(0,map.path.lastIndexOf('/')+1):'';
     const assets=files.filter(file=>{
       const ext=githubExtension(file.path),base=file.path.split('/').pop();
@@ -239,7 +239,7 @@ async function searchGitHubFiles(){
               const grouped=groupRepositoryMaps(repo.full_name,tree.tree,repo.default_branch||'main');
               for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35))results.push(item);
             }
-            if(category==='models'||category==='maps')return;
+            if(category==='models')return;
             for(const file of tree.tree){
               if(file.type!=='blob'||!githubFileMatches(file.path)||!githubSearchMatches(file.path,query)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path))||githubExtension(file.path)==='bsp')continue;
               const parts=file.path.split('/');
