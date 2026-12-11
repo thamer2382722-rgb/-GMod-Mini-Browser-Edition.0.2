@@ -35,6 +35,7 @@
       <div class="menu-layout">
         <nav class="menu-buttons" aria-label="Main menu options">
           <button id="menu-play" class="menu-button menu-play" disabled><span>▶</span> PLAY</button>
+          <button id="menu-multiplayer" class="menu-button"><span>◎</span> MULTIPLAYER</button>
           <button id="menu-addons" class="menu-button"><span>▦</span> ADDONS</button>
           <button id="menu-settings" class="menu-button"><span>⚙</span> SETTINGS</button>
           <button id="menu-quit" class="menu-button menu-quit"><span>×</span> QUIT</button>
@@ -47,6 +48,32 @@
           <div class="feature-footer"><span class="feature-dot"></span> FLATGRASS · SINGLE PLAYER</div>
         </div>
       </div>
+      <section id="menu-multiplayer-panel" class="multiplayer-panel" hidden aria-label="Multiplayer">
+        <header class="multiplayer-panel-heading"><div><strong>MULTIPLAYER</strong><small>FIND YOUR NEXT SANDBOX</small></div><button id="menu-multiplayer-close" class="menu-small-button" type="button">BACK</button></header>
+        <nav class="multiplayer-tabs" aria-label="Connection type">
+          <button type="button" class="multiplayer-tab active" data-mp-mode="public">PUBLIC SERVERS</button>
+          <button type="button" class="multiplayer-tab" data-mp-mode="private">PRIVATE ROOM</button>
+          <button type="button" class="multiplayer-tab" data-mp-mode="lan">LAN</button>
+        </nav>
+        <div id="mp-public-view" class="mp-view">
+          <div class="mp-section-title">COMMUNITY SERVERS</div>
+          <div class="mp-server-empty"><strong>SERVER LIST NOT CONNECTED</strong><span>Public servers will appear here when the multiplayer backend is configured.</span></div>
+          <button id="mp-refresh-public" class="menu-small-button" type="button">REFRESH SERVER LIST</button>
+        </div>
+        <div id="mp-private-view" class="mp-view" hidden>
+          <div class="mp-section-title">PLAY WITH FRIENDS</div>
+          <label class="mp-label" for="mp-room-name">SERVER NAME</label><input id="mp-room-name" class="mp-input" maxlength="32" placeholder="My Sandbox Room">
+          <button id="mp-create-private" class="mp-action" type="button">CREATE PRIVATE ROOM</button>
+          <div class="mp-or">OR JOIN WITH A ROOM CODE</div>
+          <div class="mp-join-row"><input id="mp-room-code" class="mp-input" maxlength="12" placeholder="ENTER ROOM CODE" autocomplete="off"><button id="mp-join-private" class="menu-small-button" type="button">JOIN</button></div>
+        </div>
+        <div id="mp-lan-view" class="mp-view" hidden>
+          <div class="mp-section-title">LOCAL NETWORK</div>
+          <p class="mp-description">Find games hosted on the same Wi-Fi network. Local network discovery requires the multiplayer connection service.</p>
+          <button id="mp-scan-lan" class="mp-action" type="button">SCAN LOCAL NETWORK</button>
+        </div>
+        <p id="mp-status" class="mp-status" role="status">Multiplayer setup is not connected yet. Single-player remains available.</p>
+      </section>
       <div id="menu-settings-panel" hidden>
         <div class="settings-heading">SETTINGS</div>
         <p>Touch controls are enabled automatically on phones. Use the camera button in-game to switch between first-person and third-person view.</p>
