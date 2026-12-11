@@ -26,18 +26,17 @@ let addonSource='steam';
 let workshopLoaded=false;
 
 const GITHUB_EXTENSIONS={
-  gma:'addons',zip:'addons','7z':'addons',rar:'addons',
-  bsp:'maps',nav:'maps',ain:'maps',glb:'maps',gltf:'maps',obj:'maps',
-  mdl:'models',phy:'models',vtx:'models',vvd:'models',ani:'models',
-  lua:'scripts',json:'scripts',
-  vmt:'materials',vtf:'materials',
-  png:'images',jpg:'images',jpeg:'images',webp:'images',
-  wav:'audio',mp3:'audio',ogg:'audio'
+  gma:'addons',zip:'addons','7z':'addons',rar:'addons','tar':'addons',gz:'addons','tgz':'addons',
+  bsp:'maps',nav:'maps',ain:'maps',
+  mdl:'models',phy:'models',vtx:'models',vvd:'models',ani:'models',glb:'models',gltf:'models',obj:'models',fbx:'models',stl:'models',
+  lua:'scripts',json:'scripts',txt:'scripts',cfg:'scripts',ini:'scripts',xml:'scripts',vdf:'scripts',nut:'scripts',js:'scripts',ts:'scripts',
+  vmt:'materials',vtf:'materials',png:'images',jpg:'images',jpeg:'images',webp:'images',tga:'images',bmp:'images',dds:'images',gif:'images',
+  wav:'audio',mp3:'audio',ogg:'audio',flac:'audio',mp4:'audio',webm:'audio'
 };
 const GITHUB_CATEGORY_LABELS={
-  all:'supported files',maps:'map files',addons:'addon archives',
-  models:'model files',scripts:'script files',materials:'materials',
-  images:'images',audio:'audio files'
+  all:'supported files',maps:'map files and converted maps',addons:'addon archives',
+  models:'model files and model packages',scripts:'script and configuration files',
+  materials:'materials and textures',images:'images and textures',audio:'audio files'
 };
 function githubExtension(name){
   const match=String(name||'').toLowerCase().match(/\.([a-z0-9]+)$/);
@@ -49,9 +48,17 @@ function githubSearchMatches(value,query){
   return !terms.length||terms.every(term=>haystack.includes(term));
 }
 function githubFileMatches(name){
-  const ext=githubExtension(name),group=GITHUB_EXTENSIONS[ext];
+  const path=String(name||'').toLowerCase(),ext=githubExtension(path),group=GITHUB_EXTENSIONS[ext];
   const category=githubCategory?.value||'all';
-  return !!group&&(category==='all'||category===group);
+  if(category==='all')return !!group;
+  if(category==='maps'){
+    return group==='maps'||(['glb','gltf','obj'].includes(ext)&&/(^|\/)maps?\//.test(path));
+  }
+  if(category==='models'){
+    return group==='models'||(['glb','gltf','obj','fbx','stl'].includes(ext)&&/(^|\/)models?\//.test(path));
+  }
+  if(category==='materials')return group==='materials'||(['png','jpg','jpeg','webp','tga','bmp','dds'].includes(ext)&&/(^|\/)(materials?|textures?)\//.test(path));
+  return group===category;
 }
 function setAddonSource(source){
   addonSource=source;
@@ -66,7 +73,7 @@ function setAddonSource(source){
   if(workshopSearchButton)workshopSearchButton.textContent=github?'SEARCH GITHUB':'SEARCH';
   if(workshopHomeButton)workshopHomeButton.hidden=github;
   if(githubCategory)githubCategory.hidden=!github;
-  if(github)setWorkshopStatus('Searches Garry\'s Mod repositories, then scans their files for matching maps, models, addons, and other assets. BSP maps still need browser conversion before they can load in-game.');
+  if(github)setWorkshopStatus('Searches public GMod repositories and scans supported files, including converted maps and grouped model assets.');
   else setWorkshopStatus('Search Steam Workshop for downloadable GMA archives.');
   if(workshopResults)workshopResults.replaceChildren();
 }
@@ -74,19 +81,30 @@ githubSourceButton?.addEventListener('click',()=>setAddonSource('github'));
 steamSourceButton?.addEventListener('click',()=>setAddonSource('steam'));
 githubCategory?.addEventListener('change',()=>{if(addonSource==='github')searchGitHubFiles();});
 
-
-const MODEL_ASSET_EXTENSIONS=new Set(['mdl','vvd','vtx','phy','ani','vmt','vtf']);
-function modelStem(path){return path.split('/').pop().replace(/\.(mdl|vvd|vtx|phy|ani)$/i,'');}
-const MAP_COMPANION_EXTENSIONS=new Set(['bsp','nav','ain','txt','json','lua','jpg','jpeg','png','vmt','vtf']);
+const MODEL_ASSET_EXTENSIONS=new Set(['mdl','vvd','vtx','phy','ani','vmt','vtf','glb','gltf','obj','fbx','stl']);
+function modelStem(path){return path.split('/').pop().replace(/\.(mdl|vvd|vtx|phy|ani|glb|gltf|obj|fbx|stl)$/i,'');}
+const MAP_COMPANION_EXTENSIONS=new Set(['bsp','nav','ain','txt','json','lua','jpg','jpeg','png','webp','vmt','vtf','tga','dds','glb','gltf','obj']);
 function githubAssetRoot(path,folder){
-const lower=String(path).toLowerCase(),match=lower.match(new RegExp('(?:^|/)'+folder+'/'));
-return match?lower.slice(0,match.index+(match[0].charAt(0)==='/'?1:0)):null;
+  const lower=String(path).toLowerCase(),match=lower.match(new RegExp('(?:^|/)'+folder+'/'));
+  return match?lower.slice(0,match.index+(match[0].charAt(0)==='/'?1:0)):null;
+}
+function makeAssetPackage(repo,title,primary,assets,branch,assetType){
+  const ref=branch||'main',unique=[...new Map(assets.map(file=>[file.path,file])).values()];
+  return {
+    title,modelName:primary.path.replace(/^.*?\/(?:models|maps)\//i,'').replace(/\.[^.]+$/,''),
+    repository:repo,name:primary.path,
+    size:unique.reduce((sum,file)=>sum+(file.size||0),0),
+    assets:unique.map(file=>({path:file.path,size:file.size||0})),
+    branch:ref,url:'https://raw.githubusercontent.com/'+repo+'/'+ref+'/'+primary.path.split('/').map(encodeURIComponent).join('/'),
+    page:'https://github.com/'+repo+'/blob/'+ref+'/'+primary.path.split('/').map(encodeURIComponent).join('/'),
+    kind:'asset-package',assetType
+  };
 }
 function groupRepositoryMaps(repo,tree,branch){
   const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
-  const maps=files.filter(file=>/\.bsp$/i.test(file.path));
-  return maps.map(map=>{
-    const stem=map.path.split('/').pop().replace(/\.bsp$/i,'');
+  const primaries=files.filter(file=>/\.(bsp|glb|gltf)$/i.test(file.path)&&(/(^|\/)maps?\//i.test(file.path)||/gm[_-]/i.test(file.path.split('/').pop())));
+  return primaries.map(map=>{
+    const stem=map.path.split('/').pop().replace(/\.(bsp|glb|gltf)$/i,'');
     const dir=map.path.includes('/')?map.path.slice(0,map.path.lastIndexOf('/')+1):'';
     const assets=files.filter(file=>{
       const ext=githubExtension(file.path),base=file.path.split('/').pop();
@@ -94,48 +112,28 @@ function groupRepositoryMaps(repo,tree,branch){
       if(file.path===map.path)return true;
       return file.path.slice(0,file.path.lastIndexOf('/')+1).toLowerCase()===dir.toLowerCase()&&base.toLowerCase().replace(/\.[^.]+$/,'')===stem.toLowerCase();
     });
-    const unique=[...new Map(assets.map(file=>[file.path,file])).values()];
-    return {
-      title:stem,modelName:map.path.replace(/^.*?maps\//i,'').replace(/\.bsp$/i,''),
-      repository:repo,name:map.path,size:unique.reduce((sum,file)=>sum+(file.size||0),0),
-      assets:unique.map(file=>({path:file.path,size:file.size||0})),
-      branch,url:'',page:'https://github.com/'+repo+'/blob/'+branch+'/'+map.path.split('/').map(encodeURIComponent).join('/'),
-      kind:'asset-package',assetType:'map'
-    };
+    return makeAssetPackage(repo,stem,map,assets,branch,'map');
   });
 }
 function groupRepositoryModels(repo,tree,branch){
-const ref=branch||'main';
   const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
-  const mdls=files.filter(file=>/\.mdl$/i.test(file.path));
-  const groups=[];
-  for(const mdl of mdls){
-    const stem=modelStem(mdl.path);
-    const dir=mdl.path.includes('/')?mdl.path.slice(0,mdl.path.lastIndexOf('/')+1):'';
-    const mdlRoot=githubAssetRoot(mdl.path,'models');
-const related=files.filter(file=>{
+  const primaries=files.filter(file=>/\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(file.path)&&(/(^|\/)models?\//i.test(file.path)||!/(^|\/)maps?\//i.test(file.path)));
+  return primaries.map(model=>{
+    const stem=modelStem(model.path),dir=model.path.includes('/')?model.path.slice(0,model.path.lastIndexOf('/')+1):'';
+    const modelRoot=githubAssetRoot(model.path,'models');
+    const assets=files.filter(file=>{
       const path=file.path,base=path.split('/').pop(),ext=githubExtension(path);
       if(!MODEL_ASSET_EXTENSIONS.has(ext))return false;
-      if(path===mdl.path)return true;
-      if(['vvd','vtx','phy','ani'].includes(ext)){
-        return path.startsWith(dir)&&base.toLowerCase().startsWith(stem.toLowerCase()+'.');
-      }
-      return /(^|\/)materials\//i.test(path)&&
-        (mdlRoot===null||githubAssetRoot(path,'materials')===mdlRoot)&&
-        base.toLowerCase().replace(/\.(vmt|vtf)$/,'')===stem.toLowerCase();
+      if(path===model.path)return true;
+      const sameDir=path.slice(0,path.lastIndexOf('/')+1).toLowerCase()===dir.toLowerCase();
+      const matchingStem=base.toLowerCase().startsWith(stem.toLowerCase()+'.');
+      const materialMatch=/(^|\/)materials?\//i.test(path)&&
+        (modelRoot===null||githubAssetRoot(path,'materials')===modelRoot)&&
+        base.toLowerCase().replace(/\.(vmt|vtf|png|jpe?g|webp|tga|dds)$/,'').startsWith(stem.toLowerCase());
+      return (sameDir&&matchingStem)||materialMatch;
     });
-    const unique=[...new Map(related.map(file=>[file.path,file])).values()];
-    groups.push({
-      title:stem,modelName:mdl.path.replace(/^.*?models\//i,'').replace(/\.mdl$/i,''),
-      repository:repo,name:mdl.path,size:unique.reduce((sum,file)=>sum+(file.size||0),0),
-      assets:unique.map(file=>({path:file.path,size:file.size||0})),
-      branch:ref,
-      url:'https://raw.githubusercontent.com/'+repo+'/'+ref+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
-      page:'https://github.com/'+repo+'/blob/'+ref+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
-      kind:'asset-package',assetType:'model'
-    });
-  }
-  return groups;
+    return makeAssetPackage(repo,stem,model,assets,branch,'model');
+  });
 }
 function crc32(bytes){
   let crc=0xffffffff;
@@ -198,7 +196,8 @@ async function searchGitHubFiles(){
     const repoCategory=githubCategory?.value||'all';
     const repoTerms={maps:'garrysmod map',models:'garrysmod models',addons:'garrysmod addon',scripts:'garrysmod lua',materials:'garrysmod materials',images:'garrysmod textures',audio:'garrysmod sounds',all:'garrysmod OR gmod'};
     const terms=repoTerms[repoCategory]||repoTerms.all;
-    const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(terms)+'&per_page=10&sort=stars';
+    const repoQuery=[terms,query].filter(Boolean).join(' ');
+    const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(repoQuery)+'&per_page=30&sort=stars';
     const response=await fetch(searchUrl,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
     if(response.status===403||response.status===429)throw new Error('GitHub API rate limit reached. Wait a little and try again.');
     if(!response.ok)throw new Error('GitHub repository search returned HTTP '+response.status+'.');
@@ -234,11 +233,11 @@ async function searchGitHubFiles(){
             const category=githubCategory?.value||'all';
             if(['models','all'].includes(category)){
               const grouped=groupRepositoryModels(repo.full_name,tree.tree,repo.default_branch||'main');
-              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35)){item.branch=repo.default_branch||'main';results.push(item);}
+              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35))results.push(item);
             }
             if(['maps','all'].includes(category)){
               const grouped=groupRepositoryMaps(repo.full_name,tree.tree,repo.default_branch||'main');
-              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35)){results.push(item);}
+              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35))results.push(item);
             }
             if(category==='models'||category==='maps')return;
             for(const file of tree.tree){
