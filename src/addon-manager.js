@@ -43,6 +43,11 @@ function githubExtension(name){
   const match=String(name||'').toLowerCase().match(/\.([a-z0-9]+)$/);
   return match?match[1]:'';
 }
+function githubSearchMatches(value,query){
+  const terms=String(query||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const haystack=String(value||'').toLowerCase();
+  return !terms.length||terms.every(term=>haystack.includes(term));
+}
 function githubFileMatches(name){
   const ext=githubExtension(name),group=GITHUB_EXTENSIONS[ext];
   const category=githubCategory?.value||'all';
@@ -61,7 +66,7 @@ function setAddonSource(source){
   if(workshopSearchButton)workshopSearchButton.textContent=github?'SEARCH GITHUB':'SEARCH';
   if(workshopHomeButton)workshopHomeButton.hidden=github;
   if(githubCategory)githubCategory.hidden=!github;
-  if(github)setWorkshopStatus('Search GitHub repositories for supported files. BSP maps can be downloaded, but need a browser BSP-to-Three.js conversion step before they can load in-game.');
+  if(github)setWorkshopStatus('Searches Garry\'s Mod repositories, then scans their files for matching maps, models, addons, and other assets. BSP maps still need browser conversion before they can load in-game.');
   else setWorkshopStatus('Search Steam Workshop for downloadable GMA archives.');
   if(workshopResults)workshopResults.replaceChildren();
 }
@@ -187,10 +192,10 @@ async function downloadGitHubModelPackage(item,button){
 async function searchGitHubFiles(){
   const query=workshopInput?.value.trim().slice(0,80)||'';
   if(workshopSearchButton)workshopSearchButton.disabled=true;
-  setWorkshopStatus('Searching GitHub repositories…');
+  setWorkshopStatus('Finding Garry\'s Mod repositories…');
   if(workshopResults)workshopResults.replaceChildren();
   try{
-    const terms=query||'gmod';
+    const terms='garrysmod OR gmod';
     const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(terms)+'&per_page=5&sort=stars';
     const response=await fetch(searchUrl,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
     if(response.status===403||response.status===429)throw new Error('GitHub API rate limit reached. Wait a little and try again.');
@@ -202,7 +207,7 @@ async function searchGitHubFiles(){
       setWorkshopStatus('No matching public repositories. Try a broader word such as gmod, maps, weapons, or addons.');
       return;
     }
-    setWorkshopStatus('Checking releases and repository files in '+repos.length+' repositories…');
+    setWorkshopStatus('Scanning files in '+repos.length+' Garry\'s Mod repositories for “'+(query||'supported assets')+'”…');
     const repoFiles=await Promise.all(repos.map(async repo=>{
       const results=[];
       const headers={Accept:'application/vnd.github+json'};
@@ -212,7 +217,7 @@ async function searchGitHubFiles(){
           .then(releases=>{
             for(const release of (Array.isArray(releases)?releases:[])){
               for(const asset of (Array.isArray(release.assets)?release.assets:[])){
-                if(githubFileMatches(asset.name))results.push({
+                if(githubFileMatches(asset.name)&&githubSearchMatches(asset.name+' '+(release.name||''),query))results.push({
                   title:release.name||asset.name,repository:repo.full_name,name:asset.name,
                   size:asset.size||0,url:asset.browser_download_url,
                   page:release.html_url,kind:'release'
@@ -227,15 +232,15 @@ async function searchGitHubFiles(){
             const category=githubCategory?.value||'all';
             if(['models','all'].includes(category)){
               const grouped=groupRepositoryModels(repo.full_name,tree.tree,repo.default_branch||'main');
-              for(const item of grouped.slice(0,35)){item.branch=repo.default_branch||'main';results.push(item);}
+              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35)){item.branch=repo.default_branch||'main';results.push(item);}
             }
             if(['maps','all'].includes(category)){
               const grouped=groupRepositoryMaps(repo.full_name,tree.tree,repo.default_branch||'main');
-              for(const item of grouped.slice(0,35)){results.push(item);}
+              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35)){results.push(item);}
             }
             if(category==='models'||category==='maps')return;
             for(const file of tree.tree){
-              if(file.type!=='blob'||!githubFileMatches(file.path)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path))||githubExtension(file.path)==='bsp')continue;
+              if(file.type!=='blob'||!githubFileMatches(file.path)||!githubSearchMatches(file.path,query)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path))||githubExtension(file.path)==='bsp')continue;
               const parts=file.path.split('/');
               const url='https://raw.githubusercontent.com/'+repo.full_name+'/'+(repo.default_branch||'main').split('/').map(encodeURIComponent).join('/')+'/'+parts.map(encodeURIComponent).join('/');
               results.push({
