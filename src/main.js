@@ -104,7 +104,7 @@ let characterBody = placeholder;
 // Gravity Gun view models and procedural presentation animation.
 let firstPersonGun = null;
 let thirdPersonGun = null;
-let weaponGlow = null;
+const weaponGlows = [];
 let weaponTime = 0;
 let weaponEquipProgress = 0;
 let weaponLoaded = false;
@@ -386,6 +386,33 @@ function attachThirdPersonGunToHand() {
   thirdPersonGun.visible = cameraMode === 'third';
 }
 
+function addGravityGunGlow(gun) {
+  // A restrained blue emissive tint makes the weapon itself glow without
+  // changing its geometry, orientation, attachment, or animation.
+  gun.traverse((part) => {
+    if (!part.isMesh || !part.material) return;
+
+    const addEmissive = (material) => {
+      if (!material) return material;
+      const glowingMaterial = material.clone();
+      if (glowingMaterial.emissive) {
+        glowingMaterial.emissive.set(0x168cff);
+        glowingMaterial.emissiveIntensity = 0.32;
+      }
+      return glowingMaterial;
+    };
+
+    part.material = Array.isArray(part.material)
+      ? part.material.map(addEmissive)
+      : addEmissive(part.material);
+  });
+
+  const glow = new THREE.PointLight(0x35aaff, 0.8, 1.65, 2);
+  glow.position.set(0, 0.025, 0.12);
+  gun.add(glow);
+  weaponGlows.push(glow);
+}
+
 function loadGravityGunModels() {
   const loader = new GLTFLoader();
 
@@ -401,9 +428,7 @@ function loadGravityGunModels() {
       firstPersonGun.visible = cameraMode === 'first';
       camera.add(firstPersonGun);
 
-      weaponGlow = new THREE.PointLight(0x55cfff, 1.1, 2.2);
-      weaponGlow.position.set(0, 0.02, 0.12);
-      firstPersonGun.add(weaponGlow);
+      addGravityGunGlow(firstPersonGun);
       weaponLoaded = true;
       console.info('Gravity Gun first-person model loaded.');
     } catch (error) {
@@ -419,6 +444,7 @@ function loadGravityGunModels() {
       thirdPersonGun.name = 'gravityGunThirdPerson';
       prepareWeaponModel(gltf.scene, 0.82);
       thirdPersonGun.add(gltf.scene);
+      addGravityGunGlow(thirdPersonGun);
       attachThirdPersonGunToHand();
       weaponLoaded = true;
       console.info('Gravity Gun third-person model loaded.');
@@ -456,8 +482,9 @@ function animateGravityGun(dt) {
     thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
   }
 
-  if (weaponGlow) {
-    weaponGlow.intensity = 0.85 + (Math.sin(weaponTime * 3.2) + 1) * 0.32;
+  // Gently pulse both weapon lights; hidden view models stay hidden with their gun.
+  for (const glow of weaponGlows) {
+    glow.intensity = 0.58 + (Math.sin(weaponTime * 3.2) + 1) * 0.18;
   }
 }
 
