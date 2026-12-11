@@ -121,7 +121,8 @@ export default {
               downloadUrl: downloadAvailable ? new URL("/download?id=" + encodeURIComponent(id), url.origin).toString() : "",
               workshopUrl: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + encodeURIComponent(id)
             };
-          });
+          })
+          .filter(item => item.downloadAvailable && item.downloadUrl);
 
         return json({ ok: true, items }, 200, headers);
       } catch (error) {
