@@ -386,7 +386,8 @@ function loadGravityGunModels() {
       prepareWeaponModel(gltf.scene, 0.78);
       firstPersonGun.add(gltf.scene);
       firstPersonGun.position.set(0.38, -0.34, -0.68);
-      firstPersonGun.rotation.set(0, -0.12, 0);
+      // The view model's barrel points along +X; rotate it toward camera forward (-Z).
+      firstPersonGun.rotation.set(0, Math.PI / 2, 0);
       firstPersonGun.visible = cameraMode === 'first';
       camera.add(firstPersonGun);
 
@@ -434,7 +435,7 @@ function animateGravityGun(dt) {
     );
     firstPersonGun.rotation.set(
       Math.sin(weaponTime * 2.1) * 0.012,
-      -0.12 + Math.sin(weaponTime * 1.4) * 0.014,
+      Math.PI / 2 + Math.sin(weaponTime * 1.4) * 0.014,
       Math.sin(weaponTime * 1.8) * 0.009
     );
   }
@@ -467,7 +468,21 @@ gltfLoader.load(
 
       characterBody = result.holder;
       characterModelScale = result.scale;
-      rightHandBone = gltf.scene.getObjectByName('hand.R');
+      // Support both Mixamo-style and ValveBiped skeleton bone names.
+      rightHandBone =
+        gltf.scene.getObjectByName('hand.R') ||
+        gltf.scene.getObjectByName('ValveBiped.Bip01_R_Hand') ||
+        gltf.scene.getObjectByName('mixamorigRightHand') ||
+        gltf.scene.getObjectByName('RightHand');
+      if (!rightHandBone) {
+        gltf.scene.traverse((object) => {
+          const name = (object.name || '').toLowerCase();
+          if (!rightHandBone && name.includes('hand') &&
+              (name.includes('right') || name.includes('_r') || name.endsWith('.r'))) {
+            rightHandBone = object;
+          }
+        });
+      }
       if (rightHandBone) {
         attachThirdPersonGunToHand();
         console.info('Gravity Gun attached to right hand bone:', rightHandBone.name);
