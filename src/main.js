@@ -891,6 +891,165 @@ function updatePhysgun(dt) {
 }
 
 document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
+ 
+// =====================================
+ // SANDBOX SPAWN MENU
+ // =====================================
+ const spawnMenu=document.getElementById('spawn-menu');
+ const spawnItems=document.getElementById('spawn-items');
+ const spawnSearch=document.getElementById('spawn-search');
+ const spawnStatus=document.getElementById('spawn-status');
+ const spawnCategories=[...document.querySelectorAll('[data-spawn-category]')];
+ let activeSpawnCategory='npcs';
+ const spawnedNpcs=[];
+ const spawnCatalog={
+   npcs:[
+     {name:'Citizen',desc:'Friendly civilian dummy',icon:'🧍',kind:'npc',color:0x4b83bd},
+     {name:'Combine Soldier',desc:'Combine-style dummy NPC',icon:'🪖',kind:'npc',color:0x627b73},
+     {name:'Zombie',desc:'Undead dummy NPC',icon:'🧟',kind:'npc',color:0x718b50},
+     {name:'Headcrab',desc:'Small creature dummy',icon:'🕷️',kind:'npc-small',color:0x9caa57}
+   ],
+   maps:[
+     {name:'gm_flatgrass',desc:'Currently loaded map',icon:'🌱',kind:'map',color:0x4d9b52}
+   ],
+   props:[
+     {name:'Wooden Crate',desc:'Spawn a physics cube',icon:'📦',kind:'prop-cube',color:0x9b713e},
+     {name:'Metal Sphere',desc:'Spawn a rolling physics ball',icon:'⚙️',kind:'prop-sphere',color:0x9aa8b5},
+     {name:'Barrel',desc:'Spawn a physics cylinder',icon:'🛢️',kind:'prop-barrel',color:0x567d9b}
+   ],
+   weapons:[
+     {name:'Physics Gun',desc:'Your current equipped tool',icon:'🔫',kind:'weapon',color:0x258bff}
+   ],
+   vehicles:[
+     {name:'Sandbox Buggy',desc:'Spawn a display buggy (not drivable yet)',icon:'🚙',kind:'vehicle',color:0x4f9c69}
+   ],
+   entities:[
+     {name:'Point Light',desc:'Spawn a glowing light entity',icon:'💡',kind:'light',color:0xffdf74},
+     {name:'Test Dummy',desc:'Spawn a simple target dummy',icon:'🎯',kind:'npc',color:0xb45a5a}
+   ],
+   effects:[
+     {name:'Energy Burst',desc:'Play a short visual effect',icon:'✨',kind:'effect',color:0x59caff},
+     {name:'Smoke Puff',desc:'Create a short smoke effect',icon:'💨',kind:'smoke',color:0x9caab5}
+   ]
+ };
+ function spawnPreview(icon,color){
+   const hex='#'+Number(color).toString(16).padStart(6,'0');
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#263e52"/><stop offset="1" stop-color="#0b1722"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="87" r="55" fill="'+hex+'" opacity=".2"/><circle cx="160" cy="87" r="43" fill="none" stroke="'+hex+'" stroke-width="3" opacity=".8"/><text x="160" y="112" font-size="76" text-anchor="middle">'+icon+'</text><path d="M18 154H302" stroke="'+hex+'" stroke-width="3" opacity=".65"/></svg>';
+   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+ }
+ function setSpawnStatus(message){if(spawnStatus)spawnStatus.textContent=message;}
+ function openSpawnMenu(){
+   if(!spawnMenu)return;
+   spawnMenu.classList.remove('spawn-menu-hidden');
+   spawnMenu.setAttribute('aria-hidden','false');
+   renderSpawnItems();
+   document.exitPointerLock?.();
+ }
+ function closeSpawnMenu(){
+   if(!spawnMenu)return;
+   spawnMenu.classList.add('spawn-menu-hidden');
+   spawnMenu.setAttribute('aria-hidden','true');
+ }
+ function renderSpawnItems(){
+   if(!spawnItems)return;
+   spawnItems.replaceChildren();
+   const query=(spawnSearch?.value||'').trim().toLowerCase();
+   const entries=(spawnCatalog[activeSpawnCategory]||[]).filter(item=>(item.name+' '+item.desc).toLowerCase().includes(query));
+   if(!entries.length){const empty=document.createElement('p');empty.className='spawn-empty';empty.textContent='No items match this search.';spawnItems.append(empty);return;}
+   for(const item of entries){
+     const card=document.createElement('button');card.type='button';card.className='spawn-item';
+     const image=document.createElement('img');image.alt=item.name+' preview';image.loading='lazy';image.src=spawnPreview(item.icon,item.color);
+     const title=document.createElement('strong');title.textContent=item.name;
+     const desc=document.createElement('small');desc.textContent=item.desc;
+     card.append(image,title,desc);
+     card.addEventListener('click',()=>spawnMenuItem(item));
+     spawnItems.append(card);
+   }
+ }
+ function spawnNpc(item){
+   const group=new THREE.Group();
+   const material=new THREE.MeshStandardMaterial({color:item.color,roughness:.8});
+   const skin=new THREE.MeshStandardMaterial({color:0xc9a987,roughness:.9});
+   const head=new THREE.Mesh(new THREE.SphereGeometry(item.kind==='npc-small'?.23:.27,12,10),skin);
+   head.position.y=item.kind==='npc-small'?.38:1.48;
+   group.add(head);
+   if(item.kind==='npc-small'){
+     const body=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),material);body.position.y=.2;group.add(body);
+   }else{
+     const body=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.68,4,8),material);body.position.y=.82;group.add(body);
+     for(const side of [-1,1]){
+       const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.48,3,6),material);
+       arm.position.set(side*.38,.91,0);arm.rotation.z=side*-.16;group.add(arm);
+     }
+     for(const side of [-1,1]){
+       const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.11,.48,3,6),material);
+       leg.position.set(side*.14,.25,0);group.add(leg);
+     }
+   }
+   group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+   camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+   group.position.copy(camera.position).addScaledVector(physgunDirection,4.5);
+   group.position.y=Math.max(.1,group.position.y);
+   group.rotation.y=yaw;
+   scene.add(group);spawnedNpcs.push(group);
+   setSpawnStatus('Spawned '+item.name+'. NPCs are visual dummies for now; AI behaviour is not enabled.');
+ }
+ function spawnMenuProp(kind,color){
+   if(!ragdollWorld||isDead){setSpawnStatus('Physics is not ready yet. Try again when the world is loaded.');return;}
+   camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+   const position=camera.position.clone().addScaledVector(physgunDirection,5);
+   position.y=Math.max(position.y,1);
+   let geometry,collider;
+   if(kind==='prop-sphere'){geometry=new THREE.SphereGeometry(.42,16,12);collider=RAPIER.ColliderDesc.ball(.42);}
+   else if(kind==='prop-barrel'){geometry=new THREE.CylinderGeometry(.38,.38,.85,12);collider=RAPIER.ColliderDesc.cylinder(.425,.38);}
+   else{geometry=new THREE.BoxGeometry(.8,.8,.8);collider=RAPIER.ColliderDesc.cuboid(.4,.4,.4);}
+   const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,roughness:.78,metalness:kind==='prop-sphere'?.35:.05}));
+   mesh.castShadow=true;mesh.receiveShadow=true;mesh.position.copy(position);scene.add(mesh);
+   const body=ragdollWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x,position.y,position.z).setCanSleep(false).setLinearDamping(.08).setAngularDamping(.18));
+   ragdollWorld.createCollider(collider.setDensity(1.2).setFriction(.75).setRestitution(.08),body);
+   physgunProps.push({mesh,body,frozen:false});
+   setSpawnStatus('Spawned '+kind.replace('prop-','')+'. Use the Physics Gun to grab it.');
+ }
+ function spawnMenuItem(item){
+   if(item.kind==='npc'||item.kind==='npc-small'){spawnNpc(item);return;}
+   if(item.kind.startsWith('prop-')){spawnMenuProp(item.kind,item.color);return;}
+   if(item.kind==='map'){setSpawnStatus('gm_flatgrass is already loaded. Additional map loading needs converted map assets and a map-switch loader.');return;}
+   if(item.kind==='weapon'){setSpawnStatus('The Physics Gun is already equipped. More weapon models and weapon behaviour are not installed yet.');return;}
+   if(item.kind==='vehicle'){
+     const group=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(1.8,.55,2.8),new THREE.MeshStandardMaterial({color:item.color,metalness:.35,roughness:.5}));
+     body.position.y=.65;group.add(body);
+     for(const x of [-.72,.72])for(const z of [-.85,.85]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.18,12),new THREE.MeshStandardMaterial({color:0x17191d}));wheel.rotation.z=Math.PI/2;wheel.position.set(x,.32,z);group.add(wheel);}
+     camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);group.position.copy(camera.position).addScaledVector(physgunDirection,5);group.position.y=Math.max(0,group.position.y);scene.add(group);
+     setSpawnStatus('Buggy preview spawned. Driving physics is not enabled yet.');return;
+   }
+   if(item.kind==='light'){
+     camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+     const lamp=new THREE.PointLight(item.color,3,12);lamp.position.copy(camera.position).addScaledVector(physgunDirection,4);lamp.position.y=Math.max(1,lamp.position.y);scene.add(lamp);
+     const bulb=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),new THREE.MeshBasicMaterial({color:item.color}));lamp.add(bulb);
+     setSpawnStatus('Spawned a point light.');return;
+   }
+   if(item.kind==='effect'||item.kind==='smoke'){
+     camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+     const group=new THREE.Group();group.position.copy(camera.position).addScaledVector(physgunDirection,4);
+     const color=item.kind==='smoke'?0x9caab5:item.color;
+     for(let i=0;i<12;i++){const particle=new THREE.Mesh(new THREE.SphereGeometry(.12+Math.random()*.16,7,6),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8}));particle.position.set((Math.random()-.5)*1.4,(Math.random()-.5)*1.4,(Math.random()-.5)*1.4);group.add(particle);}
+     scene.add(group);let age=0;
+     const effectTick=()=>{age+=.04;group.scale.multiplyScalar(1.025);group.children.forEach(p=>{p.material.opacity=Math.max(0,.8-age*.025);});if(age>1.4){scene.remove(group);group.traverse(o=>{if(o.material)o.material.dispose();if(o.geometry)o.geometry.dispose();});}else requestAnimationFrame(effectTick);};effectTick();
+     setSpawnStatus('Spawned '+item.name+'.');return;
+   }
+ }
+ document.getElementById('spawn-menu-open')?.addEventListener('click',openSpawnMenu);
+ document.getElementById('spawn-menu-close')?.addEventListener('click',closeSpawnMenu);
+ spawnMenu?.addEventListener('click',event=>{if(event.target===spawnMenu)closeSpawnMenu();});
+ spawnCategories.forEach(button=>button.addEventListener('click',()=>{
+   activeSpawnCategory=button.dataset.spawnCategory;
+   spawnCategories.forEach(tab=>tab.classList.toggle('active',tab===button));
+   renderSpawnItems();
+ }));
+ spawnSearch?.addEventListener('input',renderSpawnItems);
+ addEventListener('keydown',event=>{if(event.code==='Escape'&&!spawnMenu?.classList.contains('spawn-menu-hidden'))closeSpawnMenu();});
+ renderSpawnItems();
+
 const mobileGrabButton = document.getElementById('grab');
 if (mobileGrabButton) {
   mobileGrabButton.addEventListener('pointerdown', (event) => {
