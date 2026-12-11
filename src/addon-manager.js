@@ -10,6 +10,25 @@ const count=document.getElementById('addons-count');
 const browsePage=document.getElementById('addons-browse');
 const installedPage=document.getElementById('addons-installed');
 const tabs=[...document.querySelectorAll('.addon-tab')];
+const workshopInput=document.getElementById('workshop-search-input');
+const workshopSearchButton=document.getElementById('workshop-search-button');
+const workshopHomeButton=document.getElementById('workshop-home-button');
+const workshopStatus=document.getElementById('workshop-search-status');
+const WORKSHOP_URL='https://steamcommunity.com/workshop/browse/?appid=4000';
+
+function openWorkshopSearch(){
+  const query=workshopInput?.value.trim().slice(0,100)||'';
+  const url=query ? WORKSHOP_URL+'&searchtext='+encodeURIComponent(query) : WORKSHOP_URL;
+  if(workshopStatus) workshopStatus.textContent=query
+    ? 'Opening Steam Workshop results for “'+query+'”…'
+    : 'Opening all Garry’s Mod Workshop items…';
+  const opened=window.open(url,'_blank','noopener,noreferrer');
+  if(!opened && workshopStatus) workshopStatus.textContent='Your browser blocked the new tab. Use the browser menu to allow pop-ups, or open the Workshop button again.';
+}
+workshopSearchButton?.addEventListener('click',openWorkshopSearch);
+workshopInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();openWorkshopSearch();}});
+workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';openWorkshopSearch();});
+
 const DB_NAME='gmod-mini-addon-library';
 const DB_VERSION=1;
 function showPanel(show){panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
