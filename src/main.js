@@ -107,6 +107,11 @@ let characterBody = placeholder;
 let yaw = 0;
 let pitch = 0;
 
+// Camera look follows input with a subtle, smooth delay.
+let cameraYaw = 0;
+let cameraPitch = 0;
+const LOOK_SMOOTHING = 7.5;
+
 let verticalVelocity = 0;
 let grounded = false;
 let health = 100;
@@ -467,7 +472,9 @@ loadFlatgrassMap(scene, { renderer })
     player.position.copy(mapData.spawn.position);
 
     yaw = mapData.spawn.yaw;
-    player.rotation.y = yaw;
+    cameraYaw = yaw;
+    cameraPitch = pitch;
+    player.rotation.set(0, yaw, 0);
 
     verticalVelocity = 0;
     grounded = true;
@@ -729,6 +736,8 @@ function respawnPlayer() {
 
   player.position.copy(mapData.spawn.position);
   yaw = mapData.spawn.yaw;
+  cameraYaw = yaw;
+  cameraPitch = pitch;
   // Clear all pitch/roll left by the ragdoll before restoring spawn yaw.
   player.rotation.set(0, yaw, 0);
   player.quaternion.normalize();
@@ -1013,11 +1022,20 @@ function animate() {
     1.25
   );
 
+  // Smoothly catch up to the player's look input (including wrap-around).
+  const yawDifference = Math.atan2(
+    Math.sin(yaw - cameraYaw),
+    Math.cos(yaw - cameraYaw)
+  );
+  const lookBlend = 1 - Math.exp(-LOOK_SMOOTHING * dt);
+  cameraYaw += yawDifference * lookBlend;
+  cameraPitch += (pitch - cameraPitch) * lookBlend;
+
   updateCameraMode(camera, {
     mode: cameraMode,
     feet: player.position,
-    yaw,
-    pitch,
+    yaw: cameraYaw,
+    pitch: cameraPitch,
     eyeHeight: 1.65,
     distance: 3.2,
     body: characterBody
