@@ -105,6 +105,37 @@ let characterBody = placeholder;
 let firstPersonGun = null;
 let thirdPersonGun = null;
 const weaponGlows = [];
+
+const physgunProps = [];
+let heldPhysgunProp = null;
+let physgunPrimary = false;
+let physgunHoldDistance = 5.5;
+const physgunRaycaster = new THREE.Raycaster();
+const physgunNdc = new THREE.Vector2(0, 0);
+const physgunDirection = new THREE.Vector3();
+const physgunOrigin = new THREE.Vector3();
+const physgunEnd = new THREE.Vector3();
+const physgunRight = new THREE.Vector3();
+const physgunUp = new THREE.Vector3();
+const physgunBeamOuter = new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+  new THREE.LineBasicMaterial({ color: 0x087dff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+const physgunBeamCore = new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+  new THREE.LineBasicMaterial({ color: 0x9beaff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+physgunBeamOuter.visible = false;
+physgunBeamCore.visible = false;
+scene.add(physgunBeamOuter, physgunBeamCore);
+const physgunImpact = new THREE.Mesh(
+  new THREE.SphereGeometry(0.13, 12, 8),
+  new THREE.MeshBasicMaterial({ color: 0x55caff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+);
+physgunImpact.visible = false;
+scene.add(physgunImpact);
+const physgunImpactLight = new THREE.PointLight(0x168cff, 1.5, 3.5, 2);
+physgunImpact.add(physgunImpactLight);
 let weaponTime = 0;
 let weaponEquipProgress = 0;
 let weaponLoaded = false;
@@ -378,7 +409,7 @@ function attachThirdPersonGunToHand() {
     // Root fallback: place the weapon near the character's right hand.
     thirdPersonGun.scale.setScalar(1);
     thirdPersonGun.position.set(0.28, 1.08, -0.10);
-    console.warn('Gravity Gun using character-root fallback; right-hand bone was not found.');
+    console.warn('Physgun using character-root fallback; right-hand bone was not found.');
   }
 
   // Align the barrel with the forward direction after correcting the model axis.
@@ -387,32 +418,38 @@ function attachThirdPersonGunToHand() {
 }
 
 function addGravityGunGlow(gun) {
-  // Warm amber glow to match the Gravity Gun's visible energy color.
-  // Avoid using white base material colors, which made the glow look white.
+  // GMod's Physgun uses the supercharged Gravity Gun model. Preserve the
+  // metal finish and illuminate only energy-like/blue materials.
   const glowColor = new THREE.Color(0x168cff);
-
+  let emissiveParts = 0;
   gun.traverse((part) => {
     if (!part.isMesh || !part.material) return;
-
     const addEmissive = (material) => {
       if (!material) return material;
-      const glowingMaterial = material.clone();
-      if (glowingMaterial.emissive) {
-        glowingMaterial.emissive.copy(glowColor);
-        glowingMaterial.emissiveIntensity = 0.82;
+      const clone = material.clone();
+      const name = (clone.name || '').toLowerCase();
+      const base = clone.color || new THREE.Color(1, 1, 1);
+      const hsl = {};
+      base.getHSL(hsl);
+      const energyPart =
+        /glow|energy|lens|core|light|beam|blue|plasma/.test(name) ||
+        (hsl.hue > 0.50 && hsl.hue < 0.68 && hsl.saturation > 0.18);
+      if (clone.emissive && energyPart) {
+        clone.emissive.copy(glowColor);
+        clone.emissiveIntensity = 1.15;
+        emissiveParts++;
       }
-      return glowingMaterial;
+      return clone;
     };
-
     part.material = Array.isArray(part.material)
       ? part.material.map(addEmissive)
       : addEmissive(part.material);
   });
-
-  const glow = new THREE.PointLight(glowColor, 1.65, 2.8, 1.7);
+  const glow = new THREE.PointLight(glowColor, 1.35, 2.4, 1.8);
   glow.position.set(0, 0.025, 0.12);
   gun.add(glow);
   weaponGlows.push(glow);
+  console.info('Physgun blue energy lighting prepared:', emissiveParts, 'materials.');
 }
 
 function loadGravityGunModels() {
@@ -421,7 +458,7 @@ function loadGravityGunModels() {
   loader.load('./public/models/v_superphyscannon.glb', (gltf) => {
     try {
       firstPersonGun = new THREE.Group();
-      firstPersonGun.name = 'gravityGunFirstPerson';
+      firstPersonGun.name = 'physgunFirstPerson';
       prepareWeaponModel(gltf.scene, 1.38);
       firstPersonGun.add(gltf.scene);
       firstPersonGun.position.set(0.40, -0.36, -0.72);
@@ -432,7 +469,7 @@ function loadGravityGunModels() {
 
       addGravityGunGlow(firstPersonGun);
       weaponLoaded = true;
-      console.info('Gravity Gun first-person model loaded.');
+      console.info('GMod Physics Gun first-person model loaded.');
     } catch (error) {
       console.error('Could not prepare first-person Gravity Gun:', error);
     }
@@ -443,13 +480,13 @@ function loadGravityGunModels() {
   loader.load('./public/models/w_superphysics.glb', (gltf) => {
     try {
       thirdPersonGun = new THREE.Group();
-      thirdPersonGun.name = 'gravityGunThirdPerson';
+      thirdPersonGun.name = 'physgunThirdPerson';
       prepareWeaponModel(gltf.scene, 0.82);
       thirdPersonGun.add(gltf.scene);
       addGravityGunGlow(thirdPersonGun);
       attachThirdPersonGunToHand();
       weaponLoaded = true;
-      console.info('Gravity Gun third-person model loaded.');
+      console.info('GMod Physics Gun third-person model loaded.');
     } catch (error) {
       console.error('Could not prepare third-person Gravity Gun:', error);
     }
@@ -650,6 +687,165 @@ gltfLoader.load(
 // LOAD FLATGRASS MAP
 // =====================================
 
+
+function spawnPhysgunProp() {
+  if (!ragdollWorld || isDead) return;
+  camera.updateMatrixWorld(true);
+  camera.getWorldDirection(physgunDirection);
+  const position = camera.position.clone().addScaledVector(physgunDirection, 5.5);
+  position.y = Math.max(position.y, 0.8);
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.72, 0.72, 0.72),
+    new THREE.MeshStandardMaterial({ color: 0x8c969f, roughness: 0.82, metalness: 0.08 })
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.position.copy(position);
+  scene.add(mesh);
+  const body = ragdollWorld.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(position.x, position.y, position.z)
+      .setCanSleep(false)
+      .setLinearDamping(0.08)
+      .setAngularDamping(0.18)
+  );
+  const collider = RAPIER.ColliderDesc.cuboid(0.36, 0.36, 0.36)
+    .setDensity(1.2).setFriction(0.75).setRestitution(0.08);
+  ragdollWorld.createCollider(collider, body);
+  physgunProps.push({ mesh, body, frozen: false });
+  console.info('Spawned physics prop. Total:', physgunProps.length);
+}
+
+function findPhysgunTarget() {
+  if (!ragdollWorld || isDead) return null;
+  camera.updateMatrixWorld(true);
+  physgunRaycaster.setFromCamera(physgunNdc, camera);
+  physgunRaycaster.far = 32;
+  const hits = physgunRaycaster.intersectObjects(
+    physgunProps.map((prop) => prop.mesh), false
+  );
+  if (!hits.length) return null;
+  return physgunProps.find((prop) => prop.mesh === hits[0].object) || null;
+}
+
+function beginPhysgunHold() {
+  if (isDead) return;
+  physgunPrimary = true;
+  if (!heldPhysgunProp) {
+    heldPhysgunProp = findPhysgunTarget();
+    if (heldPhysgunProp?.frozen) {
+      heldPhysgunProp.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      heldPhysgunProp.frozen = false;
+    }
+    heldPhysgunProp?.body.wakeUp();
+  }
+}
+
+function endPhysgunHold() {
+  physgunPrimary = false;
+  heldPhysgunProp = null;
+}
+
+function freezeHeldPhysgunProp() {
+  if (!heldPhysgunProp) return;
+  heldPhysgunProp.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  heldPhysgunProp.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  heldPhysgunProp.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+  heldPhysgunProp.frozen = true;
+  heldPhysgunProp = null;
+  physgunPrimary = false;
+}
+
+function unfreezeAimedPhysgunProp() {
+  const prop = findPhysgunTarget();
+  if (!prop || !prop.frozen) return;
+  prop.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+  prop.frozen = false;
+  prop.body.wakeUp();
+}
+
+function updatePhysgun(dt) {
+  camera.updateMatrixWorld(true);
+  camera.getWorldDirection(physgunDirection);
+  if (physgunPrimary && !heldPhysgunProp) beginPhysgunHold();
+
+  if (heldPhysgunProp) {
+    const body = heldPhysgunProp.body;
+    const p = body.translation();
+    const v = body.linvel();
+    const desired = camera.position.clone().addScaledVector(physgunDirection, physgunHoldDistance);
+    const gain = 9.0;
+    body.setLinvel({
+      x: (desired.x - p.x) * gain - v.x * 1.65,
+      y: (desired.y - p.y) * gain - v.y * 1.65,
+      z: (desired.z - p.z) * gain - v.z * 1.65
+    }, true);
+    const av = body.angvel();
+    body.setAngvel({ x: av.x * 0.92, y: av.y * 0.92, z: av.z * 0.92 }, true);
+  }
+
+  const active = physgunPrimary && !!heldPhysgunProp;
+  physgunBeamOuter.visible = active;
+  physgunBeamCore.visible = active;
+  physgunImpact.visible = active;
+  if (!active) return;
+
+  camera.matrixWorld.extractBasis(physgunRight, physgunUp, physgunDirection);
+  camera.getWorldDirection(physgunDirection);
+  if (cameraMode === 'first' && firstPersonGun) {
+    firstPersonGun.getWorldPosition(physgunOrigin);
+    physgunOrigin.addScaledVector(physgunDirection, 0.22);
+  } else if (thirdPersonGun) {
+    thirdPersonGun.getWorldPosition(physgunOrigin);
+    physgunOrigin.addScaledVector(physgunDirection, 0.18);
+  } else {
+    physgunOrigin.copy(camera.position)
+      .addScaledVector(physgunDirection, 0.45)
+      .addScaledVector(physgunRight, 0.18)
+      .addScaledVector(physgunUp, -0.12);
+  }
+  const p = heldPhysgunProp.body.translation();
+  physgunEnd.set(p.x, p.y, p.z);
+  physgunBeamOuter.geometry.setFromPoints([physgunOrigin, physgunEnd]);
+  physgunBeamCore.geometry.setFromPoints([physgunOrigin, physgunEnd]);
+  physgunImpact.position.copy(physgunEnd);
+  const pulse = 0.82 + Math.sin(weaponTime * 14) * 0.12;
+  physgunBeamCore.material.opacity = pulse;
+  physgunImpact.scale.setScalar(0.9 + Math.sin(weaponTime * 12) * 0.12);
+  physgunImpactLight.intensity = 1.4 + Math.sin(weaponTime * 10) * 0.3;
+}
+
+document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
+const mobileGrabButton = document.getElementById('grab');
+if (mobileGrabButton) {
+  mobileGrabButton.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    beginPhysgunHold();
+  });
+  const releaseGrab = (event) => {
+    event.preventDefault();
+    endPhysgunHold();
+  };
+  mobileGrabButton.addEventListener('pointerup', releaseGrab);
+  mobileGrabButton.addEventListener('pointercancel', releaseGrab);
+  mobileGrabButton.addEventListener('lostpointercapture', releaseGrab);
+}
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (event.button === 0) beginPhysgunHold();
+  if (event.button === 2) freezeHeldPhysgunProp();
+});
+addEventListener('pointerup', (event) => {
+  if (event.button === 0) endPhysgunHold();
+});
+renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
+addEventListener('blur', endPhysgunHold);
+addEventListener('wheel', (event) => {
+  if (!heldPhysgunProp) return;
+  physgunHoldDistance = THREE.MathUtils.clamp(
+    physgunHoldDistance + Math.sign(event.deltaY) * 0.7, 2.5, 18
+  );
+}, { passive: true });
+
 loadFlatgrassMap(scene, { renderer })
   .then(async (result) => {
     mapData = result;
@@ -698,6 +894,7 @@ const keys = new Set();
 
 addEventListener('keydown', (event) => {
   keys.add(event.code);
+  if (event.code === 'KeyR') unfreezeAimedPhysgunProp();
 
   if (event.code === 'Space') {
     event.preventDefault();
@@ -723,6 +920,15 @@ addEventListener('mousemove', (event) => {
   if (document.pointerLockElement === renderer.domElement) {
     yaw -= event.movementX * 0.002;
     pitch -= event.movementY * 0.002;
+  }
+  if (keys.has('KeyE') && heldPhysgunProp) {
+    const q = heldPhysgunProp.body.rotation();
+    const rotation = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+    const euler = new THREE.Euler().setFromQuaternion(rotation, 'YXZ');
+    euler.y -= event.movementX * 0.006;
+    euler.x -= event.movementY * 0.006;
+    rotation.setFromEuler(euler);
+    heldPhysgunProp.body.setRotation({ x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w }, true);
   }
 });
 
@@ -1145,10 +1351,18 @@ function animate() {
   }
 
   // Step the physical death body and make the character follow it.
-  if (isDead && ragdollWorld && ragdollBody) {
+  if (ragdollWorld) {
     ragdollWorld.timestep = dt;
     ragdollWorld.step();
+    for (const prop of physgunProps) {
+      const p = prop.body.translation();
+      const q = prop.body.rotation();
+      prop.mesh.position.set(p.x, p.y, p.z);
+      prop.mesh.quaternion.set(q.x, q.y, q.z, q.w);
+    }
+  }
 
+  if (isDead && ragdollWorld && ragdollBody) {
     const position = ragdollBody.translation();
     const rotation = ragdollBody.rotation();
 
@@ -1203,8 +1417,9 @@ function animate() {
     characterMixer.update(dt);
   }
 
-  // Procedural idle/equip movement for the Gravity Gun.
+  // Procedural idle/equip movement for the GMod Physics Gun.
   animateGravityGun(dt);
+  updatePhysgun(dt);
 
   // =====================================
   // CAMERA
