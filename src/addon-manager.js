@@ -53,7 +53,9 @@ async function searchWorkshop(){
   if(workshopResults)workshopResults.replaceChildren();
   try{
     const response=await fetch(WORKER_API+'/search'+(query?'?q='+encodeURIComponent(query):''));
-    let data;\n    try{data=await response.json();}catch{throw new Error('The Workshop server returned an invalid response. Check the Cloudflare Worker deployment.');}\n    if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed (HTTP '+response.status+').');
+    let data;
+    try{data=await response.json();}catch{throw new Error('The Workshop server returned an invalid response. Check the Cloudflare Worker deployment.');}
+    if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed (HTTP '+response.status+').');
     const gmaItems=(Array.isArray(data.items)?data.items:[]).filter(item=>item.downloadAvailable===true&&item.downloadUrl);
     renderWorkshopResults(gmaItems);
     setWorkshopStatus('Found '+gmaItems.length+' downloadable GMA addon(s)'+(query?' for “'+query+'”.':' (popular addons).')+' Non-GMA or unavailable files are hidden.');
