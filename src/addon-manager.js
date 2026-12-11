@@ -26,7 +26,7 @@ let addonSource='steam';
 let workshopLoaded=false;
 
 const GITHUB_EXTENSIONS={
-  gma:'addons',zip:'addons',7z:'addons',rar:'addons',
+  gma:'addons',zip:'addons','7z':'addons',rar:'addons',
   bsp:'maps',nav:'maps',ain:'maps',glb:'maps',gltf:'maps',obj:'maps',
   mdl:'models',phy:'models',vtx:'models',vvd:'models',
   lua:'scripts',json:'scripts',
