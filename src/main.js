@@ -124,7 +124,7 @@ const healthValue = document.getElementById("health-value");
 
 function updateHealthHud() {
   if (healthValue) healthValue.textContent = String(health);
-  if (healthHud) healthHud.classList.toggle("is-low", health <= 25);
+  if (healthHud) healthHud.classList.toggle("is-low", health <= 20);
 }
 
 function applyFallDamage(fallDistance) {
