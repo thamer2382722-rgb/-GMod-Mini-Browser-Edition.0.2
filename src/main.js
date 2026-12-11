@@ -407,6 +407,7 @@ async function connectPrivateRoom(createNew) {
   try {
     const name = 'Player-' + Math.floor(100 + Math.random() * 900);
     const mp = await getMultiplayer();
+    attachMultiplayerListener(mp);
     let code;
     if (createNew) {
       code = await mp.createPrivateRoom(name);
@@ -442,7 +443,12 @@ document.getElementById('mp-scan-lan')?.addEventListener('click', () => {
   if (multiplayerStatus) multiplayerStatus.textContent = 'Automatic LAN scanning needs a local discovery service; use a private room code for now.';
 });
 
-getMultiplayer().then(mp => mp.onChange(snapshot => {
+let multiplayerListenerAttached = false;
+
+function attachMultiplayerListener(mp) {
+  if (multiplayerListenerAttached) return;
+  multiplayerListenerAttached = true;
+  mp.onChange(snapshot => {
   if (snapshot.state === 'connected' && multiplayerStatus && multiplayerViews.private && !multiplayerViews.private.hidden) {
     multiplayerStatus.textContent = 'CONNECTED — ROOM ' + snapshot.roomCode + ' — ' + (snapshot.players.length + 1) + ' PLAYER(S).';
   }
@@ -455,10 +461,8 @@ getMultiplayer().then(mp => mp.onChange(snapshot => {
       remoteAvatarMeshes.delete(id);
     }
   }
-})).catch(error => {
-  console.warn('Optional multiplayer module could not load:', error);
-  if (multiplayerStatus) multiplayerStatus.textContent = 'MULTIPLAYER MODULE UNAVAILABLE — SINGLE PLAYER IS STILL AVAILABLE.';
-});
+  });
+}
 
 function updateMultiplayer(dt) {
   if (isGameStarted() && mapReady && !isDead && multiplayer?.state === 'connected') {
