@@ -110,6 +110,7 @@ const physgunProps = [];
 let heldPhysgunProp = null;
 let physgunPrimary = false;
 let physgunHoldDistance = 5.5;
+let physgunMobileRotate = false;
 const physgunRaycaster = new THREE.Raycaster();
 const physgunNdc = new THREE.Vector2(0, 0);
 const physgunDirection = new THREE.Vector3();
@@ -764,6 +765,20 @@ function unfreezeAimedPhysgunProp() {
   prop.body.wakeUp();
 }
 
+
+function rotateHeldPhysgunProp(deltaX, deltaY) {
+  if (!heldPhysgunProp) return;
+  const q = heldPhysgunProp.body.rotation();
+  const rotation = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+  const euler = new THREE.Euler().setFromQuaternion(rotation, 'YXZ');
+  euler.y -= deltaX * 0.006;
+  euler.x -= deltaY * 0.006;
+  rotation.setFromEuler(euler);
+  heldPhysgunProp.body.setRotation({
+    x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w
+  }, true);
+}
+
 function updatePhysgun(dt) {
   camera.updateMatrixWorld(true);
   camera.getWorldDirection(physgunDirection);
@@ -830,6 +845,18 @@ if (mobileGrabButton) {
   mobileGrabButton.addEventListener('pointerup', releaseGrab);
   mobileGrabButton.addEventListener('pointercancel', releaseGrab);
   mobileGrabButton.addEventListener('lostpointercapture', releaseGrab);
+}
+document.getElementById('freeze')?.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  freezeHeldPhysgunProp();
+});
+const mobileRotateButton = document.getElementById('rotate');
+if (mobileRotateButton) {
+  mobileRotateButton.addEventListener('click', () => {
+    physgunMobileRotate = !physgunMobileRotate;
+    mobileRotateButton.setAttribute('aria-pressed', String(physgunMobileRotate));
+    mobileRotateButton.classList.toggle('is-active', physgunMobileRotate);
+  });
 }
 renderer.domElement.addEventListener('pointerdown', (event) => {
   if (event.button === 0) beginPhysgunHold();
@@ -924,13 +951,7 @@ addEventListener('mousemove', (event) => {
     pitch -= event.movementY * 0.002;
   }
   if (keys.has('KeyE') && heldPhysgunProp) {
-    const q = heldPhysgunProp.body.rotation();
-    const rotation = new THREE.Quaternion(q.x, q.y, q.z, q.w);
-    const euler = new THREE.Euler().setFromQuaternion(rotation, 'YXZ');
-    euler.y -= event.movementX * 0.006;
-    euler.x -= event.movementY * 0.006;
-    rotation.setFromEuler(euler);
-    heldPhysgunProp.body.setRotation({ x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w }, true);
+    rotateHeldPhysgunProp(event.movementX, event.movementY);
   }
 });
 
@@ -957,8 +978,14 @@ if (lookPad) {
   lookPad.addEventListener('pointermove', (event) => {
     if (event.pointerId !== lookPointer) return;
 
-    yaw -= (event.clientX - lastLookX) * 0.006;
-    pitch -= (event.clientY - lastLookY) * 0.006;
+    const deltaX = event.clientX - lastLookX;
+    const deltaY = event.clientY - lastLookY;
+    if (physgunMobileRotate && heldPhysgunProp) {
+      rotateHeldPhysgunProp(deltaX, deltaY);
+    } else {
+      yaw -= deltaX * 0.006;
+      pitch -= deltaY * 0.006;
+    }
 
     lastLookX = event.clientX;
     lastLookY = event.clientY;
