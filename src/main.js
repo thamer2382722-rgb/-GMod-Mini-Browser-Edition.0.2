@@ -1325,14 +1325,8 @@ addEventListener('wheel', (event) => {
 }, { passive: true });
 
 loadFlatgrassMap(scene, { renderer })
-  .then(async (result) => {
+  .then((result) => {
     mapData = result;
-    try {
-      await initializeRagdollPhysics();
-    } catch (physicsError) {
-      ragdollWorld = null;
-      console.error('Ragdoll physics could not initialize:', physicsError);
-    }
 
     player.position.copy(mapData.spawn.position);
 
@@ -1344,6 +1338,9 @@ loadFlatgrassMap(scene, { renderer })
     verticalVelocity = 0;
     grounded = true;
 
+    // The sandbox is playable as soon as the map is ready.
+    // Ragdoll WASM initialization must not block the PLAY button,
+    // especially on slower mobile devices.
     mapReady = true;
     setStartupStatus('WORLD READY — ENTER THE SANDBOX', true);
 
@@ -1356,6 +1353,12 @@ loadFlatgrassMap(scene, { renderer })
     );
 
     finishLoading();
+
+    // Initialize optional death-ragdoll physics in the background.
+    initializeRagdollPhysics().catch((physicsError) => {
+      ragdollWorld = null;
+      console.error('Ragdoll physics could not initialize:', physicsError);
+    });
   })
   .catch((error) => {
     mapError = error.message || String(error);
