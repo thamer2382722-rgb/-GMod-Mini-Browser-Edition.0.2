@@ -507,4 +507,4 @@ canvas {
 .addon-card p { margin:8px 0; color:#d1dfeb; font-size:12px; }
 .addon-tags { margin-top:8px; }
 .addon-remove { margin-top:10px; padding:8px 12px; border:1px solid #b75d65; border-radius:8px; color:#ffd9dc; background:#54252d; font-weight:800; }
-@media (pointer:coarse) { #addons-open { top:auto; left:12px; bottom:max(12px,env(safe-area-inset-bottom)); } }
+@media (pointer:coarse) { #addons-open { top:max(12px,env(safe-area-inset-top)); left:12px; bottom:auto; } }
