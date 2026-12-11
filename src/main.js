@@ -1,7 +1,6 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import RAPIER from '@dimforge/rapier3d-compat';
 
 import {
   integrateCharacter,
@@ -193,11 +192,16 @@ let mapReady = false;
 let mapError = null;
 
 // Rapier physics is used for the death ragdoll.
+let RAPIER = null;
 let ragdollWorld = null;
 let ragdollBody = null;
 const RAGDOLL_PIVOT_HEIGHT = 0.9;
 
 async function initializeRagdollPhysics() {
+  // Load the optional physics WASM only after the map is playable.
+  // A slow or blocked CDN must never hold up the main game module.
+  const rapierModule = await import('@dimforge/rapier3d-compat');
+  RAPIER = rapierModule.default;
   await RAPIER.init();
   ragdollWorld = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
 
