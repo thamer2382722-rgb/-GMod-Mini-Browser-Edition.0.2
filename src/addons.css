@@ -82,3 +82,10 @@
 .github-gma-result .workshop-result-actions { display:flex; }
 .github-gma-result .workshop-result-actions a { flex:1;display:flex;align-items:center;justify-content:center;min-height:36px;padding:7px 8px;border:1px solid #55758c;border-radius:7px;color:#dceeff;background:#1a3449;text-align:center;text-decoration:none;font-size:10px;font-weight:900; }
 .github-gma-result .workshop-result-actions .github-gma-download { border-color:#69f49a;color:#092416;background:linear-gradient(135deg,#a0ffc0,#42d879); }
+
+/* GitHub supported-file browser */
+.github-file-category{width:100%;height:40px;margin:0 0 7px;padding:0 10px;border:1px solid #55748c;border-radius:8px;color:#eaf5ff;background:#091522;font-size:12px;font-weight:800}
+.github-file-category[hidden]{display:none}
+.github-gma-result{grid-template-columns:minmax(0,1fr)}
+.github-gma-result .workshop-result-actions a{flex:1;display:flex;align-items:center;justify-content:center;min-height:36px;padding:7px 8px;border:1px solid #55758c;border-radius:7px;color:#dceeff;background:#1a3449;text-align:center;text-decoration:none;font-size:10px;font-weight:900}
+.github-gma-result .workshop-result-actions .github-gma-download{border-color:#69f49a;color:#092416;background:linear-gradient(135deg,#a0ffc0,#42d879)}
