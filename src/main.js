@@ -900,6 +900,98 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  const spawnSearch=document.getElementById('spawn-search');
  const spawnStatus=document.getElementById('spawn-status');
  const spawnCategories=[...document.querySelectorAll('[data-spawn-category]')];
+ const spawnAddonTools=document.getElementById('spawn-addon-tools');
+ const spawnNpcAi=document.getElementById('spawn-npc-ai');
+ const spawnAddonRefresh=document.getElementById('spawn-addon-refresh');
+ const addonNpcActors=[];
+ let addonNpcItems=[];
+ const addonNpcLoader=new GLTFLoader();
+ async function readInstalledNpcModels(){
+   const request=indexedDB.open('gmod-mini-addon-library',1);
+   const db=await new Promise((resolve,reject)=>{
+     request.onsuccess=()=>resolve(request.result);
+     request.onerror=()=>reject(request.error);
+     request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
+   });
+   try{
+     const addons=await new Promise((resolve,reject)=>{
+       const tx=db.transaction('addons','readonly');
+       const req=tx.objectStore('addons').getAll();
+       req.onsuccess=()=>resolve(req.result||[]);
+       req.onerror=()=>reject(req.error);
+     });
+     const found=[];
+     for(const addon of addons){
+       for(const file of addon.files||[]){
+         if(!/\.glb$/i.test(file.path||''))continue;
+         found.push({
+           name:(file.path.split('/').pop()||addon.name).replace(/\.glb$/i,''),
+           desc:(addon.name||'Installed addon')+' · '+file.path,
+           icon:'🧩',kind:'addon-npc',color:0x62ff91,
+           addonId:addon.id,filePath:file.path,addonName:addon.name
+         });
+       }
+     }
+     addonNpcItems=found;
+     return found.length;
+   }finally{db.close();}
+ }
+ async function refreshAddonNpcItems(){
+   if(spawnAddonRefresh){spawnAddonRefresh.disabled=true;spawnAddonRefresh.textContent='SCANNING…';}
+   try{
+     const count=await readInstalledNpcModels();
+     renderSpawnItems();
+     setSpawnStatus(count?'Found '+count+' installed GLB model(s). Choose one to spawn.':'No GLB NPC models found. Import an addon containing a .glb model first.');
+   }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
+   finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
+ }
+ async function spawnAddonNpc(item){
+   try{
+     setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
+     const request=indexedDB.open('gmod-mini-addon-library',1);
+     const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+     let addon;
+     try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+     finally{db.close();}
+     const file=(addon?.files||[]).find(entry=>entry.path===item.filePath);
+     if(!file?.data)throw new Error('The model file is missing from the installed addon.');
+     const bytes=file.data instanceof ArrayBuffer?file.data:file.data.buffer.slice(file.data.byteOffset,file.data.byteOffset+file.data.byteLength);
+     const gltf=await addonNpcLoader.parseAsync(bytes,'');
+     const model=gltf.scene;
+     model.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+     camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+     model.position.copy(camera.position).addScaledVector(physgunDirection,4.5);
+     model.position.y=Math.max(.1,model.position.y);
+     model.rotation.y=yaw;
+     scene.add(model);
+     const mixer=new THREE.AnimationMixer(model);
+     const clips=gltf.animations||[];
+     const preferred=clips.find(clip=>/idle/i.test(clip.name))||clips.find(clip=>/walk|run/i.test(clip.name))||clips[0];
+     if(preferred)mixer.clipAction(preferred).play();
+     const box=new THREE.Box3().setFromObject(model);
+     const height=box.max.y-box.min.y;
+     if(height>0&&height<100)model.scale.multiplyScalar(Math.min(2,Math.max(.5,1.7/height)));
+     addonNpcActors.push({model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0});
+     setSpawnStatus('Spawned '+item.name+'. '+(clips.length?'Found '+clips.length+' animation clip(s). ':'No animation clips were included. ')+'AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
+   }catch(error){setSpawnStatus('NPC LOAD ERROR: '+(error.message||String(error)));}
+ }
+ function updateAddonNpcAI(dt){
+   for(const actor of addonNpcActors){
+     actor.mixer.update(dt);
+     if(actor.mode==='idle')continue;
+     const dx=player.position.x-actor.model.position.x;
+     const dz=player.position.z-actor.model.position.z;
+     const distance=Math.hypot(dx,dz);
+     const desired=actor.mode==='friendly'?3.2:1.8;
+     if(distance>desired&&distance>.001){
+       const step=Math.min(distance-desired,actor.speed*dt);
+       actor.model.position.x+=(dx/distance)*step;
+       actor.model.position.z+=(dz/distance)*step;
+       actor.model.rotation.y=Math.atan2(dx,dz);
+     }
+   }
+ }
+
  let activeSpawnCategory='npcs';
  const spawnedNpcs=[];
  const spawnCatalog={
@@ -954,7 +1046,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(!spawnItems)return;
    spawnItems.replaceChildren();
    const query=(spawnSearch?.value||'').trim().toLowerCase();
-   const entries=(spawnCatalog[activeSpawnCategory]||[]).filter(item=>(item.name+' '+item.desc).toLowerCase().includes(query));
+   const source=activeSpawnCategory==='addon-npcs'?addonNpcItems:(spawnCatalog[activeSpawnCategory]||[]);
+   const entries=source.filter(item=>(item.name+' '+item.desc).toLowerCase().includes(query));
    if(!entries.length){const empty=document.createElement('p');empty.className='spawn-empty';empty.textContent='No items match this search.';spawnItems.append(empty);return;}
    for(const item of entries){
      const card=document.createElement('button');card.type='button';card.className='spawn-item';
@@ -962,7 +1055,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      const title=document.createElement('strong');title.textContent=item.name;
      const desc=document.createElement('small');desc.textContent=item.desc;
      card.append(image,title,desc);
-     card.addEventListener('click',()=>spawnMenuItem(item));
+     if(item.kind==='addon-npc'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent='INSTALLED ADDON · GLB';card.append(tag);}
+     card.addEventListener('click',()=>item.kind==='addon-npc'?spawnAddonNpc(item):spawnMenuItem(item));
      spawnItems.append(card);
    }
  }
@@ -1044,9 +1138,12 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  spawnCategories.forEach(button=>button.addEventListener('click',()=>{
    activeSpawnCategory=button.dataset.spawnCategory;
    spawnCategories.forEach(tab=>tab.classList.toggle('active',tab===button));
+   if(spawnAddonTools)spawnAddonTools.hidden=activeSpawnCategory!=='addon-npcs';
    renderSpawnItems();
+   if(activeSpawnCategory==='addon-npcs')refreshAddonNpcItems();
  }));
  spawnSearch?.addEventListener('input',renderSpawnItems);
+ spawnAddonRefresh?.addEventListener('click',refreshAddonNpcItems);
  addEventListener('keydown',event=>{if(event.code==='Escape'&&!spawnMenu?.classList.contains('spawn-menu-hidden'))closeSpawnMenu();});
  renderSpawnItems();
 
