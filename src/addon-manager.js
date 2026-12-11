@@ -16,19 +16,74 @@ const workshopHomeButton=document.getElementById('workshop-home-button');
 const workshopStatus=document.getElementById('workshop-search-status');
 const WORKSHOP_URL='https://steamcommunity.com/workshop/browse/?appid=4000';
 
-function openWorkshopSearch(){
-  const query=workshopInput?.value.trim().slice(0,100)||'';
-  const url=query ? WORKSHOP_URL+'&searchtext='+encodeURIComponent(query) : WORKSHOP_URL;
-  if(workshopStatus) workshopStatus.textContent=query
-    ? 'Opening Steam Workshop results for “'+query+'”…'
-    : 'Opening all Garry’s Mod Workshop items…';
-  const opened=window.open(url,'_blank');
-  if(opened) opened.opener=null;
-  if(!opened && workshopStatus) workshopStatus.textContent='Your browser blocked the new tab. Use the browser menu to allow pop-ups, or open the Workshop button again.';
+
+const WORKER_API='https://gmod-workshop-api.thamer2382722.workers.dev';
+const workshopResults=document.getElementById('workshop-results');
+
+function setWorkshopStatus(message){if(workshopStatus)workshopStatus.textContent=message;}
+function renderWorkshopResults(items){
+  if(!workshopResults)return;
+  workshopResults.replaceChildren();
+  if(!items.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No public results were found. Try another search.';workshopResults.append(p);return;}
+  for(const item of items){
+    const card=document.createElement('article');card.className='workshop-result';
+    if(item.previewUrl){const image=document.createElement('img');image.className='workshop-preview';image.src=item.previewUrl;image.alt='Preview for '+(item.title||'Workshop addon');image.loading='lazy';image.referrerPolicy='no-referrer';card.append(image);}
+    const details=document.createElement('div');details.className='workshop-result-details';
+    const title=document.createElement('strong');title.textContent=item.title||('Workshop item '+item.id);
+    const meta=document.createElement('small');meta.textContent='ID: '+item.id+(item.fileSize?' · '+(Number(item.fileSize)/1024/1024).toFixed(1)+' MB':'');
+    details.append(title,meta);
+    const actions=document.createElement('div');actions.className='workshop-result-actions';
+    const open=document.createElement('button');open.type='button';open.textContent='VIEW';open.addEventListener('click',()=>window.open(item.workshopUrl,'_blank','noopener'));
+    actions.append(open);
+    if(item.downloadAvailable){
+      const download=document.createElement('button');download.type='button';download.className='workshop-download';download.textContent='DOWNLOAD';
+      download.addEventListener('click',()=>downloadWorkshopItem(item,download));actions.append(download);
+    }else{
+      const unavailable=document.createElement('small');unavailable.className='workshop-no-download';unavailable.textContent='Direct file unavailable';actions.append(unavailable);
+    }
+    card.append(details,actions);workshopResults.append(card);
+  }
 }
+async function searchWorkshop(){
+  const query=workshopInput?.value.trim().slice(0,100)||'';
+  if(!query){setWorkshopStatus('Enter an addon name to search.');return;}
+  if(workshopSearchButton)workshopSearchButton.disabled=true;
+  setWorkshopStatus('Searching Steam Workshop…');
+  if(workshopResults)workshopResults.replaceChildren();
+  try{
+    const response=await fetch(WORKER_API+'/search?q='+encodeURIComponent(query));
+    const data=await response.json();
+    if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed.');
+    renderWorkshopResults(Array.isArray(data.items)?data.items:[]);
+    setWorkshopStatus('Found '+(data.items?.length||0)+' result(s) for “'+query+'”.');
+  }catch(error){setWorkshopStatus('Search failed: '+(error?.message||String(error)));}
+  finally{if(workshopSearchButton)workshopSearchButton.disabled=false;}
+}
+async function downloadWorkshopItem(item,button){
+  const original=button.textContent;button.disabled=true;button.textContent='DOWNLOADING…';
+  try{
+    const response=await fetch(WORKER_API+'/download?id='+encodeURIComponent(item.id));
+    if(!response.ok){let message='Steam did not provide a downloadable file.';try{const data=await response.json();message=data.error||message;}catch{}throw new Error(message);}
+    const length=Number(response.headers.get('Content-Length')||0);
+    if(length>250*1024*1024)throw new Error('Addon exceeds the 250 MB safety limit.');
+    if(navigator.storage?.estimate&&length){
+      const estimate=await navigator.storage.estimate();
+      if(estimate.quota&&estimate.usage+length>estimate.quota*0.85)throw new Error('Not enough browser storage space for this addon.');
+    }
+    const buffer=await response.arrayBuffer();
+    if(buffer.byteLength>250*1024*1024)throw new Error('Addon exceeds the 250 MB safety limit.');
+    const parsed=parseGMA(buffer);
+    const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name||item.title,description:parsed.description,author:parsed.author,sourceName:'Steam Workshop · '+item.id,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,workshopId:String(item.id),required:parsed.required,total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};
+    await transact('readwrite',s=>s.put(record));
+    setWorkshopStatus('Downloaded and imported '+record.name+'. Open INSTALLED to inspect it.');
+    refreshList();
+  }catch(error){setWorkshopStatus('Download failed: '+(error?.message||String(error)));}
+  finally{button.disabled=false;button.textContent=original;}
+}
+function openWorkshopSearch(){searchWorkshop();}
 workshopSearchButton?.addEventListener('click',openWorkshopSearch);
 workshopInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();openWorkshopSearch();}});
-workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';openWorkshopSearch();});
+workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';setWorkshopStatus('Enter a search term to find addons.');if(workshopResults)workshopResults.replaceChildren();});
 
 const DB_NAME='gmod-mini-addon-library';
 const DB_VERSION=1;
