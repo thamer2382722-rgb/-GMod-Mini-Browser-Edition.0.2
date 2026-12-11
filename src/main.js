@@ -1,5 +1,9 @@
 
 import * as THREE from 'three';
+
+// Visible startup checkpoint: proves the module graph loaded successfully.
+const earlyStartupStatus = document.getElementById('menu-status');
+if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import {
@@ -1352,6 +1356,7 @@ addEventListener('wheel', (event) => {
   );
 }, { passive: true });
 
+setStartupStatus('LOADING MAP FILES…');
 loadFlatgrassMap(scene, { renderer })
   .then((result) => {
     mapData = result;
@@ -1390,7 +1395,7 @@ loadFlatgrassMap(scene, { renderer })
   })
   .catch((error) => {
     mapError = error.message || String(error);
-    setStartupStatus('WORLD FAILED TO LOAD — REFRESH TO RETRY');
+    setStartupStatus('WORLD FAILED: ' + mapError, false);
 
     console.error('Flatgrass map failed:', error);
 
