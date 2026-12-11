@@ -314,3 +314,34 @@ canvas {
     inset 0 0 15px #baffce;
   }
   
+
+
+/* Compact classic Sandbox health display */
+#health-hud {
+  position: fixed;
+  z-index: 7;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 27px;
+  padding: 4px 8px;
+  color: #fff;
+  background: rgba(12, 16, 20, 0.72);
+  border-left: 3px solid #d94a43;
+  border-radius: 3px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+#health-value {
+  color: #fff;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#health-hud.is-low #health-value { color: #ff655d; }
