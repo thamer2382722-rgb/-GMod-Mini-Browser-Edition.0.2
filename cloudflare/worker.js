@@ -1,6 +1,6 @@
 const GAME_ORIGIN = "https://thamer2382722-rgb.github.io";
 const WORKSHOP_APP_ID = "4000";
-const MAX_RESULTS = 12;
+const MAX_RESULTS = 30;
 
 function cors(origin) {
   return {
@@ -142,24 +142,37 @@ export default {
         }
 
         const details = await getDetails(ids);
-        const items = (await Promise.all(details
-          .filter(item => Number(item.result) === 1)
-          .map(async item => {
-            const id = String(item.publishedfileid);
-            const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
-            const downloadAvailable = await isGMAFile(fileUrl);
-            return {
-              id,
-              title: item.title || ("Workshop item " + id),
-              previewUrl: item.preview_url || "",
-              fileSize: item.file_size || "",
-              downloadAvailable,
-              downloadUrl: downloadAvailable ? new URL("/download?id=" + encodeURIComponent(id), url.origin).toString() : "",
-              workshopUrl: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + encodeURIComponent(id)
-            };
-          }))).filter(item => item.downloadAvailable && item.downloadUrl);
+        const validDetails = details.filter(item =>
+          Number(item.result) === 1 &&
+          (!item.consumer_appid || String(item.consumer_appid) === WORKSHOP_APP_ID)
+        );
+        const checked = await Promise.all(validDetails.map(async item => {
+          const id = String(item.publishedfileid);
+          const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
+          const downloadAvailable = await isGMAFile(fileUrl);
+          return {
+            id,
+            title: item.title || ("Workshop item " + id),
+            previewUrl: item.preview_url || "",
+            fileSize: item.file_size || "",
+            downloadAvailable,
+            downloadUrl: downloadAvailable ? new URL("/download?id=" + encodeURIComponent(id), url.origin).toString() : "",
+            workshopUrl: "https://steamcommunity.com/sharedfiles/filedetails/?id=" + encodeURIComponent(id)
+          };
+        }));
+        const items = checked.filter(item => item.downloadAvailable && item.downloadUrl);
 
-        return json({ ok: true, items }, 200, headers);
+        return json({
+          ok: true,
+          items,
+          stats: {
+            idsFound: ids.length,
+            detailsFound: validDetails.length,
+            gmaVerified: items.length,
+            checked: checked.length,
+            maxItemsChecked: MAX_RESULTS
+          }
+        }, 200, headers);
       } catch (error) {
         return json({ ok: false, error: String(error?.message || error) }, 502, headers);
       }
