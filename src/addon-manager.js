@@ -22,7 +22,8 @@ function openWorkshopSearch(){
   if(workshopStatus) workshopStatus.textContent=query
     ? 'Opening Steam Workshop results for “'+query+'”…'
     : 'Opening all Garry’s Mod Workshop items…';
-  const opened=window.open(url,'_blank','noopener,noreferrer');
+  const opened=window.open(url,'_blank');
+  if(opened) opened.opener=null;
   if(!opened && workshopStatus) workshopStatus.textContent='Your browser blocked the new tab. Use the browser menu to allow pop-ups, or open the Workshop button again.';
 }
 workshopSearchButton?.addEventListener('click',openWorkshopSearch);
