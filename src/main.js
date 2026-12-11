@@ -110,6 +110,8 @@ let verticalVelocity = 0;
 let grounded = false;
 let health = 100;
 const FALL_DAMAGE = 10;
+const MIN_FALL_DAMAGE_DISTANCE = 2.0;
+let airborneStartY = null;
 const healthHud = document.getElementById("health-hud");
 const healthValue = document.getElementById("health-value");
 
@@ -118,7 +120,9 @@ function updateHealthHud() {
   if (healthHud) healthHud.classList.toggle("is-low", health <= 25);
 }
 
-function applyFallDamage() {
+function applyFallDamage(fallDistance) {
+  // Small hops and ordinary jumps do not count as damaging falls.
+  if (fallDistance < MIN_FALL_DAMAGE_DISTANCE) return;
   health = Math.max(0, health - FALL_DAMAGE);
   updateHealthHud();
   if (health === 0) console.info("Player health reached zero.");
@@ -591,6 +595,7 @@ if (movePad) {
 
 function jump() {
   if (mapReady && grounded) {
+    airborneStartY = player.position.y;
     verticalVelocity = JUMP_POWER;
     grounded = false;
     landingPlaying = false;
@@ -748,7 +753,11 @@ function animate() {
 
         if (!wasGrounded) {
           landedThisFrame = true;
-          applyFallDamage();
+          const fallDistance = airborneStartY === null
+            ? 0
+            : Math.max(0, airborneStartY - floorY);
+          applyFallDamage(fallDistance);
+          airborneStartY = null;
         }
 
         grounded = true;
@@ -756,6 +765,9 @@ function animate() {
         grounded = false;
       }
     } else {
+      if (wasGrounded && airborneStartY === null) {
+        airborneStartY = previousFeetY;
+      }
       grounded = false;
     }
   }
