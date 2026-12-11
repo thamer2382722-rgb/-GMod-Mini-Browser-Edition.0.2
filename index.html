@@ -152,6 +152,17 @@
     </div>
   </section>
   <div id="loading">Loading sandbox…</div>
+  <script>
+    // Catch module startup failures that happen before main.js can run.
+    window.addEventListener('error', function (event) {
+      var status = document.getElementById('menu-status');
+      if (status) status.textContent = 'SCRIPT ERROR: ' + (event.message || 'Could not load a game module.');
+    }, true);
+    window.addEventListener('unhandledrejection', function (event) {
+      var status = document.getElementById('menu-status');
+      if (status) status.textContent = 'STARTUP ERROR: ' + String(event.reason && (event.reason.message || event.reason) || 'Unknown error');
+    });
+  </script>
   <script type="module" src="./src/main.js"></script>
   <script type="module" src="./src/addon-manager.js"></script>
 </body>
