@@ -387,17 +387,24 @@ function attachThirdPersonGunToHand() {
 }
 
 function addGravityGunGlow(gun) {
-  // A restrained blue emissive tint makes the weapon itself glow without
-  // changing its geometry, orientation, attachment, or animation.
+  // Match each glowing surface to its own original gun material color.
+  // This keeps the glow the same color as the model instead of forcing blue.
+  let lightColor = new THREE.Color(0xffffff);
+  let foundLightColor = false;
+
   gun.traverse((part) => {
     if (!part.isMesh || !part.material) return;
 
     const addEmissive = (material) => {
       if (!material) return material;
       const glowingMaterial = material.clone();
-      if (glowingMaterial.emissive) {
-        glowingMaterial.emissive.set(0x168cff);
-        glowingMaterial.emissiveIntensity = 0.32;
+      if (glowingMaterial.emissive && glowingMaterial.color) {
+        glowingMaterial.emissive.copy(glowingMaterial.color);
+        glowingMaterial.emissiveIntensity = 0.38;
+        if (!foundLightColor) {
+          lightColor.copy(glowingMaterial.color);
+          foundLightColor = true;
+        }
       }
       return glowingMaterial;
     };
@@ -407,7 +414,7 @@ function addGravityGunGlow(gun) {
       : addEmissive(part.material);
   });
 
-  const glow = new THREE.PointLight(0x35aaff, 0.8, 1.65, 2);
+  const glow = new THREE.PointLight(lightColor, 0.72, 1.9, 2);
   glow.position.set(0, 0.025, 0.12);
   gun.add(glow);
   weaponGlows.push(glow);
@@ -420,9 +427,9 @@ function loadGravityGunModels() {
     try {
       firstPersonGun = new THREE.Group();
       firstPersonGun.name = 'gravityGunFirstPerson';
-      prepareWeaponModel(gltf.scene, 0.78);
+      prepareWeaponModel(gltf.scene, 1.05);
       firstPersonGun.add(gltf.scene);
-      firstPersonGun.position.set(0.38, -0.34, -0.68);
+      firstPersonGun.position.set(0.40, -0.36, -0.72);
       // Correct the barrel direction toward camera forward (-Z).
       firstPersonGun.rotation.set(0, Math.PI / 2, 0);
       firstPersonGun.visible = cameraMode === 'first';
@@ -465,9 +472,9 @@ function animateGravityGun(dt) {
   if (firstPersonGun) {
     firstPersonGun.visible = cameraMode === 'first';
     firstPersonGun.position.set(
-      0.38 + Math.sin(weaponTime * 1.7) * 0.006,
-      -0.34 - (1 - equipEase) * 0.72 + bob,
-      -0.68
+      0.40 + Math.sin(weaponTime * 1.7) * 0.006,
+      -0.36 - (1 - equipEase) * 0.72 + bob,
+      -0.72
     );
     firstPersonGun.rotation.set(
       Math.sin(weaponTime * 2.1) * 0.012,
