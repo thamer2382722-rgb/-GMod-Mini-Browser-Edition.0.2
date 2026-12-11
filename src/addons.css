@@ -58,3 +58,17 @@
   .workshop-heading { align-items:flex-start;flex-direction:column;gap:4px; }
   #workshop-search-button { min-width:72px; }
 }
+
+
+/* In-game Steam Workshop result cards */
+.workshop-results { display:grid;gap:10px;margin:12px 0; }
+.workshop-result { display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;padding:10px;border:1px solid #3d6078;border-radius:10px;background:#0c1b2a; }
+.workshop-preview { width:88px;height:66px;object-fit:cover;border-radius:7px;background:#172b3d; }
+.workshop-result-details { min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:center; }
+.workshop-result-details strong { color:#eaf5ff;font-size:12px;overflow-wrap:anywhere; }
+.workshop-result-details small,.workshop-no-download { color:#91abc2;font-size:10px; }
+.workshop-result-actions { grid-column:1/-1;display:flex;gap:8px;align-items:center; }
+.workshop-result-actions button { flex:1;min-height:36px;border:1px solid #55758c;border-radius:7px;color:#dceeff;background:#1a3449;font-size:10px;font-weight:900; }
+.workshop-result-actions .workshop-download { border-color:#69f49a;color:#092416;background:linear-gradient(135deg,#a0ffc0,#42d879); }
+.workshop-result-actions button:disabled { opacity:.55; }
+@media(min-width:520px) { .workshop-result { grid-template-columns:120px minmax(0,1fr) auto;align-items:center; } .workshop-preview { width:120px;height:80px; } .workshop-result-actions { grid-column:auto;min-width:150px; } }
