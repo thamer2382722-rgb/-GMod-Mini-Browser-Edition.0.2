@@ -108,6 +108,7 @@ let weaponGlow = null;
 let weaponTime = 0;
 let weaponEquipProgress = 0;
 let weaponLoaded = false;
+let rightHandBone = null;
 
 // =====================================
 // GAME STATE
@@ -356,6 +357,18 @@ function prepareWeaponModel(model, targetLength) {
   });
 }
 
+function attachThirdPersonGunToHand() {
+  if (!thirdPersonGun || !rightHandBone) return;
+
+  // Parent the world model to the character's actual animated right hand.
+  // Its local origin is placed at the hand bone instead of the character root.
+  thirdPersonGun.removeFromParent();
+  rightHandBone.add(thirdPersonGun);
+  thirdPersonGun.position.set(0, 0, 0);
+  thirdPersonGun.rotation.set(0, Math.PI, 0);
+  thirdPersonGun.visible = cameraMode === 'third';
+}
+
 function loadGravityGunModels() {
   const loader = new GLTFLoader();
 
@@ -388,12 +401,7 @@ function loadGravityGunModels() {
       thirdPersonGun.name = 'gravityGunThirdPerson';
       prepareWeaponModel(gltf.scene, 0.82);
       thirdPersonGun.add(gltf.scene);
-      thirdPersonGun.position.set(0.34, 1.02, -0.2);
-      thirdPersonGun.rotation.set(0, Math.PI, 0);
-      thirdPersonGun.visible = cameraMode === 'third';
-      if (characterBody && characterBody !== placeholder) {
-        characterBody.add(thirdPersonGun);
-      }
+      attachThirdPersonGunToHand();
       weaponLoaded = true;
       console.info('Gravity Gun third-person model loaded.');
     } catch (error) {
@@ -426,8 +434,8 @@ function animateGravityGun(dt) {
 
   if (thirdPersonGun) {
     thirdPersonGun.visible = cameraMode === 'third';
-    thirdPersonGun.position.y = 1.02 + bob * 0.45;
-    thirdPersonGun.rotation.z = Math.sin(weaponTime * 2.0) * 0.012;
+    // Subtle idle sway follows the hand bone and its character animation.
+    thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
   }
 
   if (weaponGlow) {
@@ -451,9 +459,12 @@ gltfLoader.load(
       );
 
       characterBody = result.holder;
-      if (thirdPersonGun && thirdPersonGun.parent !== characterBody) {
-        thirdPersonGun.removeFromParent();
-        characterBody.add(thirdPersonGun);
+      rightHandBone = gltf.scene.getObjectByName('hand.R');
+      if (rightHandBone) {
+        attachThirdPersonGunToHand();
+        console.info('Gravity Gun attached to right hand bone:', rightHandBone.name);
+      } else {
+        console.error('Gravity Gun could not find the character bone hand.R.');
       }
 
       result.holder.traverse((object) => {
