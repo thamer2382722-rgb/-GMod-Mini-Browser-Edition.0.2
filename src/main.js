@@ -387,10 +387,9 @@ function attachThirdPersonGunToHand() {
 }
 
 function addGravityGunGlow(gun) {
-  // Match each glowing surface to its own original gun material color.
-  // This keeps the glow the same color as the model instead of forcing blue.
-  let lightColor = new THREE.Color(0xffffff);
-  let foundLightColor = false;
+  // Warm amber glow to match the Gravity Gun's visible energy color.
+  // Avoid using white base material colors, which made the glow look white.
+  const glowColor = new THREE.Color(0xff8a24);
 
   gun.traverse((part) => {
     if (!part.isMesh || !part.material) return;
@@ -398,13 +397,9 @@ function addGravityGunGlow(gun) {
     const addEmissive = (material) => {
       if (!material) return material;
       const glowingMaterial = material.clone();
-      if (glowingMaterial.emissive && glowingMaterial.color) {
-        glowingMaterial.emissive.copy(glowingMaterial.color);
-        glowingMaterial.emissiveIntensity = 0.38;
-        if (!foundLightColor) {
-          lightColor.copy(glowingMaterial.color);
-          foundLightColor = true;
-        }
+      if (glowingMaterial.emissive) {
+        glowingMaterial.emissive.copy(glowColor);
+        glowingMaterial.emissiveIntensity = 0.82;
       }
       return glowingMaterial;
     };
@@ -414,7 +409,7 @@ function addGravityGunGlow(gun) {
       : addEmissive(part.material);
   });
 
-  const glow = new THREE.PointLight(lightColor, 0.72, 1.9, 2);
+  const glow = new THREE.PointLight(glowColor, 1.65, 2.8, 1.7);
   glow.position.set(0, 0.025, 0.12);
   gun.add(glow);
   weaponGlows.push(glow);
@@ -427,7 +422,7 @@ function loadGravityGunModels() {
     try {
       firstPersonGun = new THREE.Group();
       firstPersonGun.name = 'gravityGunFirstPerson';
-      prepareWeaponModel(gltf.scene, 1.05);
+      prepareWeaponModel(gltf.scene, 1.38);
       firstPersonGun.add(gltf.scene);
       firstPersonGun.position.set(0.40, -0.36, -0.72);
       // Correct the barrel direction toward camera forward (-Z).
