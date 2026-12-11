@@ -134,6 +134,10 @@ export default {
       if (!/^\d{5,}$/.test(id)) return json({ ok: false, error: "Invalid Workshop ID." }, 400, headers);
       try {
         const item = await getOneDetail(id);
+        const declaredSize = Number(item.file_size || 0);
+        if (declaredSize > 250 * 1024 * 1024) {
+          return json({ ok: false, error: "This addon is larger than the 250 MB browser import limit." }, 413, headers);
+        }
         const fileUrl = typeof item.file_url === "string" ? item.file_url : "";
         let parsed;
         try { parsed = new URL(fileUrl); } catch {}
