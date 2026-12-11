@@ -366,3 +366,88 @@ canvas {
 @media (prefers-reduced-motion: reduce) {
   #health-hud, #health-hud.is-low { animation: none; }
 }
+
+
+/* Garry's Mod-inspired health number glow */
+#health-hud {
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.35px;
+  text-shadow:
+    0 0 3px rgba(255, 239, 125, 0.9),
+    0 0 7px rgba(255, 220, 75, 0.75),
+    0 1px 2px #26351d;
+}
+
+#health-value {
+  color: #fff078;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: -0.7px;
+  text-shadow:
+    0 0 3px #fff39a,
+    0 0 7px rgba(255, 222, 74, 0.95),
+    0 0 13px rgba(255, 195, 40, 0.65);
+  animation: gmodHealthNumberGlow 1.8s ease-in-out infinite;
+}
+
+@keyframes gmodHealthNumberGlow {
+  0%, 100% {
+    text-shadow: 0 0 3px #fff39a, 0 0 7px rgba(255, 222, 74, 0.85);
+  }
+  50% {
+    text-shadow: 0 0 5px #fff8bf, 0 0 11px #ffdf55, 0 0 17px rgba(255, 195, 40, 0.85);
+  }
+}
+
+/* Critical health: fast double-beat red pulse */
+#health-hud.is-low {
+  color: #ff7777;
+  border-color: rgba(255, 75, 75, 0.85);
+  animation: gmodHealthHeartbeat 0.72s ease-in-out infinite;
+}
+
+#health-hud.is-low #health-value {
+  color: #ff3030;
+  animation: gmodHealthNumberHeartbeat 0.72s ease-in-out infinite;
+  text-shadow:
+    0 0 3px #ffaaaa,
+    0 0 8px #ff2929,
+    0 0 15px rgba(255, 0, 0, 0.95);
+}
+
+@keyframes gmodHealthHeartbeat {
+  0%, 100% {
+    box-shadow: 0 0 4px rgba(255, 35, 35, 0.45), inset 0 0 3px rgba(255, 70, 70, 0.08);
+  }
+  14% {
+    box-shadow: 0 0 12px rgba(255, 40, 40, 0.95), 0 0 21px rgba(255, 0, 0, 0.55);
+  }
+  28% {
+    box-shadow: 0 0 5px rgba(255, 35, 35, 0.55);
+  }
+  42% {
+    box-shadow: 0 0 15px rgba(255, 45, 45, 1), 0 0 27px rgba(255, 0, 0, 0.7);
+  }
+  58% {
+    box-shadow: 0 0 5px rgba(255, 35, 35, 0.5);
+  }
+}
+
+@keyframes gmodHealthNumberHeartbeat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.12); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.16); }
+  58% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #health-hud,
+  #health-hud.is-low,
+  #health-value,
+  #health-hud.is-low #health-value {
+    animation: none;
+  }
+}
