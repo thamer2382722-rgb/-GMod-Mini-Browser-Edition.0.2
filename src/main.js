@@ -1024,9 +1024,24 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      {name:'Smoke Puff',desc:'Create a short smoke effect',icon:'💨',kind:'smoke',color:0x9caab5}
    ]
  };
- function spawnPreview(icon,color){
-   const hex='#'+Number(color).toString(16).padStart(6,'0');
-   const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#263e52"/><stop offset="1" stop-color="#0b1722"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="87" r="55" fill="'+hex+'" opacity=".2"/><circle cx="160" cy="87" r="43" fill="none" stroke="'+hex+'" stroke-width="3" opacity=".8"/><text x="160" y="112" font-size="76" text-anchor="middle">'+icon+'</text><path d="M18 154H302" stroke="'+hex+'" stroke-width="3" opacity=".65"/></svg>';
+ function spawnPreview(item){
+   const hex='#'+Number(item.color).toString(16).padStart(6,'0');
+   const name=(item.name||'').toLowerCase();
+   const isNpc=item.kind==='npc'||item.kind==='npc-small'||item.kind==='addon-npc';
+   if(isNpc){
+     const zombie=name.includes('zombie'),combine=name.includes('combine')||name.includes('soldier'),headcrab=name.includes('headcrab')||item.kind==='npc-small';
+     const skin=zombie?'#82966a':combine?'#b7c2c9':'#d5ad89';
+     const clothes=zombie?'#53634b':combine?'#405d68':hex;
+     const head=headcrab
+       ? '<path d="M113 91 Q104 56 130 43 Q160 25 190 43 Q216 57 207 91 Q196 116 160 117 Q124 116 113 91Z" fill="#9caa57" stroke="#4f613b" stroke-width="5"/><path d="M124 76L91 55L106 91M196 76L229 55L214 91" fill="#9caa57" stroke="#4f613b" stroke-width="5"/><circle cx="142" cy="76" r="6" fill="#e5d9a0"/><circle cx="178" cy="76" r="6" fill="#e5d9a0"/>'
+       : '<path d="M137 49 Q160 27 183 49 L187 84 Q183 109 160 112 Q137 109 133 84Z" fill="'+skin+'" stroke="#4d5358" stroke-width="3"/>';
+     const helmet=combine?'<path d="M128 57 Q130 22 160 20 Q190 22 192 57 L185 67 L135 67Z" fill="#526b72" stroke="#1d303b" stroke-width="5"/><path d="M137 58H183" stroke="#a9bbc0" stroke-width="5"/>':'';
+     const eyes=zombie?'<path d="M143 76L153 80M169 80L179 73" stroke="#342f28" stroke-width="6"/>':'<path d="M145 78H151M169 78H175" stroke="#26313a" stroke-width="5"/>';
+     const body=headcrab?'': '<path d="M132 112 L188 112 L210 171 L185 178 L177 143 L176 176 L144 176 L143 143 L135 178 L110 171Z" fill="'+clothes+'" stroke="#263746" stroke-width="5"/><path d="M132 118L105 153L91 145M188 118L215 153L229 145" fill="none" stroke="'+clothes+'" stroke-width="17" stroke-linecap="round"/>';
+     const art='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 190"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#dce2e7"/><stop offset="1" stop-color="#aeb8c1"/></linearGradient><linearGradient id="coat" x2="0" y2="1"><stop stop-color="'+clothes+'"/><stop offset="1" stop-color="#263746"/></linearGradient></defs><rect width="320" height="190" fill="url(#bg)"/><path d="M0 164H320" stroke="#87939d" stroke-width="2"/><ellipse cx="160" cy="178" rx="77" ry="8" fill="#65717b" opacity=".25"/>'+body+'<g>'+head+helmet+eyes+'</g></svg>';
+     return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(art);
+   }
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#263e52"/><stop offset="1" stop-color="#0b1722"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="87" r="55" fill="'+hex+'" opacity=".2"/><circle cx="160" cy="87" r="43" fill="none" stroke="'+hex+'" stroke-width="3" opacity=".8"/><text x="160" y="112" font-size="76" text-anchor="middle">'+item.icon+'</text><path d="M18 154H302" stroke="'+hex+'" stroke-width="3" opacity=".65"/></svg>';
    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
  }
  function setSpawnStatus(message){if(spawnStatus)spawnStatus.textContent=message;}
@@ -1051,7 +1066,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(!entries.length){const empty=document.createElement('p');empty.className='spawn-empty';empty.textContent='No items match this search.';spawnItems.append(empty);return;}
    for(const item of entries){
      const card=document.createElement('button');card.type='button';card.className='spawn-item';
-     const image=document.createElement('img');image.alt=item.name+' preview';image.loading='lazy';image.src=spawnPreview(item.icon,item.color);
+     const image=document.createElement('img');image.alt=item.name+' preview';image.loading='lazy';image.src=spawnPreview(item);
      const title=document.createElement('strong');title.textContent=item.name;
      const desc=document.createElement('small');desc.textContent=item.desc;
      card.append(image,title,desc);
