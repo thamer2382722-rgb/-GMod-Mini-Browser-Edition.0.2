@@ -109,6 +109,7 @@ let pitch = 0;
 let verticalVelocity = 0;
 let grounded = false;
 let health = 100;
+let isDead = false;
 const FALL_DAMAGE = 10;
 const MIN_FALL_DAMAGE_DISTANCE = 2.0;
 let airborneStartY = null;
@@ -125,7 +126,7 @@ function applyFallDamage(fallDistance) {
   if (fallDistance < MIN_FALL_DAMAGE_DISTANCE) return;
   health = Math.max(0, health - FALL_DAMAGE);
   updateHealthHud();
-  if (health === 0) console.info("Player health reached zero.");
+  if (health === 0) triggerPlayerDeath();
 }
 
 updateHealthHud();
@@ -172,6 +173,19 @@ let characterMixer = null;
 let characterActions = {};
 let currentCharacterAction = null;
 let landingPlaying = false;
+
+function triggerPlayerDeath() {
+  if (isDead) return;
+  isDead = true;
+  verticalVelocity = 0;
+  moveX = 0;
+  moveY = 0;
+  touchSprinting = false;
+  landingPlaying = false;
+  keys.clear();
+  if (characterActions.death) playCharacterAnimation('death');
+  console.info('Player died.');
+}
 
 function findAnimation(clips, keywords, exclude = []) {
   return clips.find((clip) => {
@@ -257,6 +271,7 @@ gltfLoader.load(
         clips,
         ['land', 'landing']
       );
+      const deathClip = findAnimation(clips, ['death']);
 
       // Create animation actions.
       if (walkClip) {
@@ -291,12 +306,20 @@ gltfLoader.load(
         characterActions.land.clampWhenFinished = true;
       }
 
+      if (deathClip) {
+        characterActions.death = characterMixer.clipAction(deathClip);
+        characterActions.death.setLoop(THREE.LoopOnce, 1);
+        characterActions.death.clampWhenFinished = true;
+      }
+
       // Normal animations loop continuously.
       for (const [name, action] of Object.entries(characterActions)) {
-        if (name !== 'land') {
+        if (name !== 'land' && name !== 'death') {
           action.setLoop(THREE.LoopRepeat, Infinity);
         }
       }
+
+      if (isDead && characterActions.death) playCharacterAnimation('death');
 
       // Landing animation completion.
       characterMixer.addEventListener('finished', (event) => {
@@ -594,7 +617,7 @@ if (movePad) {
 // =====================================
 
 function jump() {
-  if (mapReady && grounded) {
+  if (!isDead && mapReady && grounded) {
     airborneStartY = player.position.y;
     verticalVelocity = JUMP_POWER;
     grounded = false;
@@ -694,7 +717,7 @@ function animate() {
   // MOVEMENT AND COLLISION
   // =====================================
 
-  if (mapReady && mapData) {
+  if (!isDead && mapReady && mapData) {
     const wasGrounded = grounded;
     const previousFeetY = player.position.y;
 
@@ -779,12 +802,14 @@ function animate() {
   // ANIMATIONS
   // =====================================
 
-  if (landedThisFrame && characterActions.land) {
+  if (isDead) {
+    if (characterActions.death) playCharacterAnimation('death');
+  } else if (landedThisFrame && characterActions.land) {
     landingPlaying = true;
     playCharacterAnimation('land');
   }
 
-  if (!landingPlaying) {
+  if (!isDead && !landingPlaying) {
     if (!grounded) {
       playCharacterAnimation('jump');
     } else if (isMoving && isRunning) {
