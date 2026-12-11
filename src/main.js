@@ -9,6 +9,7 @@ import {
 } from './character-loader.js';
 
 import { loadFlatgrassMap } from './map-loader.js';
+import { multiplayer } from './multiplayer.js';
 
 // =====================================
 // SETTINGS
@@ -339,7 +340,7 @@ document.getElementById('menu-addons')?.addEventListener('click', () => {
   document.getElementById('addons-open')?.click();
 });
 
-// Multiplayer menu shell. Network actions remain safely gated until a backend is configured.
+// Supabase Realtime multiplayer rooms.
 const multiplayerPanel = document.getElementById('menu-multiplayer-panel');
 const multiplayerStatus = document.getElementById('mp-status');
 const multiplayerViews = {
@@ -347,15 +348,22 @@ const multiplayerViews = {
   private: document.getElementById('mp-private-view'),
   lan: document.getElementById('mp-lan-view')
 };
+const remoteAvatarMeshes = new Map();
+
 function setMultiplayerMode(mode) {
   for (const [key, view] of Object.entries(multiplayerViews)) if (view) view.hidden = key !== mode;
   document.querySelectorAll('[data-mp-mode]').forEach(tab => tab.classList.toggle('active', tab.dataset.mpMode === mode));
-  if (multiplayerStatus) multiplayerStatus.textContent = mode === 'lan'
-    ? 'LAN discovery will be enabled after the multiplayer service is connected.'
-    : mode === 'private'
-      ? 'Private rooms and invite codes will be enabled after backend setup.'
-      : 'Public server browsing will be enabled after backend setup.';
+  if (multiplayerStatus && mode === 'lan') {
+    multiplayerStatus.textContent = 'LAN auto-discovery is not available in ordinary mobile browsers. Room-code joining works over the internet.';
+  } else if (multiplayerStatus && mode === 'public') {
+    multiplayerStatus.textContent = 'Public server directory is the next step. Private room-code multiplayer is available now.';
+  } else if (multiplayerStatus && mode === 'private') {
+    multiplayerStatus.textContent = multiplayer.state === 'connected'
+      ? 'Connected to room ' + multiplayer.roomCode + '. Share the code with friends.'
+      : 'Create a room or enter a friend’s code. Anyone worldwide can join with the code.';
+  }
 }
+
 document.getElementById('menu-multiplayer')?.addEventListener('click', () => {
   if (settingsPanel) settingsPanel.hidden = true;
   if (multiplayerPanel) multiplayerPanel.hidden = false;
@@ -365,14 +373,90 @@ document.getElementById('menu-multiplayer-close')?.addEventListener('click', () 
   if (multiplayerPanel) multiplayerPanel.hidden = true;
 });
 document.querySelectorAll('[data-mp-mode]').forEach(tab => tab.addEventListener('click', () => setMultiplayerMode(tab.dataset.mpMode)));
-for (const id of ['mp-refresh-public','mp-create-private','mp-join-private','mp-scan-lan']) {
-  document.getElementById(id)?.addEventListener('click', () => {
-    if (multiplayerStatus) multiplayerStatus.textContent = 'Not connected yet — configure the multiplayer backend before using this option.';
-  });
-}
+
 document.getElementById('mp-room-code')?.addEventListener('input', event => {
   event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
 });
+
+async function connectPrivateRoom(createNew) {
+  if (multiplayerStatus) multiplayerStatus.textContent = 'CONNECTING TO GLOBAL MULTIPLAYER…';
+  const createButton = document.getElementById('mp-create-private');
+  const joinButton = document.getElementById('mp-join-private');
+  if (createButton) createButton.disabled = true;
+  if (joinButton) joinButton.disabled = true;
+  try {
+    const name = 'Player-' + Math.floor(100 + Math.random() * 900);
+    let code;
+    if (createNew) {
+      code = await multiplayer.createPrivateRoom(name);
+      const codeInput = document.getElementById('mp-room-code');
+      if (codeInput) codeInput.value = code;
+    } else {
+      code = document.getElementById('mp-room-code')?.value || '';
+      await multiplayer.joinPrivateRoom(code, name);
+    }
+    if (multiplayerStatus) multiplayerStatus.textContent = 'CONNECTED! ROOM CODE: ' + code + ' — SHARE THIS CODE WITH FRIENDS.';
+    if (mapReady) {
+      startupMenu?.classList.add('menu-hidden');
+      if (multiplayerPanel) multiplayerPanel.hidden = true;
+      keys.clear();
+    } else if (multiplayerStatus) {
+      multiplayerStatus.textContent += ' The world is still loading; press PLAY when it is ready.';
+    }
+  } catch (error) {
+    console.error('Multiplayer connection failed:', error);
+    if (multiplayerStatus) multiplayerStatus.textContent = error?.message || 'Could not connect. Check your internet connection.';
+  } finally {
+    if (createButton) createButton.disabled = false;
+    if (joinButton) joinButton.disabled = false;
+  }
+}
+
+document.getElementById('mp-create-private')?.addEventListener('click', () => connectPrivateRoom(true));
+document.getElementById('mp-join-private')?.addEventListener('click', () => connectPrivateRoom(false));
+document.getElementById('mp-refresh-public')?.addEventListener('click', () => {
+  if (multiplayerStatus) multiplayerStatus.textContent = 'Public server browser is not enabled yet. Private room codes are working first.';
+});
+document.getElementById('mp-scan-lan')?.addEventListener('click', () => {
+  if (multiplayerStatus) multiplayerStatus.textContent = 'Automatic LAN scanning needs a local discovery service; use a private room code for now.';
+});
+
+multiplayer.onChange(snapshot => {
+  if (snapshot.state === 'connected' && multiplayerStatus && multiplayerViews.private && !multiplayerViews.private.hidden) {
+    multiplayerStatus.textContent = 'CONNECTED — ROOM ' + snapshot.roomCode + ' — ' + (snapshot.players.length + 1) + ' PLAYER(S).';
+  }
+  const activeIds = new Set(snapshot.players.map(peer => peer.id));
+  for (const [id, mesh] of remoteAvatarMeshes) {
+    if (!activeIds.has(id)) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      remoteAvatarMeshes.delete(id);
+    }
+  }
+});
+
+function updateMultiplayer(dt) {
+  if (isGameStarted() && mapReady && !isDead && multiplayer.state === 'connected') {
+    multiplayer.updatePlayer(player.position, yaw);
+  }
+  for (const peer of multiplayer.players) {
+    let avatar = remoteAvatarMeshes.get(peer.id);
+    if (!avatar) {
+      avatar = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.32, 0.85, 4, 8),
+        new THREE.MeshStandardMaterial({ color: 0x79b9e8, roughness: 0.8 })
+      );
+      avatar.castShadow = true;
+      avatar.userData.targetPosition = new THREE.Vector3(peer.x, peer.y + 0.95, peer.z);
+      scene.add(avatar);
+      remoteAvatarMeshes.set(peer.id, avatar);
+    }
+    avatar.userData.targetPosition.set(peer.x, peer.y + 0.95, peer.z);
+    avatar.position.lerp(avatar.userData.targetPosition, Math.min(1, dt * 12));
+    avatar.rotation.y = peer.yaw;
+  }
+}
 
 document.getElementById('menu-settings')?.addEventListener('click', () => {
   if (settingsPanel) settingsPanel.hidden = false;
@@ -1760,6 +1844,7 @@ function animate() {
   }
 
   updateAddonNpcAI(dt);
+  updateMultiplayer(dt);
 
   if (isDead && ragdollWorld && ragdollBody) {
     const position = ragdollBody.translation();
