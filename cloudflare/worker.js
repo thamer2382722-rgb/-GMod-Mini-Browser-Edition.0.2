@@ -77,12 +77,12 @@ export default {
 
     if (url.pathname === "/search") {
       const query = (url.searchParams.get("q") || "").trim().slice(0, 100);
-      if (!query) return json({ ok: false, error: "Enter a search term." }, 400, headers);
+
 
       try {
         const browse = new URL("https://steamcommunity.com/workshop/browse/");
         browse.searchParams.set("appid", WORKSHOP_APP_ID);
-        browse.searchParams.set("searchtext", query);
+        if (query) browse.searchParams.set("searchtext", query);
         const page = await fetch(browse, {
           headers: { "Accept": "text/html", "User-Agent": "Mozilla/5.0" },
           redirect: "follow"
