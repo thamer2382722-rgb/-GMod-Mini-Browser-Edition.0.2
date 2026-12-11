@@ -80,7 +80,19 @@
     <div class="addons-window">
       <header class="addons-header"><div><strong>ADDON BROWSER</strong><small>GMod Mini Browser Edition</small></div><button id="addons-close" aria-label="Close addons">×</button></header>
       <nav class="addons-tabs"><button class="addon-tab active" data-tab="browse">BROWSE</button><button class="addon-tab" data-tab="installed">INSTALLED <span id="addons-count">0</span></button></nav>
-      <div id="addons-browse" class="addons-page"><p class="addons-intro">Import a Garry’s Mod .GMA addon. The game will unpack it and show its files here.</p><button id="gma-import" class="addon-primary">＋ IMPORT .GMA FILE</button><input id="gma-file" type="file" accept=".gma,application/octet-stream" hidden><div id="gma-status" role="status">Supports GMA archive inspection. Source Engine assets and Lua scripts may need conversion before they work in the browser.</div></div>
+      <div id="addons-browse" class="addons-page">
+        <section class="workshop-search">
+          <div class="workshop-heading"><strong>STEAM WORKSHOP</strong><span>GARRY'S MOD · APP 4000</span></div>
+          <label class="workshop-label" for="workshop-search-input">SEARCH COMMUNITY ADDONS</label>
+          <div class="workshop-search-row"><input id="workshop-search-input" type="search" maxlength="100" placeholder="Search maps, weapons, props…" autocomplete="off"><button id="workshop-search-button" type="button">SEARCH</button></div>
+          <p id="workshop-search-status" role="status">Search opens the official Steam Workshop results.</p>
+          <button id="workshop-home-button" class="workshop-home" type="button">BROWSE ALL GARRY'S MOD ADDONS ↗</button>
+        </section>
+        <div class="workshop-divider"><span>OR IMPORT A FILE YOU ALREADY HAVE</span></div>
+        <p class="addons-intro">Import a Garry’s Mod .GMA addon. The game will unpack it and show its files here.</p>
+        <button id="gma-import" class="addon-primary">＋ IMPORT .GMA FILE</button><input id="gma-file" type="file" accept=".gma,application/octet-stream" hidden>
+        <div id="gma-status" role="status">Source Engine assets and Lua scripts may need conversion before they work in the browser.</div>
+      </div>
       <div id="addons-installed" class="addons-page" hidden><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
       <footer class="addons-footer">Only import addons you trust. Lua scripts are stored as files and are never executed.</footer>
     </div>
