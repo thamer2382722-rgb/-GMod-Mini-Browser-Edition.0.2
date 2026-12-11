@@ -33,6 +33,7 @@
 <div id="toolbar">
   <button id="camera-toggle" aria-label="Switch camera view">📷</button>
   <button id="addons-open" aria-label="Open addons">ADDONS</button>
+  <button id="addons-open" aria-label="Open addons">ADDONS</button>
   <button id="gfx">GFX</button>
   <button id="fs">⛶</button>
 </div>
@@ -52,6 +53,15 @@
     <button id="rotate" aria-pressed="false">ROTATE</button>
     <button id="jump">JUMP</button>
   </div>
+  <section id="addons-panel" class="addons-hidden" aria-hidden="true">
+    <div class="addons-window">
+      <header class="addons-header"><div><strong>ADDON BROWSER</strong><small>GMod Mini Browser Edition</small></div><button id="addons-close" aria-label="Close addons">×</button></header>
+      <nav class="addons-tabs"><button class="addon-tab active" data-tab="browse">BROWSE</button><button class="addon-tab" data-tab="installed">INSTALLED <span id="addons-count">0</span></button></nav>
+      <div id="addons-browse" class="addons-page"><p class="addons-intro">Import a Garry’s Mod .GMA addon. The game will unpack it and show its files here.</p><button id="gma-import" class="addon-primary">＋ IMPORT .GMA FILE</button><input id="gma-file" type="file" accept=".gma,application/octet-stream" hidden><div id="gma-status" role="status">Supports GMA archive inspection. Source Engine assets and Lua scripts may need conversion before they work in the browser.</div></div>
+      <div id="addons-installed" class="addons-page" hidden><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
+      <footer class="addons-footer">Only import addons you trust. Lua scripts are stored as files and are never executed.</footer>
+    </div>
+  </section>
   <div id="loading">Loading sandbox…</div>
   <script type="module" src="./src/addons.js"></script>
   <script type="module" src="./src/main.js"></script>
