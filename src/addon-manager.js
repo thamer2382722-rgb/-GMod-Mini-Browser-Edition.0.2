@@ -288,6 +288,57 @@ async function searchGitHubFiles(){
   }
 }
 
+async function importGitHubItem(item,button){
+  const original=button.textContent;
+  button.disabled=true;
+  button.textContent='IMPORTING…';
+  try{
+    const isPackage=item.kind==='asset-package';
+    const assets=isPackage?item.assets:[{path:item.name,size:item.size||0,url:item.url}];
+    if(!Array.isArray(assets)||!assets.length)throw new Error('No files are available to import.');
+    if(assets.length>1000)throw new Error('This package contains too many files (maximum 1,000).');
+    const declared=assets.reduce((sum,file)=>sum+(Number(file.size)||0),0);
+    if(declared>250*1024*1024)throw new Error('Import exceeds the 250 MB safety limit.');
+    setWorkshopStatus('Importing '+(item.title||item.name)+' ('+assets.length+' file'+(assets.length===1?'':'s')+')…');
+    const importedFiles=[];
+    let total=0;
+    for(let i=0;i<assets.length;i++){
+      const asset=assets[i];
+      const url=asset.url||('https://raw.githubusercontent.com/'+item.repository+'/'+(item.branch||'main')+'/'+asset.path.split('/').map(encodeURIComponent).join('/'));
+      const response=await fetch(url,{cache:'no-store'});
+      if(!response.ok)throw new Error('Could not fetch '+asset.path+' (HTTP '+response.status+').');
+      const data=await response.arrayBuffer();
+      if(!data.byteLength)throw new Error('The file '+asset.path+' is empty.');
+      total+=data.byteLength;
+      if(total>250*1024*1024)throw new Error('Downloaded files exceed the 250 MB safety limit.');
+      importedFiles.push({path:asset.path,size:data.byteLength,data});
+      button.textContent=''+(i+1)+'/'+assets.length;
+    }
+    const baseName=(item.modelName||item.title||item.name||'Imported GitHub files').split('/').pop();
+    const record={
+      id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),
+      name:baseName.replace(/\\.[^.]+$/,'')||'Imported GitHub files',
+      description:'Imported from public GitHub repository '+item.repository+'. Original file paths are preserved.',
+      author:item.repository,
+      sourceName:'GitHub · '+item.repository,
+      version:1,addonVersion:1,steamId:'0',required:[],
+      total,fileCount:importedFiles.length,files:importedFiles,
+      importedAt:Date.now(),enabled:false,
+      sourceUrl:item.page||item.url||''
+    };
+    await transact('readwrite',store=>store.put(record));
+    await refreshList();
+    tabs.forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='installed'));
+    browsePage.hidden=true;
+    installedPage.hidden=false;
+    setWorkshopStatus('IMPORTED: '+record.name+' · '+record.fileCount+' file(s) saved in INSTALLED. Files are stored, not executed.');
+  }catch(error){
+    setWorkshopStatus('IMPORT ERROR: '+(error?.message||String(error)));
+  }finally{
+    button.disabled=false;
+    button.textContent=original;
+  }
+}
 function renderGitHubResults(items){
   if(!workshopResults)return;
   workshopResults.replaceChildren();
@@ -307,10 +358,14 @@ function renderGitHubResults(items){
     if(item.kind==='asset-package'){
       const packageButton=document.createElement('button');packageButton.type='button';packageButton.className='github-gma-download';packageButton.textContent='BUILD '+(item.assetType==='map'?'MAP':'MODEL')+' ZIP ('+item.assets.length+' FILES)';
       packageButton.addEventListener('click',()=>downloadGitHubModelPackage(item,packageButton));
-      actions.append(view,packageButton);
+      const importPackage=document.createElement('button');importPackage.type='button';importPackage.className='github-gma-download';importPackage.textContent='IMPORT PACKAGE';
+      importPackage.addEventListener('click',()=>importGitHubItem(item,importPackage));
+      actions.append(view,packageButton,importPackage);
     }else{
       const download=document.createElement('a');download.href=item.url;download.target='_blank';download.rel='noopener noreferrer';download.textContent='OPEN / DOWNLOAD';download.className='github-gma-download';
-      actions.append(view,download);
+      const importFile=document.createElement('button');importFile.type='button';importFile.className='github-gma-download';importFile.textContent='IMPORT FILE';
+      importFile.addEventListener('click',()=>importGitHubItem(item,importFile));
+      actions.append(view,download,importFile);
     }
     card.append(details,actions);workshopResults.append(card);
   }
