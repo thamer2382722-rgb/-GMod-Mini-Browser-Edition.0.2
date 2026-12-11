@@ -451,3 +451,31 @@ canvas {
     animation: none;
   }
 }
+
+
+/* Mobile Physics Gun secondary controls */
+#freeze,
+#rotate {
+  position: absolute;
+  right: 110px;
+  bottom: 125px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid #64caff;
+  color: #e4f8ff;
+  background: #123e68dd;
+  font-size: 11px;
+  font-weight: 900;
+  pointer-events: auto;
+  touch-action: none;
+}
+#rotate {
+  right: 195px;
+}
+#rotate.is-active {
+  color: #ffffff;
+  border-color: #9beaff;
+  background: #087dff;
+  box-shadow: 0 0 10px #168cff, 0 0 22px #168cff99;
+}
