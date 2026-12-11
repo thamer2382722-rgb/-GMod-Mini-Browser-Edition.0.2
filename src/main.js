@@ -118,17 +118,19 @@ const physgunOrigin = new THREE.Vector3();
 const physgunEnd = new THREE.Vector3();
 const physgunRight = new THREE.Vector3();
 const physgunUp = new THREE.Vector3();
-const physgunBeamOuter = new THREE.Line(
-  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-  new THREE.LineBasicMaterial({ color: 0x087dff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false })
-);
-const physgunBeamCore = new THREE.Line(
-  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-  new THREE.LineBasicMaterial({ color: 0x9beaff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
-);
-physgunBeamOuter.visible = false;
-physgunBeamCore.visible = false;
-scene.add(physgunBeamOuter, physgunBeamCore);
+// Layered volumetric beam: broad blue glow, bright blue body, and cyan-hot center.
+const physgunBeamGroup = new THREE.Group();
+const physgunBeamDirection = new THREE.Vector3();
+const physgunBeamMeshes = [
+  new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x006dff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+  new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x087dff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+  new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x83dcff, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+];
+for (const beamPart of physgunBeamMeshes) {
+  beamPart.visible = false;
+  physgunBeamGroup.add(beamPart);
+}
+scene.add(physgunBeamGroup);
 const physgunImpact = new THREE.Mesh(
   new THREE.SphereGeometry(0.13, 12, 8),
   new THREE.MeshBasicMaterial({ color: 0x55caff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -800,8 +802,7 @@ function updatePhysgun(dt) {
   }
 
   const active = physgunPrimary && !!heldPhysgunProp;
-  physgunBeamOuter.visible = active;
-  physgunBeamCore.visible = active;
+  physgunBeamGroup.visible = active;
   physgunImpact.visible = active;
   if (!active) return;
 
@@ -821,11 +822,21 @@ function updatePhysgun(dt) {
   }
   const p = heldPhysgunProp.body.translation();
   physgunEnd.set(p.x, p.y, p.z);
-  physgunBeamOuter.geometry.setFromPoints([physgunOrigin, physgunEnd]);
-  physgunBeamCore.geometry.setFromPoints([physgunOrigin, physgunEnd]);
+  physgunBeamDirection.subVectors(physgunEnd, physgunOrigin);
+  const beamLength = Math.max(0.001, physgunBeamDirection.length());
+  physgunBeamDirection.normalize();
+  const beamMidpoint = physgunOrigin.clone().add(physgunEnd).multiplyScalar(0.5);
+  const beamPulse = 0.92 + Math.sin(weaponTime * 15) * 0.08;
+  for (let i = 0; i < physgunBeamMeshes.length; i++) {
+    const part = physgunBeamMeshes[i];
+    part.position.copy(beamMidpoint);
+    part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), physgunBeamDirection);
+    part.scale.y = beamLength;
+    part.scale.x = i === 0 ? 1.0 + Math.sin(weaponTime * 11) * 0.08 : beamPulse;
+    part.scale.z = part.scale.x;
+    part.material.opacity = i === 0 ? 0.14 + Math.sin(weaponTime * 10) * 0.035 : (i === 1 ? 0.38 + Math.sin(weaponTime * 13) * 0.06 : 0.92 + Math.sin(weaponTime * 17) * 0.06);
+  }
   physgunImpact.position.copy(physgunEnd);
-  const pulse = 0.82 + Math.sin(weaponTime * 14) * 0.12;
-  physgunBeamCore.material.opacity = pulse;
   physgunImpact.scale.setScalar(0.9 + Math.sin(weaponTime * 12) * 0.12);
   physgunImpactLight.intensity = 1.4 + Math.sin(weaponTime * 10) * 0.3;
 }
