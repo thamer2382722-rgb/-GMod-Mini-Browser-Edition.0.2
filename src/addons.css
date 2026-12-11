@@ -21,3 +21,40 @@
 .addon-entry small { display:block;color:#91abc2;margin-top:5px;overflow-wrap:anywhere; }
 .addon-entry button { margin-top:10px;padding:7px 10px;border:1px solid #7390a7;border-radius:7px;color:#eaf5ff;background:#263b50; }
 @media(pointer:coarse){#addons-open{display:block!important;min-width:82px;height:46px;font-size:11px}.addons-window{max-height:88vh}}
+
+/* Steam Workshop search */
+.workshop-search {
+  margin:0 0 17px;
+  padding:15px;
+  border:1px solid #42627a;
+  border-radius:12px;
+  background:linear-gradient(145deg,#172d40,#101d2c);
+  box-shadow:inset 0 1px #ffffff0c;
+}
+.workshop-heading { display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:15px; }
+.workshop-heading strong { color:#dceeff;font-size:13px;letter-spacing:1.2px; }
+.workshop-heading span { color:#80a6c0;font-size:9px;font-weight:800;letter-spacing:.7px; }
+.workshop-label { display:block;margin-bottom:7px;color:#9db6c9;font-size:10px;font-weight:900;letter-spacing:1px; }
+.workshop-search-row { display:flex;gap:8px; }
+#workshop-search-input {
+  min-width:0;flex:1;height:46px;padding:0 12px;border:1px solid #55748c;border-radius:8px;
+  outline:none;color:#f0f7fc;background:#091522;font-size:14px;
+}
+#workshop-search-input:focus { border-color:#76c5ef;box-shadow:0 0 0 2px #55b9ed25; }
+#workshop-search-input::placeholder { color:#72899b; }
+#workshop-search-button {
+  min-width:84px;padding:0 13px;border:1px solid #78c9f2;border-radius:8px;
+  color:#102434;background:linear-gradient(135deg,#a4e3ff,#53b5e8);font-size:11px;font-weight:900;
+}
+#workshop-search-status { min-height:15px;margin:9px 0;color:#91aabd;font-size:11px;line-height:1.4; }
+.workshop-home {
+  width:100%;padding:10px;border:1px solid #476a83;border-radius:8px;
+  color:#c9e7f8;background:#1b3549;font-size:10px;font-weight:900;letter-spacing:.5px;
+}
+.workshop-divider { display:flex;align-items:center;gap:10px;margin:18px 0;color:#8299aa;font-size:9px;font-weight:900;letter-spacing:1px; }
+.workshop-divider::before,.workshop-divider::after { content:"";height:1px;flex:1;background:#ffffff20; }
+@media(max-width:420px) {
+  .workshop-search { padding:12px; }
+  .workshop-heading { align-items:flex-start;flex-direction:column;gap:4px; }
+  #workshop-search-button { min-width:72px; }
+}
