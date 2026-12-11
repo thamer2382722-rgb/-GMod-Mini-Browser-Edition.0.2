@@ -86,3 +86,25 @@
   .menu-feature { min-height:220px;padding:24px; }
   .menu-footer { margin-top:25px; }
 }
+/* Multiplayer browser — classic Source/GMod menu styling */
+.multiplayer-panel { margin-top:20px; padding:18px; border:1px solid #617b8e; background:linear-gradient(145deg,#172b3a,#101d29); box-shadow:0 14px 35px #0005; }
+.multiplayer-panel[hidden], .mp-view[hidden] { display:none !important; }
+.multiplayer-panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.multiplayer-panel-heading strong { display:block; color:#eaf5fb; font-size:16px; letter-spacing:1.5px; }
+.multiplayer-panel-heading small { display:block; margin-top:4px; color:#91aabd; font-size:9px; font-weight:800; letter-spacing:1.4px; }
+.multiplayer-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:17px 0; padding-bottom:10px; border-bottom:1px solid #ffffff24; }
+.multiplayer-tab { padding:10px 12px; border:1px solid #506879; border-radius:2px; color:#b9cbd7; background:#1b2c39; font-size:10px; font-weight:900; letter-spacing:.7px; }
+.multiplayer-tab.active { border-color:#8dc8e8; color:#fff; background:linear-gradient(#42677e,#29475a); box-shadow:inset 0 1px #ffffff33; }
+.mp-section-title { margin:5px 0 12px; color:#a9d9ee; font-size:11px; font-weight:900; letter-spacing:1.4px; }
+.mp-server-empty { display:flex; flex-direction:column; gap:7px; padding:18px; border:1px solid #405665; background:#0d1923; }
+.mp-server-empty strong { color:#dceaf2; font-size:11px; letter-spacing:.8px; }
+.mp-server-empty span,.mp-description { color:#9fb2c0; font-size:12px; line-height:1.6; }
+.mp-label { display:block; margin:12px 0 6px; color:#9eb8c8; font-size:10px; font-weight:900; letter-spacing:1px; }
+.mp-input { width:100%; min-height:42px; padding:10px 12px; border:1px solid #526b7c; border-radius:2px; outline:none; color:#eaf5fb; background:#0d1923; font-size:13px; }
+.mp-input:focus { border-color:#8bc9e8; box-shadow:0 0 0 2px #64b9e522; }
+.mp-action { width:100%; min-height:43px; margin-top:12px; border:1px solid #78c99a; border-radius:2px; color:#eafff0; background:linear-gradient(#286449,#194431); font-size:11px; font-weight:900; letter-spacing:1px; }
+.mp-or { margin:16px 0 9px; color:#8199a9; text-align:center; font-size:9px; font-weight:900; letter-spacing:1px; }
+.mp-join-row { display:flex; gap:8px; }
+.mp-join-row .mp-input { min-width:0; }
+.mp-status { min-height:32px; margin:15px 0 0; padding:9px 10px; border-left:3px solid #77b7d7; color:#a9c2d1; background:#0c1822; font-size:10px; line-height:1.5; }
+@media(max-width:650px) { .multiplayer-panel { padding:13px; } .multiplayer-tab { flex:1 1 auto; } }
