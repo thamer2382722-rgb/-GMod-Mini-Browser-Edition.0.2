@@ -543,6 +543,111 @@ function findAnimation(clips, keywords, exclude = []) {
   });
 }
 
+async function loadGravgunIdleAnimation(characterRoot) {
+  const url = './public/animations/HL2DM_Idle_Gravgun.smd';
+
+  try {
+    const response = await fetch(url, { cache: 'no-cache' });
+    if (!response.ok) {
+      throw new Error('HTTP ' + response.status);
+    }
+
+    const source = await response.text();
+    const lines = source.split(/\\r?\\n/);
+    const nodes = new Map();
+    const frames = [];
+    let section = '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+
+      if (line === 'nodes' || line === 'skeleton') {
+        section = line;
+        continue;
+      }
+      if (line === 'end') {
+        section = '';
+        continue;
+      }
+
+      if (section === 'nodes') {
+        const match = line.match(/^(\\d+)\\s+"([^"]+)"\\s+(-?\\d+)$/);
+        if (match) nodes.set(Number(match[1]), match[2]);
+        continue;
+      }
+
+      if (section === 'skeleton') {
+        const timeMatch = line.match(/^time\\s+(\\d+)$/);
+        if (timeMatch) {
+          frames.push({ time: Number(timeMatch[1]), bones: new Map() });
+          continue;
+        }
+
+        const values = line.split(/\\s+/).map(Number);
+        if (values.length === 7 && values.every(Number.isFinite) && frames.length) {
+          frames[frames.length - 1].bones.set(values[0], values.slice(1));
+        }
+      }
+    }
+
+    if (frames.length < 2 || !nodes.size) {
+      throw new Error('SMD has no usable animation frames.');
+    }
+
+    const boneByName = new Map();
+    characterRoot.traverse((object) => {
+      if (object.isBone) boneByName.set(object.name, object);
+    });
+
+    const tracks = [];
+    const frameRate = 30;
+    for (const [boneId, boneName] of nodes) {
+      if (!boneByName.has(boneName)) continue;
+
+      const times = [];
+      const positions = [];
+      const rotations = [];
+
+      for (const frame of frames) {
+        const pose = frame.bones.get(boneId);
+        if (!pose) continue;
+
+        times.push(frame.time / frameRate);
+        positions.push(pose[0], pose[1], pose[2]);
+
+        const euler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
+        const quaternion = new THREE.Quaternion().setFromEuler(euler);
+        rotations.push(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
+      }
+
+      if (times.length < 2) continue;
+      tracks.push(new THREE.VectorKeyframeTrack(
+        '.bones[' + boneName + '].position',
+        times,
+        positions
+      ));
+      tracks.push(new THREE.QuaternionKeyframeTrack(
+        '.bones[' + boneName + '].quaternion',
+        times,
+        rotations
+      ));
+    }
+
+    if (!tracks.length) {
+      throw new Error('No SMD bones matched the character skeleton.');
+    }
+
+    const duration = frames[frames.length - 1].time / frameRate;
+    const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
+    console.info('Gravity Gun idle loaded:', tracks.length / 2, 'matching bones.');
+    return clip;
+  } catch (error) {
+    console.warn('Gravity Gun idle animation could not be loaded; using the built-in idle.', error);
+    return null;
+  }
+}
+
 function playCharacterAnimation(name) {
   const nextAction = characterActions[name] || null;
 
@@ -840,6 +945,20 @@ gltfLoader.load(
         characterActions.death.setLoop(THREE.LoopOnce, 1);
         characterActions.death.clampWhenFinished = true;
       }
+
+      // Load the separate Half-Life 2 Gravity Gun idle pose.
+      // Existing GLB idle remains as a fallback if the SMD cannot be matched.
+      loadGravgunIdleAnimation(gltf.scene).then((gravgunIdleClip) => {
+        if (!gravgunIdleClip || !characterMixer) return;
+        const previousIdle = characterActions.idle;
+        if (previousIdle) {
+          previousIdle.stop();
+          characterMixer.uncacheAction(previousIdle.getClip(), gltf.scene);
+        }
+        characterActions.idle = characterMixer.clipAction(gravgunIdleClip);
+        characterActions.idle.setLoop(THREE.LoopRepeat, Infinity);
+        console.info('Gravity Gun idle animation is ready.');
+      });
 
       // Normal animations loop continuously.
       for (const [name, action] of Object.entries(characterActions)) {
