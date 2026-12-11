@@ -245,8 +245,11 @@ workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput
 
 const DB_NAME='gmod-mini-addon-library';
 const DB_VERSION=1;
-function showPanel(show){panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
-openButton?.addEventListener('click',()=>{showPanel(true);if(!workshopLoaded)searchWorkshop();});
+function showPanel(show){if(!panel)return;panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
+function openAddonBrowser(){showPanel(true);if(!workshopLoaded)searchWorkshop();}
+openButton?.addEventListener('click',openAddonBrowser);
+// Bind the startup-menu button here too, so opening the browser does not depend on main.js.
+document.getElementById('menu-addons')?.addEventListener('click',openAddonBrowser);
 closeButton?.addEventListener('click',()=>showPanel(false));
 panel?.addEventListener('click',e=>{if(e.target===panel)showPanel(false);});
 tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.toggle('active',t===tab));const installed=tab.dataset.tab==='installed';browsePage.hidden=installed;installedPage.hidden=!installed;if(installed)refreshList();}));
