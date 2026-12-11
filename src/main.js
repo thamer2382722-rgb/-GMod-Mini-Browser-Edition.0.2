@@ -1,6 +1,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import RAPIER from '@dimforge/rapier3d-compat';
 
 import {
   integrateCharacter,
@@ -140,6 +141,85 @@ let mapData = null;
 let mapReady = false;
 let mapError = null;
 
+// Rapier physics is used for the death ragdoll.
+let ragdollWorld = null;
+let ragdollBody = null;
+const RAGDOLL_PIVOT_HEIGHT = 0.9;
+
+async function initializeRagdollPhysics() {
+  await RAPIER.init();
+  ragdollWorld = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+
+  // Build fixed physics colliders from the map's invisible collision meshes.
+  for (const mesh of mapData.collisionMeshes) {
+    const geometry = mesh.geometry;
+    const position = geometry.attributes.position;
+    if (!position || position.count < 3) continue;
+
+    mesh.updateWorldMatrix(true, false);
+    const vertices = new Float32Array(position.count * 3);
+    const point = new THREE.Vector3();
+
+    for (let i = 0; i < position.count; i++) {
+      point.set(position.getX(i), position.getY(i), position.getZ(i));
+      point.applyMatrix4(mesh.matrixWorld);
+      vertices[i * 3] = point.x;
+      vertices[i * 3 + 1] = point.y;
+      vertices[i * 3 + 2] = point.z;
+    }
+
+    let indices;
+    if (geometry.index) {
+      indices = Uint32Array.from(geometry.index.array);
+    } else {
+      indices = new Uint32Array(position.count);
+      for (let i = 0; i < position.count; i++) indices[i] = i;
+    }
+
+    try {
+      const fixed = ragdollWorld.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+      const collider = RAPIER.ColliderDesc.trimesh(vertices, indices);
+      collider.setFriction(0.9);
+      ragdollWorld.createCollider(collider, fixed);
+    } catch (error) {
+      console.warn('Skipped a ragdoll map collider:', error);
+    }
+  }
+}
+
+function startPlayerRagdoll() {
+  if (!ragdollWorld || ragdollBody) return;
+
+  // A physical capsule tips and tumbles while the character's death
+  // animation supplies the articulated body pose.
+  const centerY = player.position.y + RAGDOLL_PIVOT_HEIGHT;
+  const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
+    .setTranslation(player.position.x, centerY, player.position.z)
+    .setRotation({
+      x: player.quaternion.x,
+      y: player.quaternion.y,
+      z: player.quaternion.z,
+      w: player.quaternion.w
+    })
+    .setCanSleep(false)
+    .setLinearDamping(0.35)
+    .setAngularDamping(0.8);
+
+  ragdollBody = ragdollWorld.createRigidBody(bodyDesc);
+
+  const colliderDesc = RAPIER.ColliderDesc.capsule(0.62, 0.29)
+    .setFriction(1.0)
+    .setRestitution(0.02);
+  ragdollWorld.createCollider(colliderDesc, ragdollBody);
+
+  ragdollBody.applyImpulse({ x: 0, y: 0.7, z: 0 }, true);
+  ragdollBody.applyTorqueImpulse({
+    x: 2.4 * Math.cos(yaw),
+    y: 0.35,
+    z: -2.4 * Math.sin(yaw)
+  }, true);
+}
+
 // =====================================
 // LOADING SCREEN
 // =====================================
@@ -184,7 +264,8 @@ function triggerPlayerDeath() {
   landingPlaying = false;
   keys.clear();
   if (characterActions.death) playCharacterAnimation('death');
-  console.info('Player died.');
+  startPlayerRagdoll();
+  console.info('Player died — physics ragdoll started.');
 }
 
 function findAnimation(clips, keywords, exclude = []) {
@@ -362,8 +443,9 @@ gltfLoader.load(
 // =====================================
 
 loadFlatgrassMap(scene, { renderer })
-  .then((result) => {
+  .then(async (result) => {
     mapData = result;
+    await initializeRagdollPhysics();
 
     player.position.copy(mapData.spawn.position);
 
@@ -621,6 +703,10 @@ function respawnPlayer() {
   if (!isDead || !mapReady || !mapData) return;
 
   isDead = false;
+  if (ragdollBody && ragdollWorld) {
+    ragdollWorld.removeRigidBody(ragdollBody);
+    ragdollBody = null;
+  }
   health = 100;
   updateHealthHud();
 
@@ -828,6 +914,27 @@ function animate() {
       }
       grounded = false;
     }
+  }
+
+  // Step the physical death body and make the character follow it.
+  if (isDead && ragdollWorld && ragdollBody) {
+    ragdollWorld.timestep = dt;
+    ragdollWorld.step();
+
+    const position = ragdollBody.translation();
+    const rotation = ragdollBody.rotation();
+
+    player.position.set(
+      position.x,
+      position.y - RAGDOLL_PIVOT_HEIGHT,
+      position.z
+    );
+    player.quaternion.set(
+      rotation.x,
+      rotation.y,
+      rotation.z,
+      rotation.w
+    );
   }
 
   // =====================================
