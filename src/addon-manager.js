@@ -28,7 +28,7 @@ let workshopLoaded=false;
 const GITHUB_EXTENSIONS={
   gma:'addons',zip:'addons','7z':'addons',rar:'addons',
   bsp:'maps',nav:'maps',ain:'maps',glb:'maps',gltf:'maps',obj:'maps',
-  mdl:'models',phy:'models',vtx:'models',vvd:'models',
+  mdl:'models',phy:'models',vtx:'models',vvd:'models',ani:'models',
   lua:'scripts',json:'scripts',
   vmt:'materials',vtf:'materials',
   png:'images',jpg:'images',jpeg:'images',webp:'images',
@@ -68,6 +68,91 @@ function setAddonSource(source){
 githubSourceButton?.addEventListener('click',()=>setAddonSource('github'));
 steamSourceButton?.addEventListener('click',()=>setAddonSource('steam'));
 githubCategory?.addEventListener('change',()=>{if(addonSource==='github')searchGitHubFiles();});
+
+
+const MODEL_ASSET_EXTENSIONS=new Set(['mdl','vvd','vtx','phy','ani','vmt','vtf']);
+function modelStem(path){return path.split('/').pop().replace(/\\.(mdl|vvd|vtx|phy|ani)$/i,'');}
+function groupRepositoryModels(repo,tree){
+  const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
+  const mdls=files.filter(file=>/\\.mdl$/i.test(file.path));
+  const groups=[];
+  for(const mdl of mdls){
+    const stem=modelStem(mdl.path);
+    const dir=mdl.path.includes('/')?mdl.path.slice(0,mdl.path.lastIndexOf('/')+1):'';
+    const related=files.filter(file=>{
+      const path=file.path,base=path.split('/').pop(),ext=githubExtension(path);
+      if(!MODEL_ASSET_EXTENSIONS.has(ext))return false;
+      if(path===mdl.path)return true;
+      if(['vvd','vtx','phy','ani'].includes(ext)){
+        return path.startsWith(dir)&&base.toLowerCase().startsWith(stem.toLowerCase()+'.');
+      }
+      return path.toLowerCase().includes('/materials/')&&
+        base.toLowerCase().replace(/\\.(vmt|vtf)$/,'')===stem.toLowerCase();
+    });
+    const unique=[...new Map(related.map(file=>[file.path,file])).values()];
+    groups.push({
+      title:stem,modelName:mdl.path.replace(/^.*?models\\//i,'').replace(/\\.mdl$/i,''),
+      repository:repo,name:mdl.path,size:unique.reduce((sum,file)=>sum+(file.size||0),0),
+      assets:unique.map(file=>({path:file.path,size:file.size||0})),
+      url:'https://raw.githubusercontent.com/'+repo+'/'+(tree.branch||'main')+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
+      page:'https://github.com/'+repo+'/blob/'+(tree.branch||'main')+'/'+mdl.path.split('/').map(encodeURIComponent).join('/'),
+      kind:'model-package'
+    });
+  }
+  return groups;
+}
+function crc32(bytes){
+  let crc=0xffffffff;
+  for(let i=0;i<bytes.length;i++){crc^=bytes[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  return (crc^0xffffffff)>>>0;
+}
+function makeStoredZip(entries){
+  const encoder=new TextEncoder(),locals=[],centrals=[];let offset=0;
+  const put16=(v,n)=>v.setUint16(n,arguments[1],true);
+  for(const entry of entries){
+    const name=encoder.encode(entry.path),data=entry.data,crc=crc32(data);
+    const local=new Uint8Array(30+name.length+data.length),lv=new DataView(local.buffer);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);
+    lv.setUint16(8,0,true);lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);
+    lv.setUint16(26,name.length,true);local.set(name,30);local.set(data,30+name.length);locals.push(local);
+    const central=new Uint8Array(46+name.length),cv=new DataView(central.buffer);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);
+    cv.setUint16(10,0,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);
+    cv.setUint16(28,name.length,true);cv.setUint32(42,offset,true);central.set(name,46);centrals.push(central);
+    offset+=local.length;
+  }
+  const centralSize=centrals.reduce((sum,item)=>sum+item.length,0);
+  const end=new Uint8Array(22),ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(8,entries.length,true);ev.setUint16(10,entries.length,true);
+  ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
+  return new Blob([...locals,...centrals,end],{type:'application/zip'});
+}
+async function downloadGitHubModelPackage(item,button){
+  const old=button.textContent;button.disabled=true;button.textContent='BUILDING…';
+  try{
+    if(!Array.isArray(item.assets)||!item.assets.length)throw new Error('No related model assets were found.');
+    if(item.assets.length>1000)throw new Error('This model package has too many files.');
+    const total=item.assets.reduce((sum,file)=>sum+file.size,0);
+    if(total>200*1024*1024)throw new Error('Model package exceeds the 200 MB safety limit.');
+    setWorkshopStatus('Collecting '+item.assets.length+' files for '+item.modelName+'…');
+    const entries=[];let received=0;
+    for(const asset of item.assets){
+      const url='https://raw.githubusercontent.com/'+item.repository+'/'+item.branch+'/'+asset.path.split('/').map(encodeURIComponent).join('/');
+      const response=await fetch(url,{cache:'no-store'});
+      if(!response.ok)throw new Error('Could not download '+asset.path+' (HTTP '+response.status+').');
+      const data=new Uint8Array(await response.arrayBuffer());
+      received+=data.length;if(received>200*1024*1024)throw new Error('Downloaded model package exceeds 200 MB.');
+      entries.push({path:asset.path,data});
+      button.textContent=''+entries.length+'/'+item.assets.length;
+    }
+    const zip=makeStoredZip(entries),url=URL.createObjectURL(zip),a=document.createElement('a');
+    const safeName=(item.modelName.split('/').pop()||item.title).replace(/[^a-z0-9._-]/gi,'_');
+    a.href=url;a.download=safeName+'.zip';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    setWorkshopStatus('Created '+safeName+'.zip with '+entries.length+' related files, preserving their original paths.');
+  }catch(error){setWorkshopStatus('MODEL PACKAGE ERROR: '+(error?.message||String(error)));}
+  finally{button.disabled=false;button.textContent=old;}
+}
 
 async function searchGitHubFiles(){
   const query=workshopInput?.value.trim().slice(0,80)||'';
@@ -109,6 +194,11 @@ async function searchGitHubFiles(){
           .then(r=>r.ok?r.json():null)
           .then(tree=>{
             if(!tree||!Array.isArray(tree.tree))return;
+            if((githubCategory?.value||'all')==='models'){
+              const grouped=groupRepositoryModels(repo.full_name,tree.tree);
+              for(const item of grouped.slice(0,35)){item.branch=repo.default_branch||'main';results.push(item);}
+              return;
+            }
             for(const file of tree.tree){
               if(file.type!=='blob'||!githubFileMatches(file.path))continue;
               const parts=file.path.split('/');
@@ -133,7 +223,7 @@ async function searchGitHubFiles(){
     renderGitHubResults(results);
     const category=GITHUB_CATEGORY_LABELS[githubCategory?.value||'all'];
     setWorkshopStatus(results.length?
-      'Found '+results.length+' '+category+'. Download links open the original GitHub files. .GMA can be imported; other formats are downloaded only for now.':
+      ((githubCategory?.value||'all')==='models'?'Found '+results.length+' model package(s). Each ZIP keeps the original GMod paths and includes matching model companions and same-name materials/textures.':'Found '+results.length+' '+category+'. Download links open the original GitHub files. .GMA can be imported; other formats are downloaded only for now.'):
       'No '+category+' found in the first '+repos.length+' matching repositories. Try another search or category.');
   }catch(error){
     setWorkshopStatus('GitHub search failed: '+(error?.message||String(error)));
@@ -158,8 +248,15 @@ function renderGitHubResults(items){
     details.append(title,meta);
     const actions=document.createElement('div');actions.className='workshop-result-actions';
     const view=document.createElement('a');view.href=item.page;view.target='_blank';view.rel='noopener noreferrer';view.textContent='VIEW SOURCE';view.className='github-gma-link';
-    const download=document.createElement('a');download.href=item.url;download.target='_blank';download.rel='noopener noreferrer';download.textContent='OPEN / DOWNLOAD';download.className='github-gma-download';
-    actions.append(view,download);card.append(details,actions);workshopResults.append(card);
+    if(item.kind==='model-package'){
+      const packageButton=document.createElement('button');packageButton.type='button';packageButton.className='github-gma-download';packageButton.textContent='BUILD MODEL ZIP ('+item.assets.length+' FILES)';
+      packageButton.addEventListener('click',()=>downloadGitHubModelPackage(item,packageButton));
+      actions.append(view,packageButton);
+    }else{
+      const download=document.createElement('a');download.href=item.url;download.target='_blank';download.rel='noopener noreferrer';download.textContent='OPEN / DOWNLOAD';download.className='github-gma-download';
+      actions.append(view,download);
+    }
+    card.append(details,actions);workshopResults.append(card);
   }
 }
 
