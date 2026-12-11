@@ -1709,6 +1709,8 @@ function animate() {
     }
   }
 
+  updateAddonNpcAI(dt);
+
   if (isDead && ragdollWorld && ragdollBody) {
     const position = ragdollBody.translation();
     const rotation = ragdollBody.rotation();
