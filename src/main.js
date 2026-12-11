@@ -762,6 +762,9 @@ function animate() {
 
         grounded = true;
       } else {
+        if (wasGrounded && airborneStartY === null) {
+          airborneStartY = previousFeetY;
+        }
         grounded = false;
       }
     } else {
