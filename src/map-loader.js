@@ -12,7 +12,12 @@ export async function loadFlatgrassMap(
 ) {
   const loader = new GLTFLoader();
 
-  const [visual, collision, info] = await Promise.all([
+  let timeoutId;
+  const mapLoadTimeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error('Map files did not finish downloading within 25 seconds. Check the map asset connection.')), 25000);
+  });
+
+  const mapFilesPromise = Promise.all([
     loader.loadAsync(base + 'flatgrass_visual.glb'),
     loader.loadAsync(base + 'flatgrass_collision.glb'),
     fetch(base + 'flatgrass_spawns.json').then((r) => {
@@ -22,6 +27,13 @@ export async function loadFlatgrassMap(
       return r.json();
     })
   ]);
+
+  let visual, collision, info;
+  try {
+    [visual, collision, info] = await Promise.race([mapFilesPromise, mapLoadTimeout]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   // ---- VISUAL MAP ----
 
