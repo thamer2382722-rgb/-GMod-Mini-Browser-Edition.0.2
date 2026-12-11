@@ -404,6 +404,7 @@ addEventListener('keydown', (event) => {
 
   if (event.code === 'Space') {
     event.preventDefault();
+    if (isDead) respawnPlayer();
   }
 });
 
@@ -616,8 +617,39 @@ if (movePad) {
 // JUMP
 // =====================================
 
+function respawnPlayer() {
+  if (!isDead || !mapReady || !mapData) return;
+
+  isDead = false;
+  health = 100;
+  updateHealthHud();
+
+  player.position.copy(mapData.spawn.position);
+  yaw = mapData.spawn.yaw;
+  player.rotation.y = yaw;
+
+  verticalVelocity = 0;
+  grounded = true;
+  airborneStartY = null;
+  moveX = 0;
+  moveY = 0;
+  touchSprinting = false;
+  keys.clear();
+  landingPlaying = false;
+
+  if (characterMixer) characterMixer.stopAllAction();
+  currentCharacterAction = null;
+
+  console.info('Player respawned.');
+}
+
 function jump() {
-  if (!isDead && mapReady && grounded) {
+  if (isDead) {
+    respawnPlayer();
+    return;
+  }
+
+  if (mapReady && grounded) {
     airborneStartY = player.position.y;
     verticalVelocity = JUMP_POWER;
     grounded = false;
