@@ -111,7 +111,14 @@
         <button type="button" data-spawn-category="vehicles">VEHICLES</button>
         <button type="button" data-spawn-category="entities">ENTITIES</button>
         <button type="button" data-spawn-category="effects">EFFECTS</button>
+        <button type="button" data-spawn-category="addon-npcs">ADDON NPCs</button>
       </nav>
+      <div id="spawn-addon-tools" class="spawn-addon-tools" hidden>
+        <label for="spawn-npc-ai">NPC behavior</label>
+        <select id="spawn-npc-ai"><option value="hostile">Hostile · chase player</option><option value="friendly">Friendly · follow player</option><option value="idle">Passive · stay nearby</option></select>
+        <button id="spawn-addon-refresh" type="button">↻ REFRESH INSTALLED ADDONS</button>
+        <small>Imported GLB NPC models with browser-readable animations appear here.</small>
+      </div>
       <div class="spawn-search-wrap"><input id="spawn-search" type="search" placeholder="Search this category…" autocomplete="off"></div>
       <div id="spawn-items" class="spawn-items" aria-live="polite"></div>
       <p id="spawn-status" class="spawn-status" role="status">Choose an item to spawn it into your world.</p>
