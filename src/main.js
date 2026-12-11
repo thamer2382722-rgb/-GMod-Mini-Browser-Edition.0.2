@@ -548,9 +548,7 @@ async function loadGravgunIdleAnimation(characterRoot) {
 
   try {
     const response = await fetch(url, { cache: 'no-cache' });
-    if (!response.ok) {
-      throw new Error('HTTP ' + response.status);
-    }
+    if (!response.ok) throw new Error('HTTP ' + response.status);
 
     const source = await response.text();
     const lines = source.split(/\r?\n/);
@@ -561,7 +559,6 @@ async function loadGravgunIdleAnimation(characterRoot) {
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) continue;
-
       if (line === 'nodes' || line === 'skeleton') {
         section = line;
         continue;
@@ -570,20 +567,17 @@ async function loadGravgunIdleAnimation(characterRoot) {
         section = '';
         continue;
       }
-
       if (section === 'nodes') {
         const match = line.match(/^(\d+)\s+"([^"]+)"\s+(-?\d+)$/);
         if (match) nodes.set(Number(match[1]), match[2]);
         continue;
       }
-
       if (section === 'skeleton') {
         const timeMatch = line.match(/^time\s+(\d+)$/);
         if (timeMatch) {
           frames.push({ time: Number(timeMatch[1]), bones: new Map() });
           continue;
         }
-
         const values = line.split(/\s+/).map(Number);
         if (values.length === 7 && values.every(Number.isFinite) && frames.length) {
           frames[frames.length - 1].bones.set(values[0], values.slice(1));
@@ -595,52 +589,109 @@ async function loadGravgunIdleAnimation(characterRoot) {
       throw new Error('SMD has no usable animation frames.');
     }
 
+    // Source/ValveBiped names and exported GLB names often differ only by
+    // prefixes and separators. Resolve exact names first, then safe aliases.
+    const canonicalBoneName = (name) => {
+      let value = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      value = value.replace(/^mixamorig/, '').replace(/^armature/, '');
+      value = value.replace(/^valvebiped/, '').replace(/^bip01/, '');
+      const aliases = {
+        rhand: 'righthand', lhand: 'lefthand',
+        rforearm: 'rightforearm', lforearm: 'leftforearm',
+        rupperarm: 'rightarm', lupperarm: 'leftarm',
+        rthigh: 'rightupleg', lthigh: 'leftupleg',
+        rcalf: 'rightleg', lcalf: 'leftleg',
+        rfoot: 'rightfoot', lfoot: 'leftfoot',
+        pelvis: 'hips', spine1: 'spine', spine2: 'spine1',
+        spine4: 'chest', neck1: 'neck', head1: 'head'
+      };
+      return aliases[value] || value;
+    };
+
     const boneByName = new Map();
+    const boneByCanonicalName = new Map();
     characterRoot.traverse((object) => {
-      if (object.isBone) boneByName.set(object.name, object);
+      if (!object.isBone) return;
+      boneByName.set(object.name, object);
+      const key = canonicalBoneName(object.name);
+      if (!boneByCanonicalName.has(key)) boneByCanonicalName.set(key, object);
     });
+
+    const resolved = [];
+    for (const [boneId, sourceName] of nodes) {
+      let targetBone = boneByName.get(sourceName);
+      if (!targetBone) targetBone = boneByCanonicalName.get(canonicalBoneName(sourceName));
+      if (targetBone && !resolved.some((entry) => entry.bone === targetBone)) {
+        resolved.push({ boneId, sourceName, bone: targetBone });
+      }
+    }
+
+    if (!resolved.length) {
+      throw new Error('No SMD bones matched the GLB skeleton. Check the character rig names.');
+    }
 
     const tracks = [];
     const frameRate = 30;
-    for (const [boneId, boneName] of nodes) {
-      if (!boneByName.has(boneName)) continue;
+    const sourceUnitScale = 0.01;
+
+    for (const entry of resolved) {
+      const { boneId, bone } = entry;
+      const validFrames = frames.filter((frame) => frame.bones.has(boneId));
+      if (validFrames.length < 2) continue;
+
+      const firstPose = validFrames[0].bones.get(boneId);
+      const sourceRestEuler = new THREE.Euler(firstPose[3], firstPose[4], firstPose[5], 'XYZ');
+      const sourceRestQuaternion = new THREE.Quaternion().setFromEuler(sourceRestEuler);
+      const inverseSourceRest = sourceRestQuaternion.clone().invert();
+      const targetRestQuaternion = bone.quaternion.clone();
+      const targetRestPosition = bone.position.clone();
 
       const times = [];
       const positions = [];
       const rotations = [];
 
-      for (const frame of frames) {
+      for (const frame of validFrames) {
         const pose = frame.bones.get(boneId);
-        if (!pose) continue;
+        times.push((frame.time - validFrames[0].time) / frameRate);
 
-        times.push(frame.time / frameRate);
-        positions.push(pose[0], pose[1], pose[2]);
+        // Apply animation deltas relative to the SMD's first pose, not its
+        // absolute Source-engine bind pose. This preserves the GLB's own rig.
+        const sourceEuler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
+        const sourceQuaternion = new THREE.Quaternion().setFromEuler(sourceEuler);
+        const deltaQuaternion = inverseSourceRest.clone().multiply(sourceQuaternion);
+        const targetQuaternion = targetRestQuaternion.clone().multiply(deltaQuaternion).normalize();
+        rotations.push(
+          targetQuaternion.x, targetQuaternion.y,
+          targetQuaternion.z, targetQuaternion.w
+        );
 
-        const euler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
-        const quaternion = new THREE.Quaternion().setFromEuler(euler);
-        rotations.push(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
+        positions.push(
+          targetRestPosition.x + (pose[0] - firstPose[0]) * sourceUnitScale,
+          targetRestPosition.y + (pose[1] - firstPose[1]) * sourceUnitScale,
+          targetRestPosition.z + (pose[2] - firstPose[2]) * sourceUnitScale
+        );
       }
 
-      if (times.length < 2) continue;
       tracks.push(new THREE.VectorKeyframeTrack(
-        '.bones[' + boneName + '].position',
-        times,
-        positions
+        '.bones[' + bone.name + '].position', times, positions
       ));
       tracks.push(new THREE.QuaternionKeyframeTrack(
-        '.bones[' + boneName + '].quaternion',
-        times,
-        rotations
+        '.bones[' + bone.name + '].quaternion', times, rotations
       ));
     }
 
-    if (!tracks.length) {
-      throw new Error('No SMD bones matched the character skeleton.');
-    }
+    if (!tracks.length) throw new Error('Matched SMD bones did not produce animation tracks.');
 
-    const duration = frames[frames.length - 1].time / frameRate;
+    const duration = tracks[0].times[tracks[0].times.length - 1];
     const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
-    console.info('Gravity Gun idle loaded:', tracks.length / 2, 'matching bones.');
+    console.info(
+      'Gravity Gun idle loaded:',
+      resolved.length,
+      'matched bones;',
+      tracks.length,
+      'tracks; duration:',
+      duration
+    );
     return clip;
   } catch (error) {
     console.warn('Gravity Gun idle animation could not be loaded; using the built-in idle.', error);
