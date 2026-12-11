@@ -46,16 +46,16 @@ function renderWorkshopResults(items){
 }
 async function searchWorkshop(){
   const query=workshopInput?.value.trim().slice(0,100)||'';
-  if(!query){setWorkshopStatus('Enter an addon name to search.');return;}
+  
   if(workshopSearchButton)workshopSearchButton.disabled=true;
-  setWorkshopStatus('Searching Steam Workshop…');
+  setWorkshopStatus(query?'Searching Steam Workshop…':'Loading popular Workshop addons…');
   if(workshopResults)workshopResults.replaceChildren();
   try{
-    const response=await fetch(WORKER_API+'/search?q='+encodeURIComponent(query));
+    const response=await fetch(WORKER_API+'/search'+(query?'?q='+encodeURIComponent(query):''));
     const data=await response.json();
     if(!response.ok||!data.ok)throw new Error(data.error||'Workshop search failed.');
     renderWorkshopResults(Array.isArray(data.items)?data.items:[]);
-    setWorkshopStatus('Found '+(data.items?.length||0)+' result(s) for “'+query+'”.');
+    setWorkshopStatus('Found '+(data.items?.length||0)+' Workshop result(s)'+(query?' for “'+query+'”.':'.'));
   }catch(error){setWorkshopStatus('Search failed: '+(error?.message||String(error)));}
   finally{if(workshopSearchButton)workshopSearchButton.disabled=false;}
 }
@@ -83,7 +83,7 @@ async function downloadWorkshopItem(item,button){
 function openWorkshopSearch(){searchWorkshop();}
 workshopSearchButton?.addEventListener('click',openWorkshopSearch);
 workshopInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();openWorkshopSearch();}});
-workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';setWorkshopStatus('Enter a search term to find addons.');if(workshopResults)workshopResults.replaceChildren();});
+workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';searchWorkshop();});
 
 const DB_NAME='gmod-mini-addon-library';
 const DB_VERSION=1;
