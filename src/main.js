@@ -108,6 +108,23 @@ let pitch = 0;
 
 let verticalVelocity = 0;
 let grounded = false;
+let health = 100;
+const FALL_DAMAGE = 10;
+const healthHud = document.getElementById("health-hud");
+const healthValue = document.getElementById("health-value");
+
+function updateHealthHud() {
+  if (healthValue) healthValue.textContent = String(health);
+  if (healthHud) healthHud.classList.toggle("is-low", health <= 25);
+}
+
+function applyFallDamage() {
+  health = Math.max(0, health - FALL_DAMAGE);
+  updateHealthHud();
+  if (health === 0) console.info("Player health reached zero.");
+}
+
+updateHealthHud();
 
 let moveX = 0;
 let moveY = 0;
@@ -731,6 +748,7 @@ function animate() {
 
         if (!wasGrounded) {
           landedThisFrame = true;
+          applyFallDamage();
         }
 
         grounded = true;
