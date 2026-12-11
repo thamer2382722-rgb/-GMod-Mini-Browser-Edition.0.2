@@ -62,23 +62,33 @@ async function searchWorkshop(){
 }
 async function downloadWorkshopItem(item,button){
   const original=button.textContent;button.disabled=true;button.textContent='DOWNLOADING…';
+  setWorkshopStatus('Connecting to Steam to download '+(item.title||'this addon')+'…');
   try{
-    const response=await fetch(WORKER_API+'/download?id='+encodeURIComponent(item.id));
-    if(!response.ok){let message='Steam did not provide a downloadable file.';try{const data=await response.json();message=data.error||message;}catch{}throw new Error(message);}
+    const downloadUrl=item.downloadUrl||WORKER_API+'/download?id='+encodeURIComponent(item.id);
+    const response=await fetch(downloadUrl,{method:'GET',cache:'no-store'});
+    if(!response.ok){let message='Steam did not provide a downloadable file (HTTP '+response.status+').';try{const data=await response.json();message=data.error||message;}catch{}throw new Error(message);}
+    const type=(response.headers.get('Content-Type')||'').toLowerCase();
+    if(type.includes('text/html'))throw new Error('Steam returned a web page instead of a GMA file.');
     const length=Number(response.headers.get('Content-Length')||0);
     if(length>250*1024*1024)throw new Error('Addon exceeds the 250 MB safety limit.');
     if(navigator.storage?.estimate&&length){
       const estimate=await navigator.storage.estimate();
       if(estimate.quota&&estimate.usage+length>estimate.quota*0.85)throw new Error('Not enough browser storage space for this addon.');
     }
+    setWorkshopStatus('Receiving addon file…');
     const buffer=await response.arrayBuffer();
+    if(!buffer.byteLength)throw new Error('Steam returned an empty download.');
     if(buffer.byteLength>250*1024*1024)throw new Error('Addon exceeds the 250 MB safety limit.');
+    setWorkshopStatus('Checking GMA archive…');
     const parsed=parseGMA(buffer);
     const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name||item.title,description:parsed.description,author:parsed.author,sourceName:'Steam Workshop · '+item.id,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,workshopId:String(item.id),required:parsed.required,total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};
+    setWorkshopStatus('Saving '+record.name+' to your in-game addon library…');
     await transact('readwrite',s=>s.put(record));
-    setWorkshopStatus('Downloaded and imported '+record.name+'. Open INSTALLED to inspect it.');
-    refreshList();
-  }catch(error){setWorkshopStatus('Download failed: '+(error?.message||String(error)));}
+    await refreshList();
+    tabs.forEach(t=>t.classList.toggle('active',t.dataset.tab==='installed'));
+    browsePage.hidden=true;installedPage.hidden=false;
+    setWorkshopStatus('SUCCESS: '+record.name+' was downloaded and imported. It is now in INSTALLED.');
+  }catch(error){setWorkshopStatus('DOWNLOAD ERROR: '+(error?.message||String(error)));}
   finally{button.disabled=false;button.textContent=original;}
 }
 function openWorkshopSearch(){searchWorkshop();}
