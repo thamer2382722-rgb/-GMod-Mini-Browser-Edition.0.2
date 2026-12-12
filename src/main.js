@@ -1111,9 +1111,9 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  async function refreshAddonNpcItems(){
    if(spawnAddonRefresh){spawnAddonRefresh.disabled=true;spawnAddonRefresh.textContent='SCANNING…';}
    try{
-     const count=await readInstalledNpcModels();
+     const counts=await readInstalledNpcModels();
      renderSpawnItems();
-     setSpawnStatus(count?'Found '+count+' installed GLB model(s). Choose one to spawn.':'No GLB NPC models found. Import an addon containing a .glb model first.');
+     setSpawnStatus('Scanned installed addons: '+counts.npcs+' compatible GLB NPC model(s), '+counts.weapons+' detected weapon addon(s).');
    }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
    finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
  }
@@ -1125,9 +1125,9 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      let addon;
      try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
      finally{db.close();}
-     const file=(addon?.files||[]).find(entry=>entry.path===item.filePath);
-     if(!file?.data)throw new Error('The model file is missing from the installed addon.');
-     const bytes=file.data instanceof ArrayBuffer?file.data:file.data.buffer.slice(file.data.byteOffset,file.data.byteOffset+file.data.byteLength);
+     const file=(addon?.entries||[]).find(entry=>entry.path===item.filePath);
+     if(!file?.blob)throw new Error('The model file is missing from the installed addon.');
+     const bytes=await file.blob.arrayBuffer();
      const gltf=await addonNpcLoader.parseAsync(bytes,'');
      const model=gltf.scene;
      model.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
