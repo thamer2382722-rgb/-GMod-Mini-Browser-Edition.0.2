@@ -168,7 +168,7 @@
               window.__gravgunRightHand = rightHand;
               weaponGroup.scale.setScalar(1 / Math.max(root.scale.x, 0.0001));
               weaponGroup.position.set(0, 0, 0);
-              weaponGroup.rotation.set(0, -Math.PI / 2, 0);
+              weaponGroup.rotation.set(Math.PI / 2, 0, 0);
               window.__gravgunWeaponReady = true;
             } catch (weaponError) {
               console.error('GravGun preview weapon setup failed:', weaponError);
