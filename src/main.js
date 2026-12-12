@@ -133,6 +133,7 @@ let physgunPrimary = false;
 let physgunHoldDistance = 5.5;
 let physgunMobileRotate = false;
 let activeWeapon = 'physgun';
+let activeAddonSWEP = null;
 const physgunRaycaster = new THREE.Raycaster();
 const physgunNdc = new THREE.Vector2(0, 0);
 const physgunDirection = new THREE.Vector3();
@@ -1193,6 +1194,55 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
    finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
  }
+ async function loadAddonWeapon(item){
+  try{
+    setSpawnStatus('Loading isolated Lua runtime for '+item.name+'…');
+    const request=indexedDB.open('gmod-mini-addon-library',1);
+    const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    let addon;
+    try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+    finally{db.close();}
+    if(!addon)throw new Error('The installed addon record could not be found.');
+    const folder=String(item.filePath||'').replace(/\\\\/g,'/').split('/').slice(0,-1).join('/').toLowerCase();
+    const files=(addon.files||[]).filter(file=>/\\.lua$/i.test(file.path||'')&&String(file.path).replace(/\\\\/g,'/').toLowerCase().split('/').slice(0,-1).join('/')===folder);
+    const order={'shared.lua':0,'init.lua':1,'cl_init.lua':2};
+    files.sort((a,b)=>(order[(a.path||'').split('/').pop().toLowerCase()]??3)-(order[(b.path||'').split('/').pop().toLowerCase()]??3));
+    const scripts=[];
+    for(const file of files){
+      const data=file.data;let source='';
+      if(typeof data==='string')source=data;
+      else if(data instanceof Blob)source=await data.text();
+      else if(data instanceof ArrayBuffer)source=new TextDecoder().decode(data);
+      else if(ArrayBuffer.isView(data))source=new TextDecoder().decode(data);
+      if(source)scripts.push({path:file.path,source});
+    }
+    if(!scripts.length)throw new Error('No readable Lua source was found in this weapon folder.');
+    const runtimeModule=await import('./lua-swep-runtime.js');
+    const runtimeId=String(item.addonId)+'::'+String(item.weaponName);
+    const weapon=await runtimeModule.loadSWEP(scripts,{id:runtimeId});
+    activeAddonSWEP={id:'addon:'+runtimeId,name:weapon.name||item.name,runtime:weapon,sourceCount:scripts.length};
+    const selector=document.getElementById('weapon-selector');
+    let button=selector?.querySelector('[data-addon-runtime="'+CSS.escape(runtimeId)+'"]');
+    if(!button&&selector){
+      button=document.createElement('button');button.type='button';button.className='weapon-slot';
+      button.dataset.equipWeapon=activeAddonSWEP.id;button.dataset.addonRuntime=runtimeId;
+      const number=document.createElement('span');number.className='weapon-slot-number';number.textContent='3';
+      const icon=document.createElement('span');icon.className='weapon-slot-icon';icon.textContent='🔫';
+      const info=document.createElement('span');info.className='weapon-slot-info';
+      const title=document.createElement('strong');title.textContent=activeAddonSWEP.name;
+      const detail=document.createElement('small');detail.textContent='Lua SWEP · sandboxed runtime';
+      info.append(title,detail);
+      const state=document.createElement('span');state.className='weapon-slot-state';state.textContent='SELECT';
+      button.append(number,icon,info,state);
+      selector.querySelector('.weapon-selector-slots')?.append(button);
+      weaponSlotButtons.push(button);
+      button.addEventListener('click',()=>selectWeapon(button.dataset.equipWeapon));
+    }
+    selectWeapon(activeAddonSWEP.id);
+    const methods=String(weapon.methods||'').split(',').filter(Boolean);
+    setSpawnStatus('Lua SWEP loaded in isolated Fengari runtime: '+activeAddonSWEP.name+'. '+scripts.length+' Lua file(s); methods: '+(methods.join(', ')||'no SWEP methods detected')+'. Left/right click calls PrimaryAttack/SecondaryAttack when present. Unsupported GMod APIs use safe compatibility stubs.');
+  }catch(error){setSpawnStatus('LUA SWEP ERROR: '+(error?.message||String(error)));}
+ }
  function makeAddonFallbackTexture(){
    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
    const ctx=canvas.getContext('2d');
@@ -1395,7 +1445,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      const desc=document.createElement('small');desc.textContent=item.desc;
      card.append(image,title,desc);
      if(item.kind==='addon-npc'||item.kind==='addon-source-model'||item.kind==='addon-weapon'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent=item.kind==='addon-weapon'?'INSTALLED ADDON · SWEP DETECTED':item.kind==='addon-source-model'?'SOURCE MDL · DIRECT LOAD':'INSTALLED ADDON · GLB / AI FALLBACK';card.append(tag);}
-     card.addEventListener('click',()=>item.kind==='addon-npc'||item.kind==='addon-source-model'?spawnAddonNpc(item):item.kind==='addon-weapon'?setSpawnStatus(item.name+' was found in '+item.addonName+'. Its Lua SWEP code needs a compatible browser implementation.'):spawnMenuItem(item));
+     card.addEventListener('click',()=>item.kind==='addon-npc'||item.kind==='addon-source-model'?spawnAddonNpc(item):item.kind==='addon-weapon'?loadAddonWeapon(item):spawnMenuItem(item));
      spawnItems.append(card);
    }
  }
@@ -1505,12 +1555,12 @@ function refreshWeaponSelector() {
     if (state) state.textContent = selected ? 'EQUIPPED' : 'SELECT';
   });
   if (weaponSelectorStatus) weaponSelectorStatus.textContent =
-    activeWeapon === 'physgun' ? 'Physics Gun equipped.' : 'Hands selected — no weapon equipped.';
+    activeWeapon === 'physgun' ? 'Physics Gun equipped.' : activeWeapon === 'hands' ? 'Hands selected — no weapon equipped.' : (activeAddonSWEP?.name||'Addon SWEP')+' equipped. Lua methods run in the isolated runtime.';
   document.body.classList.toggle('hands-equipped', activeWeapon === 'hands');
 }
 
 function selectWeapon(name) {
-  if (name !== 'physgun' && name !== 'hands') return;
+  if (name !== 'physgun' && name !== 'hands' && name !== activeAddonSWEP?.id) return;
   if (activeWeapon === name) {
     toggleWeaponSelector(false);
     return;
@@ -1572,6 +1622,11 @@ if (mobileRotateButton) {
   });
 }
 renderer.domElement.addEventListener('pointerdown', (event) => {
+  if(activeAddonSWEP&&activeWeapon===activeAddonSWEP.id){
+    if(event.button===0)activeAddonSWEP.runtime.invoke('PrimaryAttack');
+    if(event.button===2)activeAddonSWEP.runtime.invoke('SecondaryAttack');
+    return;
+  }
   if (event.button === 0 && activeWeapon === 'physgun') beginPhysgunHold();
   if (event.button === 2 && activeWeapon === 'physgun') freezeHeldPhysgunProp();
 });
