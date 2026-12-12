@@ -909,3 +909,12 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   box-shadow: 0 0 12px #62ff91, 0 0 28px #32ff7a, inset 0 2px 8px #ffffffcc, inset 0 -5px 10px #003d20cc !important;
   opacity: 1 !important;
 }
+
+
+/* FORCE-VISIBLE MOBILE JOYSTICK: visible even before the first touch. */
+@media (max-width: 900px), (pointer: coarse) {
+  #touch-ui { display:block !important; visibility:visible !important; opacity:1 !important; z-index:1000 !important; pointer-events:none !important; }
+  #move-pad { display:block !important; visibility:visible !important; opacity:1 !important; position:fixed !important; left:18px !important; bottom:24px !important; width:184px !important; height:184px !important; border-radius:50% !important; border:3px solid #62ff91 !important; background:radial-gradient(circle,#0c261bc9 0%,#07150fd9 68%,#62ff9144 100%) !important; box-shadow:0 0 12px #62ff91aa,inset 0 0 18px #62ff9144 !important; z-index:1001 !important; pointer-events:auto !important; touch-action:none !important; }
+  #stick { display:block !important; visibility:visible !important; opacity:1 !important; position:absolute !important; left:52px !important; top:52px !important; width:74px !important; height:74px !important; border-radius:50% !important; z-index:1003 !important; pointer-events:none !important; background:radial-gradient(circle at 32% 25%,#f2fff5 0%,#a4ffbd 18%,#55f58a 48%,#07933f 78%,#034b24 100%) !important; border:3px solid #eaffef !important; box-shadow:0 0 10px #62ff91,0 0 26px #32ff7a,inset 0 3px 9px #ffffffcc,inset 0 -6px 12px #003d20cc !important; }
+  #run-button { z-index:1002 !important; width:100px !important; height:100px !important; }
+}
