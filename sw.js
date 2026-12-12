@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v41';
+const VERSION = 'gmm-v42';
 
 const SHELL = [
   './',
@@ -14,6 +14,12 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-ai.js',
+  './src/source-addon-loader.js',
+  './src/vendor/source-engine/SourceModelLoader.js',
+  './src/vendor/source-engine/MDLLoader.js',
+  './src/vendor/source-engine/VVDLoader.js',
+  './src/vendor/source-engine/VTXLoader.js',
+  './src/vendor/source-engine/VMTLoader.js',
   './src/map-loader.js',
   './src/character-loader.js',
   './src/gravgun-animation.js',
