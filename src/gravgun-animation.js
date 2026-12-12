@@ -212,42 +212,35 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
       return positions;
     };
 
-    const desiredWorldBySourceId = new Map();
-    const tracks = [];
     const frameRate = 30;
     const orderedEntries = [...resolved].sort((a, b) => a.boneId - b.boneId);
+    const trackData = new Map(orderedEntries.map((entry) => [entry.boneId, {
+      times: [],
+      rotations: []
+    }]));
 
-    for (const entry of orderedEntries) {
-      const { boneId, bone, sourceParentId } = entry;
-      const rest = targetRest.get(boneId);
-      const childId = childBySourceId.get(boneId);
-      const childEntry = childId == null ? null : targetBySourceId.get(childId);
-      const childRest = childEntry ? targetRest.get(childId) : null;
-      const validFrames = frames.filter((frame) =>
-        frame.bones.has(boneId) && (!childId || frame.bones.has(childId))
-      );
-      if (validFrames.length < 2) continue;
+    // Process one complete source frame at a time so child bones always use
+    // their parent's orientation from the same frame, not the previous frame.
+    for (const frame of frames) {
+      const sourcePositions = sourceWorldPositions(frame);
+      const desiredWorldBySourceId = new Map();
 
-      const times = [];
-      const rotations = [];
-      const parentEntry = targetBySourceId.get(sourceParentId);
-      const parentBone = bone.parent;
-      const parentRestQuaternion = parentBone
-        ? parentBone.getWorldQuaternion(new THREE.Quaternion())
-        : new THREE.Quaternion();
+      for (const entry of orderedEntries) {
+        const { boneId, bone, sourceParentId } = entry;
+        const rest = targetRest.get(boneId);
+        const childId = childBySourceId.get(boneId);
+        const childEntry = childId == null ? null : targetBySourceId.get(childId);
+        const childRest = childEntry ? targetRest.get(childId) : null;
+        if (!frame.bones.has(boneId) || (childId != null && !frame.bones.has(childId))) continue;
 
-      for (const frame of validFrames) {
-        const sourcePositions = sourceWorldPositions(frame);
         let desiredWorldQuaternion = rest.worldQuaternion.clone();
-
         if (childId != null && childRest) {
           const sourceStart = sourcePositions.get(boneId);
           const sourceEnd = sourcePositions.get(childId);
-          const targetStart = rest.worldPosition;
-          const targetEnd = childRest.worldPosition;
           if (sourceStart && sourceEnd) {
             const desiredDirection = sourceEnd.clone().sub(sourceStart).normalize();
-            const restDirection = targetEnd.clone().sub(targetStart).normalize();
+            const restDirection = childRest.worldPosition.clone()
+              .sub(rest.worldPosition).normalize();
             if (desiredDirection.lengthSq() > 0.5 && restDirection.lengthSq() > 0.5) {
               const align = new THREE.Quaternion().setFromUnitVectors(
                 restDirection,
@@ -258,8 +251,11 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
           }
         }
 
-        // A mapped parent may itself be rotated by this retarget pass. Convert
-        // the desired world orientation back into the target bone's local space.
+        const parentEntry = targetBySourceId.get(sourceParentId);
+        const parentBone = bone.parent;
+        const parentRestQuaternion = parentBone
+          ? parentBone.getWorldQuaternion(new THREE.Quaternion())
+          : new THREE.Quaternion();
         const parentWorldQuaternion = parentEntry
           ? (desiredWorldBySourceId.get(sourceParentId) || parentRestQuaternion)
           : parentRestQuaternion;
@@ -267,17 +263,23 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
           .multiply(desiredWorldQuaternion).normalize();
 
         desiredWorldBySourceId.set(boneId, desiredWorldQuaternion.clone());
-        times.push((frame.time - validFrames[0].time) / frameRate);
-        rotations.push(
+        const data = trackData.get(boneId);
+        data.times.push((frame.time - frames[0].time) / frameRate);
+        data.rotations.push(
           localQuaternion.x,
           localQuaternion.y,
           localQuaternion.z,
           localQuaternion.w
         );
       }
+    }
 
+    const tracks = [];
+    for (const entry of orderedEntries) {
+      const data = trackData.get(entry.boneId);
+      if (data.times.length < 2) continue;
       tracks.push(new THREE.QuaternionKeyframeTrack(
-        bone.name + '.quaternion', times, rotations
+        entry.bone.name + '.quaternion', data.times, data.rotations
       ));
     }
     if (tracks.length < 8) {
