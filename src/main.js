@@ -753,7 +753,8 @@ function attachThirdPersonGunToHand() {
 function addGravityGunGlow(gun) {
   // GMod's Physgun uses the supercharged Gravity Gun model. Preserve the
   // metal finish and illuminate only energy-like/blue materials.
-  const glowColor = new THREE.Color(0x168cff);
+  // Reference-matched supercharged Physgun: icy white-cyan energy with a tight turquoise halo.
+  const glowColor = new THREE.Color(0x48eaff);
   let emissiveParts = 0;
   gun.traverse((part) => {
     if (!part.isMesh || !part.material) return;
@@ -769,7 +770,7 @@ function addGravityGunGlow(gun) {
         (hsl.hue > 0.50 && hsl.hue < 0.68 && hsl.saturation > 0.18);
       if (clone.emissive && energyPart) {
         clone.emissive.copy(glowColor);
-        clone.emissiveIntensity = 1.15;
+        clone.emissiveIntensity = 2.25;
         emissiveParts++;
       }
       return clone;
@@ -778,7 +779,7 @@ function addGravityGunGlow(gun) {
       ? part.material.map(addEmissive)
       : addEmissive(part.material);
   });
-  const glow = new THREE.PointLight(glowColor, 1.35, 2.4, 1.8);
+  const glow = new THREE.PointLight(glowColor, 1.9, 2.8, 1.7);
   glow.position.set(0, 0.025, 0.12);
   gun.add(glow);
   weaponGlows.push(glow);
@@ -856,7 +857,8 @@ function animateGravityGun(dt) {
 
   // Gently pulse both weapon lights; hidden view models stay hidden with their gun.
   for (const glow of weaponGlows) {
-    glow.intensity = 0.58 + (Math.sin(weaponTime * 3.2) + 1) * 0.18;
+    // Nearly steady energy with only a restrained Source-style breathing pulse.
+    glow.intensity = 1.72 + Math.sin(weaponTime * 2.1) * 0.12;
   }
 }
 
