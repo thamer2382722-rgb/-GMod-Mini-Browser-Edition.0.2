@@ -51,8 +51,74 @@ const MAX_STEP_HEIGHT = 0.6;
 
 const scene = new THREE.Scene();
 
-scene.background = new THREE.Color(0x91c4ed);
-scene.fog = new THREE.Fog(0x91c4ed, 450, 1100);
+// Lightweight procedural Source-style skybox: blue atmosphere and soft cloud banks.
+// Generated locally so the game does not need a copyrighted sky texture download.
+function createClassicSkyTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const sky = ctx.createLinearGradient(0, 0, 0, 512);
+  sky.addColorStop(0, '#5796cf');
+  sky.addColorStop(0.48, '#8dbbe2');
+  sky.addColorStop(0.78, '#c1d9e9');
+  sky.addColorStop(1, '#e0e8e8');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Deterministic cloud placement keeps the sky identical between loads.
+  let seed = 2382722;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 34; i++) {
+    const x = random() * 1024;
+    const y = 105 + random() * 205;
+    const scale = 0.55 + random() * 0.9;
+    const puffCount = 5 + Math.floor(random() * 7);
+    for (let p = 0; p < puffCount; p++) {
+      const px = x + (p - puffCount / 2) * 17 * scale;
+      const py = y + (random() - 0.5) * 19 * scale;
+      const radius = (17 + random() * 25) * scale;
+      const cloud = ctx.createRadialGradient(px, py, radius * 0.12, px, py, radius);
+      cloud.addColorStop(0, 'rgba(255,255,255,0.48)');
+      cloud.addColorStop(0.62, 'rgba(255,255,255,0.28)');
+      cloud.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = cloud;
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.fill();
+      // Wrap clouds at the horizontal edges of the equirectangular sky.
+      if (px < 70 || px > 954) {
+        const wrappedX = px < 70 ? px + 1024 : px - 1024;
+        ctx.beginPath();
+        ctx.arc(wrappedX, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  return texture;
+}
+
+scene.background = new THREE.Color(0x8dbbe2);
+scene.fog = new THREE.Fog(0xb7d2e5, 390, 1080);
+const classicSky = new THREE.Mesh(
+  new THREE.SphereGeometry(950, 32, 20),
+  new THREE.MeshBasicMaterial({
+    map: createClassicSkyTexture(),
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false
+  })
+);
+classicSky.renderOrder = -1000;
+scene.add(classicSky);
 
 const camera = new THREE.PerspectiveCamera(
   75,
@@ -83,10 +149,10 @@ document.body.appendChild(renderer.domElement);
 // =====================================
 
 scene.add(
-  new THREE.HemisphereLight(0xd9edff, 0x65744b, 2)
+  new THREE.HemisphereLight(0xd9edff, 0x65744b, 1.35)
 );
 
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+const sun = new THREE.DirectionalLight(0xfff4df, 1.75);
 
 sun.position.set(-25, 45, 20);
 sun.castShadow = true;
