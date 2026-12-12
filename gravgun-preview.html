@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#101923">
+  <title>GravGun Idle Animation Preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101923; color: #eef5fb; font-family: system-ui, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #panel { position: fixed; z-index: 2; top: 14px; left: 14px; max-width: min(440px, calc(100vw - 28px)); padding: 12px 15px; border: 1px solid #3f5b70; border-radius: 12px; background: rgba(8,17,26,.86); box-shadow: 0 8px 30px rgba(0,0,0,.3); pointer-events: none; }
+    #panel strong { display:block; font-size: 13px; letter-spacing: .12em; color: #9de8b5; }
+    #preview-status { margin-top: 6px; font-size: 13px; line-height: 1.4; }
+    #hint { margin-top: 5px; color: #9eb2c2; font-size: 11px; }
+    #panel[data-state="failed"] strong, #panel[data-state="failed"] #preview-status { color: #ff9b9b; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="panel" data-state="loading">
+    <strong>GRAVGUN IDLE · LIVE PREVIEW</strong>
+    <div id="preview-status" role="status">Loading character and SMD animation…</div>
+    <div id="hint">Drag to rotate the character. This page uses the same retargeter as the game.</div>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { loadGravgunIdleAnimation } from './src/gravgun-animation.js';
+
+    const panel = document.getElementById('panel');
+    const status = document.getElementById('preview-status');
+    const setStatus = (state, message) => {
+      panel.dataset.state = state;
+      status.textContent = message;
+    };
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x182735);
+    scene.add(new THREE.HemisphereLight(0xe6f3ff, 0x526273, 2.0));
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(-3, 6, 4);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x8cbcff, 0.75);
+    fillLight.position.set(4, 3, -4);
+    scene.add(fillLight);
+
+    const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0, 1.0, 5.4);
+    camera.lookAt(0, 0.95, 0);
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (error) {
+      setStatus('failed', 'WebGL preview could not start: ' + (error.message || error));
+      throw error;
+    }
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 30),
+      new THREE.MeshStandardMaterial({ color: 0x263b4b, roughness: 0.95 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.015;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(20, 20, 0x55758b, 0x385364);
+    grid.position.y = 0;
+    scene.add(grid);
+
+    const holder = new THREE.Group();
+    holder.rotation.y = -Math.PI;
+    scene.add(holder);
+
+    let mixer = null;
+    let dragging = false;
+    let lastX = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+      dragging = true;
+      lastX = event.clientX;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    });
+    renderer.domElement.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+      holder.rotation.y += (event.clientX - lastX) * 0.009;
+      lastX = event.clientX;
+    });
+    renderer.domElement.addEventListener('pointerup', () => { dragging = false; });
+    renderer.domElement.addEventListener('pointercancel', () => { dragging = false; });
+
+    const loader = new GLTFLoader();
+    loader.load(
+      './public/models/character_rigged.glb',
+      async (gltf) => {
+        try {
+          const root = gltf.scene;
+          root.updateMatrixWorld(true);
+          const originalBounds = new THREE.Box3().setFromObject(root);
+          const originalSize = originalBounds.getSize(new THREE.Vector3());
+          if (!Number.isFinite(originalSize.y) || originalSize.y <= 0.000001) {
+            throw new Error('The character GLB has no measurable height.');
+          }
+
+          root.scale.multiplyScalar(1.8 / originalSize.y);
+          root.updateMatrixWorld(true);
+          const scaledBounds = new THREE.Box3().setFromObject(root);
+          const center = scaledBounds.getCenter(new THREE.Vector3());
+          root.position.x -= center.x;
+          root.position.y -= scaledBounds.min.y;
+          root.position.z -= center.z;
+
+          root.traverse((object) => {
+            if (object.isMesh) {
+              object.castShadow = true;
+              object.receiveShadow = true;
+              object.frustumCulled = false;
+            }
+          });
+
+          holder.add(root);
+          mixer = new THREE.AnimationMixer(root);
+
+          const clip = await loadGravgunIdleAnimation(root);
+          const action = mixer.clipAction(clip);
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.setEffectiveWeight(1);
+          action.play();
+
+          setStatus('ready', 'READY — ' + (clip.tracks.length / 2) + ' upper-body bones retargeted. The Gravity Gun hold pose should be visible.');
+        } catch (error) {
+          console.error('GravGun preview failed:', error);
+          setStatus('failed', 'PREVIEW FAILED — ' + (error.message || error));
+        }
+      },
+      undefined,
+      (error) => {
+        console.error('Character GLB failed to load:', error);
+        setStatus('failed', 'CHARACTER GLB FAILED TO LOAD.');
+      }
+    );
+
+    let previousTime = performance.now();
+    function render(now) {
+      const delta = Math.min((now - previousTime) / 1000, 0.05);
+      previousTime = now;
+      if (mixer) mixer.update(delta);
+      renderer.render(scene, camera);
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>

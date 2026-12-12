@@ -1,4 +1,4 @@
-name: JavaScript syntax checks
+name: JavaScript checks and GravGun preview
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  syntax:
+  syntax-and-preview:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,3 +21,27 @@ jobs:
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
+      - name: Install Playwright
+        run: npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start local preview server
+        shell: bash
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/gravgun-preview-server.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/gravgun-preview.html > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/gravgun-preview-server.log
+          exit 1
+      - name: Render and verify the GravGun idle preview
+        run: node .github/scripts/capture-gravgun-preview.mjs
+      - name: Upload preview screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: gravgun-idle-preview
+          path: artifacts/gravgun-idle-preview.png
+          if-no-files-found: error

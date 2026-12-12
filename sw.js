@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v26';
+const VERSION = 'gmm-v27';
 
 const SHELL = [
   './',
@@ -14,7 +14,9 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/map-loader.js',
-  './src/character-loader.js'
+  './src/character-loader.js',
+  './src/gravgun-animation.js',
+  './gravgun-preview.html'
 ];
 
 const CDN_HOSTS = ['cdn.jsdelivr.net'];
