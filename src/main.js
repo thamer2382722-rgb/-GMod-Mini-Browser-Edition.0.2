@@ -1570,6 +1570,8 @@ function refreshWeaponSelector() {
   if (weaponSelectorStatus) weaponSelectorStatus.textContent =
     activeWeapon === 'physgun' ? 'Physics Gun equipped.' : activeWeapon === 'hands' ? 'Hands selected — no weapon equipped.' : (activeAddonSWEP?.name||'Addon SWEP')+' equipped. Lua methods run in the isolated runtime.';
   document.body.classList.toggle('hands-equipped', activeWeapon === 'hands');
+  const touchAction = document.getElementById('grab');
+  if (touchAction) touchAction.textContent = activeAddonSWEP && activeWeapon === activeAddonSWEP.id ? 'FIRE' : 'GRAB';
 }
 
 function selectWeapon(name) {
