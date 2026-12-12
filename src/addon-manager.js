@@ -510,7 +510,8 @@ function parseExtractedZip(buffer){
     files.push({path:name,size:data.byteLength,data:data.buffer});
   }
   if(!files.length)throw new Error('This ZIP contains no files.');
-  const hasGmodFiles=files.some(file=>/^(lua|models|materials|sound|weapons|gamemodes|maps)\\//i.test(file.path));
+  const gmodFolders=new Set(['lua','models','materials','sound','weapons','gamemodes','maps']);
+  const hasGmodFiles=files.some(file=>file.path.split('/').some((part,index,parts)=>gmodFolders.has(part.toLowerCase())&&index<parts.length-1));
   if(!hasGmodFiles)throw new Error('No recognizable Garry’s Mod addon folders were found in this ZIP.');
   return {name:'Imported GMod ZIP',description:'Extracted addon files imported from a ZIP archive.',author:'',version:1,addonVersion:1,steamId:'0',required:[],files,total};
 }
