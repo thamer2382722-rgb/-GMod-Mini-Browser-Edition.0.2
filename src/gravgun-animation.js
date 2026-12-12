@@ -192,7 +192,9 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         if (worldMatrices.has(boneId)) return worldMatrices.get(boneId);
         const pose = frame.bones.get(boneId);
         if (!pose) return null;
-        const euler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
+        // Source RadianEuler stores yaw/pitch/roll in X/Y/Z order; reproduce
+        // Valve's AngleQuaternion composition (yaw * pitch * roll).
+        const euler = new THREE.Euler(pose[5], pose[4], pose[3], 'ZYX');
         const quaternion = new THREE.Quaternion().setFromEuler(euler);
         const local = new THREE.Matrix4().compose(
           new THREE.Vector3(pose[0], pose[1], pose[2]),
