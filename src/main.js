@@ -609,7 +609,8 @@ function attachThirdPersonGunToHand() {
     // Cancel the character GLB's inherited scale on the hand-bone path.
     const inverseCharacterScale = 1 / Math.max(characterModelScale, 0.0001);
     thirdPersonGun.scale.setScalar(inverseCharacterScale);
-    thirdPersonGun.position.set(0, 0, -0.20);
+    // The IK idle places the right hand directly on the weapon grip.
+    thirdPersonGun.position.set(0, 0, 0);
   } else {
     // Root fallback: place the weapon near the character's right hand.
     thirdPersonGun.scale.setScalar(1);
@@ -618,7 +619,8 @@ function attachThirdPersonGunToHand() {
   }
 
   // Align the barrel with the forward direction after correcting the model axis.
-  thirdPersonGun.rotation.set(0, Math.PI / 2, 0);
+  // Rotate the world model from its upright export axis into the two-hand hold.
+  thirdPersonGun.rotation.set(Math.PI / 2, 0, 0);
   thirdPersonGun.visible = cameraMode === 'third';
 }
 
