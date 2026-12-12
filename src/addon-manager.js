@@ -187,105 +187,77 @@ async function downloadGitHubModelPackage(item,button){
   finally{button.disabled=false;button.textContent=old;}
 }
 
+function buildRepositoryAddonBundle(repo,tree,branch,category,query){
+  const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
+  const detected=files.filter(file=>{
+    const path=file.path,ext=githubExtension(path);
+    if(category==='maps')return /\\.(bsp|glb|gltf|obj)$/i.test(path)&&(/(^|\\/)maps?\\//i.test(path)||/gm[_-]/i.test(path.split('/').pop()))&&githubSearchMatches(path,query);
+    if(category==='models')return /\\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(path)&&!/(^|\\/)maps?\\//i.test(path)&&githubSearchMatches(path,query);
+    if(category==='scripts')return /\\.lua$/i.test(path)&&githubSearchMatches(path,query);
+    if(category==='addons')return /\\.(gma|zip|7z|rar|vpk)$/i.test(path)&&githubSearchMatches(path,query);
+    return githubFileMatches(path)&&githubSearchMatches(path,query);
+  });
+  if(!detected.length)return null;
+  const hasMap=detected.some(f=>/\\.(bsp|glb|gltf|obj)$/i.test(f.path)&&(/(^|\\/)maps?\\//i.test(f.path)||/gm[_-]/i.test(f.path.split('/').pop())));
+  const hasModel=detected.some(f=>/\\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(f.path)&&!/(^|\\/)maps?\\//i.test(f.path));
+  const hasWeapon=files.some(f=>/\\.lua$/i.test(f.path)&&/(^|\\/)lua\\/weapons\\//i.test(f.path));
+  const relevant=files.filter(file=>{
+    const path=file.path,ext=githubExtension(path);
+    const lua=/\\.lua$/i.test(path);
+    const supported=!!GITHUB_EXTENSIONS[ext]||lua;
+    if(!supported)return false;
+    // Keep all Lua source in the same bundle, not just the matching SWEP file.
+    if(lua)return true;
+    if(detected.some(d=>d.path===path))return true;
+    // Keep model/map companion assets and common addon metadata/configuration.
+    if(['mdl','vvd','vtx','phy','ani','glb','gltf','obj','fbx','stl','vmt','vtf','png','jpg','jpeg','webp','tga','bmp','dds','wav','mp3','ogg','json','cfg','txt','vdf','nut','js','ts','kv','res','dat','manifest'].includes(ext))return true;
+    return false;
+  });
+  const unique=[...new Map(relevant.map(file=>[file.path,file])).values()];
+  if(!unique.length)return null;
+  const size=unique.reduce((sum,file)=>sum+(Number(file.size)||0),0);
+  const label=hasMap?'MAP':hasModel?'MODEL':hasWeapon?'WEAPON / ADDON':'ADDON';
+  const title=(repo.name||repo.full_name)+' · COMPLETE '+label+' PACKAGE';
+  return {
+    title,modelName:repo.name||repo.full_name,repository:repo.full_name,name:unique[0].path,
+    size,assets:unique.map(file=>({path:file.path,size:Number(file.size)||0})),
+    branch:branch||'main',page:repo.html_url,kind:'asset-package',assetType:hasMap?'map':hasModel?'model':'addon',
+    bundleType:'complete-repository-addon',luaCount:unique.filter(f=>/\\.lua$/i.test(f.path)).length,
+    weaponScripts:unique.filter(f=>/\\.lua$/i.test(f.path)&&/(^|\\/)lua\\/weapons\\//i.test(f.path)).length
+  };
+}
 async function searchGitHubFiles(){
   const query=workshopInput?.value.trim().slice(0,80)||'';
   if(workshopSearchButton)workshopSearchButton.disabled=true;
-  setWorkshopStatus('Finding Garry\'s Mod repositories…');
+  setWorkshopStatus('Finding Garry\\'s Mod repositories…');
   if(workshopResults)workshopResults.replaceChildren();
   try{
-    const repoCategory=githubCategory?.value||'all';
-    const repoTerms={maps:'garrysmod map',models:'garrysmod models',addons:'garrysmod addon',scripts:'garrysmod lua',materials:'garrysmod materials',images:'garrysmod textures',audio:'garrysmod sounds',all:'garrysmod OR gmod'};
-    const terms=repoTerms[repoCategory]||repoTerms.all;
-    const repoQuery=[terms,query].filter(Boolean).join(' ');
-    const searchUrl='https://api.github.com/search/repositories?q='+encodeURIComponent(repoQuery)+'&per_page=30&sort=stars';
-    const response=await fetch(searchUrl,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+    const category=githubCategory?.value||'all';
+    const repoTerms={maps:'garrysmod map',models:'garrysmod models',addons:'garrysmod addon',scripts:'garrysmod lua weapon swep',materials:'garrysmod materials',images:'garrysmod textures',audio:'garrysmod sounds',all:'garrysmod OR gmod'};
+    const repoQuery=[repoTerms[category]||repoTerms.all,query].filter(Boolean).join(' ');
+    const response=await fetch('https://api.github.com/search/repositories?q='+encodeURIComponent(repoQuery)+'&per_page=30&sort=stars',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
     if(response.status===403||response.status===429)throw new Error('GitHub API rate limit reached. Wait a little and try again.');
     if(!response.ok)throw new Error('GitHub repository search returned HTTP '+response.status+'.');
-    const data=await response.json();
-    const repos=Array.isArray(data.items)?data.items:[];
-    if(!repos.length){
-      renderGitHubResults([]);
-      setWorkshopStatus('No matching public repositories. Try a broader word such as gmod, maps, weapons, or addons.');
-      return;
-    }
-    setWorkshopStatus('Scanning files in '+repos.length+' Garry\'s Mod repositories for “'+(query||'supported assets')+'”…');
-    const repoFiles=await Promise.all(repos.map(async repo=>{
-      const results=[];
-      const headers={Accept:'application/vnd.github+json'};
-      const tasks=[
-        fetch('https://api.github.com/repos/'+repo.full_name+'/releases?per_page=5',{headers,cache:'no-store'})
-          .then(r=>r.ok?r.json():[])
-          .then(releases=>{
-            for(const release of (Array.isArray(releases)?releases:[])){
-              for(const asset of (Array.isArray(release.assets)?release.assets:[])){
-                if(githubFileMatches(asset.name)&&githubSearchMatches(asset.name+' '+(release.name||''),query))results.push({
-                  title:release.name||asset.name,repository:repo.full_name,name:asset.name,
-                  size:asset.size||0,url:asset.browser_download_url,
-                  page:release.html_url,kind:'release'
-                });
-              }
-            }
-          }).catch(()=>{}),
-        fetch('https://api.github.com/repos/'+repo.full_name+'/git/trees/'+encodeURIComponent(repo.default_branch||'main')+'?recursive=1',{headers,cache:'no-store'})
-          .then(r=>r.ok?r.json():null)
-          .then(tree=>{
-            if(!tree||!Array.isArray(tree.tree))return;
-            const category=githubCategory?.value||'all';
-            if(['models','all'].includes(category)){
-              const grouped=groupRepositoryModels(repo.full_name,tree.tree,repo.default_branch||'main');
-              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35))results.push(item);
-            }
-            if(['maps','all'].includes(category)){
-              const grouped=groupRepositoryMaps(repo.full_name,tree.tree,repo.default_branch||'main');
-              for(const item of grouped.filter(item=>githubSearchMatches(item.name+' '+item.modelName,query)).slice(0,35))results.push(item);
-            }
-            if(category==='models')return;
-            for(const file of tree.tree){
-              if(file.type!=='blob'||!githubFileMatches(file.path)||!githubSearchMatches(file.path,query)||MODEL_ASSET_EXTENSIONS.has(githubExtension(file.path))||githubExtension(file.path)==='bsp')continue;
-              const parts=file.path.split('/');
-              const url='https://raw.githubusercontent.com/'+repo.full_name+'/'+(repo.default_branch||'main').split('/').map(encodeURIComponent).join('/')+'/'+parts.map(encodeURIComponent).join('/');
-              results.push({
-                title:parts[parts.length-1],repository:repo.full_name,name:file.path,
-                size:file.size||0,url,page:repo.html_url+'/blob/'+(repo.default_branch||'main')+'/'+file.path.split('/').map(encodeURIComponent).join('/'),
-                kind:'repository'
-              });
-              if(results.length>=35)break;
-            }
-          }).catch(()=>{})
-      ];
-      await Promise.all(tasks);
-      return results;
+    const data=await response.json(),repos=Array.isArray(data.items)?data.items:[];
+    if(!repos.length){renderGitHubResults([]);setWorkshopStatus('No matching public repositories. Try a broader search.');return;}
+    setWorkshopStatus('Scanning complete repository trees. Every matching package will include its Lua and SWEP files…');
+    const bundles=await Promise.all(repos.map(async repo=>{
+      const branch=repo.default_branch||'main';
+      const treeResponse=await fetch('https://api.github.com/repos/'+repo.full_name+'/git/trees/'+encodeURIComponent(branch)+'?recursive=1',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+      if(!treeResponse.ok)return null;
+      const tree=await treeResponse.json();
+      if(!Array.isArray(tree.tree))return null;
+      return buildRepositoryAddonBundle(repo,tree.tree,branch,category,query);
     }));
-    const unique=new Map();
-    for(const item of repoFiles.flat()){
-      const key=item.kind==='asset-package'?'pkg:'+item.assetType+':'+item.repository+'@'+(item.branch||'')+':'+item.name:item.url;
-       if(key&&!unique.has(key))unique.set(key,item);
-    }
-    const results=[...unique.values()].slice(0,40);
-    // Known public converted Flatgrass asset: include it even when repository discovery misses it.
-    const flatgrassQuery=/\b(?:gm[_ -]?)?flatgrass\b/i.test(query);
-    if((githubCategory?.value||'all')==='maps'&&flatgrassQuery&&!results.some(item=>/gm_flatgrass\.(bsp|glb)$/i.test(item.name||''))){
-      const flatgrassRepo='SimusDev/Multiplayer-Test-Fixed';
-      const flatgrassPath='Games/source_game/game/levels/source_flatgrass/3d/gm_flatgrass.glb';
-      const flatgrassRef='be367eaeae5b39ad4e938bd9e06dcfab5ddd7420';
-      results.unshift({
-        title:'gm_flatgrass.glb · converted Flatgrass map',
-        repository:flatgrassRepo,name:flatgrassPath,size:0,
-        url:'https://raw.githubusercontent.com/'+flatgrassRepo+'/'+flatgrassRef+'/'+flatgrassPath.split('/').map(encodeURIComponent).join('/'),
-        page:'https://github.com/'+flatgrassRepo+'/blob/'+flatgrassRef+'/'+flatgrassPath.split('/').map(encodeURIComponent).join('/'),
-        kind:'repository'
-      });
-    }
+    const results=bundles.filter(Boolean).slice(0,30);
     renderGitHubResults(results);
-    const category=GITHUB_CATEGORY_LABELS[githubCategory?.value||'all'];
+    const luaTotal=results.reduce((sum,item)=>sum+(item.luaCount||0),0);
+    const swepTotal=results.reduce((sum,item)=>sum+(item.weaponScripts||0),0);
     setWorkshopStatus(results.length?
-      ((githubCategory?.value||'all')==='models'?'Found '+results.length+' model package(s).':((githubCategory?.value||'all')==='maps'?'Found '+results.length+' map package(s), with matching same-name companion files.':'Found '+results.length+' '+category+'. Models and maps are grouped into ZIP packages; other files are shown individually.')):
-      'No '+category+' found in the first '+repos.length+' matching repositories. Try another search or category.');
-  }catch(error){
-    setWorkshopStatus('GitHub search failed: '+(error?.message||String(error)));
-  }finally{
-    if(workshopSearchButton)workshopSearchButton.disabled=false;
-  }
+      'Found '+results.length+' complete repository package(s). Combined contents include '+luaTotal+' Lua file(s), including '+swepTotal+' SWEP file(s), plus detected model/map/addon assets. No individual script results are shown.':
+      'No matching complete repositories found. Try another search or category.');
+  }catch(error){setWorkshopStatus('GitHub search failed: '+(error?.message||String(error)));}
+  finally{if(workshopSearchButton)workshopSearchButton.disabled=false;}
 }
 
 async function importGitHubItem(item,button){
