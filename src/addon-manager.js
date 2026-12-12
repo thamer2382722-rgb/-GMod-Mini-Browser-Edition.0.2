@@ -191,19 +191,19 @@ function buildRepositoryAddonBundle(repo,tree,branch,category,query){
   const files=tree.filter(file=>file.type==='blob'&&typeof file.path==='string');
   const detected=files.filter(file=>{
     const path=file.path,ext=githubExtension(path);
-    if(category==='maps')return /\\.(bsp|glb|gltf|obj)$/i.test(path)&&(/(^|\\/)maps?\\//i.test(path)||/gm[_-]/i.test(path.split('/').pop()))&&githubSearchMatches(path,query);
-    if(category==='models')return /\\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(path)&&!/(^|\\/)maps?\\//i.test(path)&&githubSearchMatches(path,query);
-    if(category==='scripts')return /\\.lua$/i.test(path)&&githubSearchMatches(path,query);
-    if(category==='addons')return /\\.(gma|zip|7z|rar|vpk)$/i.test(path)&&githubSearchMatches(path,query);
+    if(category==='maps')return /\.(bsp|glb|gltf|obj)$/i.test(path)&&(/(^|\/)maps?\//i.test(path)||/gm[_-]/i.test(path.split('/').pop()))&&githubSearchMatches(path,query);
+    if(category==='models')return /\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(path)&&!/(^|\/)maps?\//i.test(path)&&githubSearchMatches(path,query);
+    if(category==='scripts')return /\.lua$/i.test(path)&&githubSearchMatches(path,query);
+    if(category==='addons')return /\.(gma|zip|7z|rar|vpk)$/i.test(path)&&githubSearchMatches(path,query);
     return githubFileMatches(path)&&githubSearchMatches(path,query);
   });
   if(!detected.length)return null;
-  const hasMap=detected.some(f=>/\\.(bsp|glb|gltf|obj)$/i.test(f.path)&&(/(^|\\/)maps?\\//i.test(f.path)||/gm[_-]/i.test(f.path.split('/').pop())));
-  const hasModel=detected.some(f=>/\\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(f.path)&&!/(^|\\/)maps?\\//i.test(f.path));
-  const hasWeapon=files.some(f=>/\\.lua$/i.test(f.path)&&/(^|\\/)lua\\/weapons\\//i.test(f.path));
+  const hasMap=detected.some(f=>/\.(bsp|glb|gltf|obj)$/i.test(f.path)&&(/(^|\/)maps?\//i.test(f.path)||/gm[_-]/i.test(f.path.split('/').pop())));
+  const hasModel=detected.some(f=>/\.(mdl|glb|gltf|obj|fbx|stl)$/i.test(f.path)&&!/(^|\/)maps?\//i.test(f.path));
+  const hasWeapon=files.some(f=>/\.lua$/i.test(f.path)&&/(^|\/)lua\/weapons\//i.test(f.path));
   const relevant=files.filter(file=>{
     const path=file.path,ext=githubExtension(path);
-    const lua=/\\.lua$/i.test(path);
+    const lua=/\.lua$/i.test(path);
     const supported=!!GITHUB_EXTENSIONS[ext]||lua;
     if(!supported)return false;
     // Keep all Lua source in the same bundle, not just the matching SWEP file.
@@ -218,14 +218,14 @@ function buildRepositoryAddonBundle(repo,tree,branch,category,query){
   const size=unique.reduce((sum,file)=>sum+(Number(file.size)||0),0);
   const label=hasMap?'MAP':hasModel?'MODEL':hasWeapon?'WEAPON / ADDON':'ADDON';
   const title=(repo.name||repo.full_name)+' · COMPLETE '+label+' PACKAGE';
-  const previewFile=unique.find(file=>/\\.(png|jpe?g|webp|gif)$/i.test(file.path)&&/(preview|thumb|thumbnail|icon|banner|cover|workshop)/i.test(file.path))||unique.find(file=>/\\.(png|jpe?g|webp)$/i.test(file.path));
+  const previewFile=unique.find(file=>/\.(png|jpe?g|webp|gif)$/i.test(file.path)&&/(preview|thumb|thumbnail|icon|banner|cover|workshop)/i.test(file.path))||unique.find(file=>/\.(png|jpe?g|webp)$/i.test(file.path));
   const previewUrl=previewFile?'https://raw.githubusercontent.com/'+repo.full_name+'/'+(branch||'main').split('/').map(encodeURIComponent).join('/')+'/'+previewFile.path.split('/').map(encodeURIComponent).join('/'):((repo.owner&&repo.owner.avatar_url)||'');
   return {
     title,modelName:repo.name||repo.full_name,repository:repo.full_name,name:unique[0].path,
     size,assets:unique.map(file=>({path:file.path,size:Number(file.size)||0})),
     branch:branch||'main',page:repo.html_url,kind:'asset-package',assetType:hasMap?'map':hasModel?'model':'addon',
-    bundleType:'complete-repository-addon',ownerId:repo.owner?.id||null,ownerLogin:repo.owner?.login||repo.owner?.name||repo.full_name.split('/')[0],ownerAvatarUrl:repo.owner?.avatar_url||'',previewUrl,description:repo.description||'',stars:repo.stargazers_count||0,updatedAt:repo.updated_at||'',luaCount:unique.filter(f=>/\\.lua$/i.test(f.path)).length,
-    weaponScripts:unique.filter(f=>/\\.lua$/i.test(f.path)&&/(^|\\/)lua\\/weapons\\//i.test(f.path)).length
+    bundleType:'complete-repository-addon',ownerId:repo.owner?.id||null,ownerLogin:repo.owner?.login||repo.owner?.name||repo.full_name.split('/')[0],ownerAvatarUrl:repo.owner?.avatar_url||'',previewUrl,description:repo.description||'',stars:repo.stargazers_count||0,updatedAt:repo.updated_at||'',luaCount:unique.filter(f=>/\.lua$/i.test(f.path)).length,
+    weaponScripts:unique.filter(f=>/\.lua$/i.test(f.path)&&/(^|\/)lua\/weapons\//i.test(f.path)).length
   };
 }
 async function searchGitHubFiles(){
