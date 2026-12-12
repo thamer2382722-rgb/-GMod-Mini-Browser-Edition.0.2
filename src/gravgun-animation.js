@@ -210,7 +210,6 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
 
     const duration = Math.max(...tracks[0].times);
     const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
-    clip.userData.matchedSourceBones = resolved.map((entry) => entry.sourceName);
 
     console.info(
       'Gravity Gun idle loaded:',
