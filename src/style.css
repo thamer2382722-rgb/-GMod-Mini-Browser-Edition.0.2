@@ -918,3 +918,45 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #stick { display:block !important; visibility:visible !important; opacity:1 !important; position:absolute !important; left:52px !important; top:52px !important; width:74px !important; height:74px !important; border-radius:50% !important; z-index:1003 !important; pointer-events:none !important; background:radial-gradient(circle at 32% 25%,#f2fff5 0%,#a4ffbd 18%,#55f58a 48%,#07933f 78%,#034b24 100%) !important; border:3px solid #eaffef !important; box-shadow:0 0 10px #62ff91,0 0 26px #32ff7a,inset 0 3px 9px #ffffffcc,inset 0 -6px 12px #003d20cc !important; }
   #run-button { z-index:1002 !important; width:100px !important; height:100px !important; }
 }
+
+
+/* NEW JOYCON DESIGN — recessed metal ring, neon green thumb control. */
+@media (max-width: 900px), (pointer: coarse) {
+  #touch-ui { display:block !important; visibility:visible !important; opacity:1 !important; z-index:1000 !important; }
+  #move-pad {
+    position:fixed !important; display:block !important; visibility:visible !important; opacity:1 !important;
+    left:16px !important; bottom:22px !important; width:184px !important; height:184px !important;
+    border-radius:50% !important; overflow:visible !important; isolation:isolate !important;
+    border:2px solid rgba(125,255,170,.82) !important;
+    background:radial-gradient(circle at 50% 48%, #203b30 0%, #101e19 57%, #07100d 72%, #050a08 100%) !important;
+    box-shadow:0 0 0 5px #07110dcc,0 0 16px #42ff8a88,inset 0 0 0 3px #9dffbb22,inset 0 0 24px #000 !important;
+    pointer-events:auto !important; touch-action:none !important; z-index:1001 !important;
+  }
+  #joystick-ring {
+    position:absolute !important; inset:10px !important; border-radius:50% !important; pointer-events:none !important;
+    border:2px solid #91ffb755 !important;
+    background:repeating-conic-gradient(from -8deg, #b8ffd51c 0deg 2deg, transparent 2deg 15deg) !important;
+    box-shadow:inset 0 0 0 5px #0007,inset 0 0 18px #62ff9122,0 0 8px #62ff9133 !important;
+    z-index:1 !important;
+  }
+  #run-button {
+    position:absolute !important; left:50% !important; top:50% !important; transform:translate(-50%,-50%) !important;
+    width:96px !important; height:96px !important; z-index:2 !important; opacity:.42 !important;
+    filter:drop-shadow(0 0 7px #62ff91) !important; pointer-events:none !important;
+  }
+  #run-button.is-held { opacity:.9 !important; filter:brightness(1.45) drop-shadow(0 0 13px #62ff91) !important; }
+  #stick {
+    position:absolute !important; left:53px !important; top:53px !important; width:74px !important; height:74px !important;
+    display:grid !important; place-items:center !important; border-radius:50% !important; z-index:5 !important;
+    pointer-events:none !important; opacity:1 !important;
+    border:3px solid #eaffef !important;
+    background:radial-gradient(circle at 34% 24%, #f4fff7 0%, #b4ffca 13%, #65f994 35%, #16b85b 67%, #07542d 100%) !important;
+    box-shadow:0 0 8px #8dffad,0 0 22px #39ff7caa,inset 0 3px 8px #fff,inset 0 -7px 12px #003c20cc !important;
+    will-change:transform !important;
+  }
+  .joycon-grip {
+    width:25px !important; height:25px !important; border-radius:50% !important;
+    border:2px solid #eaffefaa !important; background:radial-gradient(circle at 35% 30%,#eafff2,#2acb68 70%,#087b3c) !important;
+    box-shadow:inset 0 2px 4px #fff9,0 1px 4px #00451f99 !important;
+  }
+}
