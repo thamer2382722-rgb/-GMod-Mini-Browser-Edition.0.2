@@ -106,7 +106,8 @@ function createClassicSkyTexture() {
 }
 
 scene.background = new THREE.Color(0x8dbbe2);
-scene.fog = new THREE.Fog(0xb7d2e5, 390, 1080);
+// Soft Source-style white distance fog: nearby objects stay clear; distant geometry fades into the pale sky.
+scene.fog = new THREE.Fog(0xeaf1f3, 180, 900);
 const classicSky = new THREE.Mesh(
   new THREE.SphereGeometry(950, 32, 20),
   new THREE.MeshBasicMaterial({
