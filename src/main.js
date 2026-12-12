@@ -791,11 +791,13 @@ function addGravityGunGlow(gun) {
   const coreLight = new THREE.PointLight(whiteCore, 1.15, 1.05, 2.0);
   coreLight.position.set(0, 0.025, 0.12);
   gun.add(coreLight);
+  coreLight.userData.baseIntensity = 1.15;
   weaponGlows.push(coreLight);
 
   const blueHalo = new THREE.PointLight(cyanEnergy, 1.85, 2.65, 1.8);
   blueHalo.position.set(0, 0.025, 0.12);
   gun.add(blueHalo);
+  blueHalo.userData.baseIntensity = 1.85;
   weaponGlows.push(blueHalo);
 
   console.info('Physgun white-cyan energy lighting prepared:', emissiveParts, 'materials.');
@@ -872,8 +874,9 @@ function animateGravityGun(dt) {
 
   // Gently pulse both weapon lights; hidden view models stay hidden with their gun.
   for (const glow of weaponGlows) {
-    // Nearly steady energy with only a restrained Source-style breathing pulse.
-    glow.intensity = 1.72 + Math.sin(weaponTime * 2.1) * 0.12;
+    // Preserve the white-core / cyan-halo brightness ratio while gently pulsing.
+    const baseIntensity = glow.userData.baseIntensity ?? 1.72;
+    glow.intensity = baseIntensity + Math.sin(weaponTime * 2.1) * 0.08;
   }
 }
 
