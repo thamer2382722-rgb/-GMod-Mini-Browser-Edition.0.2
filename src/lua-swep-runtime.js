@@ -15,7 +15,7 @@ function makeFrame(){
 (function(){
  const send=(kind,data)=>parent.postMessage({channel:'gmod-lua-runtime',kind,data},'*');
  if(!window.fengari){send('boot-error','Fengari did not load. Check the connection and reload.');return;}
- const boot=String.raw`
+ const boot=String.raw\`
  local js = require("js")
  local SWEP = { Primary = {}, Secondary = {} }
  _G.SWEP = SWEP
@@ -74,7 +74,7 @@ function makeFrame(){
          fengari.load(script.source,'@'+String(script.path||'addon.lua').replace(/[^a-zA-Z0-9_./ -]/g,'_'))();
        }
        fengari.load('if SWEP and type(SWEP.Initialize)=="function" then SWEP:Initialize() end; if SWEP and type(SWEP.Deploy)=="function" then SWEP:Deploy() end','@gmod-startup.lua')();
-       const report=String.raw`
+       const report=String.raw\`
        local names={}
        for key,value in pairs(SWEP or {}) do if type(value)=="function" then names[#names+1]=key end end
        table.sort(names)
