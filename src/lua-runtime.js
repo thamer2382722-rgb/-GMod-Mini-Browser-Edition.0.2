@@ -66,11 +66,12 @@ export async function loadLuaSWEP(addon, weaponFolder) {
     if (!(lower.startsWith(prefix) || lower.startsWith('lua/autorun/') || lower.startsWith('lua/autorun/client/') || lower.startsWith('lua/autorun/server/'))) continue;
     let source = '';
     const data = file.data ?? file.blob ?? file.content;
-    if (typeof data === 'string') source = data;
-    else if (data instanceof Blob) source = await data.text();
-    else if (data instanceof ArrayBuffer) source = new TextDecoder().decode(data);
-    else if (ArrayBuffer.isView(data)) source = new TextDecoder().decode(data);
-    else if (data?.buffer instanceof ArrayBuffer) source = new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength));
+    if (typeof file.source === 'string') source = file.source;
+    if (!source && typeof data === 'string') source = data;
+    else if (!source && data instanceof Blob) source = await data.text();
+    else if (!source && data instanceof ArrayBuffer) source = new TextDecoder().decode(data);
+    else if (!source && ArrayBuffer.isView(data)) source = new TextDecoder().decode(data);
+    else if (!source && data?.buffer instanceof ArrayBuffer) source = new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength));
     if (!source) continue;
     total += new TextEncoder().encode(source).length;
     if (total > 2 * 1024 * 1024) throw new Error('This SWEP Lua package exceeds the 2 MB sandbox limit.');
