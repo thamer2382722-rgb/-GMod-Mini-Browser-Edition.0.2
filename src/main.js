@@ -1090,19 +1090,17 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  let installedAddonWeapons=[];
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
-   const request=indexedDB.open('gmod-mini-addons',1);
+   const request=indexedDB.open('gmod-mini-addon-library',1);
    const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
    try{
      const addons=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
      const found=[],weapons=[];
-     for(const addon of addons){
-       for(const file of addon.entries||[]){
-         const path=file.path||'',base=path.split('/').pop()||path;
-         if(/\.glb$/i.test(path))found.push({name:base.replace(/\.glb$/i,''),desc:(addon.name||'Installed addon')+' · '+path,icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
-         if(/(^|\/)lua\/weapons\//i.test(path)||(/weapon[s]?/i.test(path)&&/\.lua$/i.test(path))){
-           const weaponName=path.split('/').filter(Boolean).slice(-2,-1)[0]||base.replace(/\.lua$/i,'');
-           if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · SWEP files detected',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,filePath:path});
-         }
+     for(const addon of addons)for(const file of addon.files||[]){
+       const path=file.path||'',base=path.split('/').pop()||path;
+       if(/\.(glb|gltf)$/i.test(path))found.push({name:base.replace(/\.(glb|gltf)$/i,''),desc:(addon.name||'Installed addon')+' · '+path,icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
+       if(/(^|\/)lua\/weapons\//i.test(path)||(/weapon[s]?/i.test(path)&&/\.lua$/i.test(path))){
+         const weaponName=path.split('/').filter(Boolean).slice(-2,-1)[0]||base.replace(/\.lua$/i,'');
+         if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · SWEP files detected',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,filePath:path});
        }
      }
      addonNpcItems=found;installedAddonWeapons=weapons;
@@ -1174,14 +1172,14 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  async function spawnAddonNpc(item){
    try{
      setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
-     const request=indexedDB.open('gmod-mini-addons',1);
+     const request=indexedDB.open('gmod-mini-addon-library',1);
      const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
      let addon;
      try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
      finally{db.close();}
-     const file=(addon?.entries||[]).find(entry=>entry.path===item.filePath);
-     if(!file?.blob)throw new Error('The model file is missing from the installed addon.');
-     const bytes=await file.blob.arrayBuffer();
+     const file=(addon?.files||[]).find(entry=>entry.path===item.filePath);
+     if(!file?.data)throw new Error('The model file is missing from the installed addon.');
+     const bytes=file.data instanceof Blob?await file.data.arrayBuffer():file.data instanceof ArrayBuffer?file.data:file.data.buffer.slice(file.data.byteOffset,file.data.byteOffset+file.data.byteLength);
      const gltf=await addonNpcLoader.parseAsync(bytes,'');
      const model=gltf.scene;
      const appearance=prepareAddonModel(model);
@@ -1197,7 +1195,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      const preferred=clips.find(clip=>/idle/i.test(clip.name))||clips.find(clip=>/walk|run/i.test(clip.name))||clips[0];
      if(preferred)mixer.clipAction(preferred).play();
      addonNpcActors.push({model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0});
-     setSpawnStatus('Spawned '+item.name+' at standard size. '+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':'No rigged animation was included; this model cannot perform real skeletal animation yet.')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
+     setSpawnStatus('Spawned '+item.name+'. '+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':'No skeletal animation was included.')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
    }catch(error){setSpawnStatus('NPC LOAD ERROR: '+(error.message||String(error)));}
  }
  function updateAddonNpcAI(dt){
