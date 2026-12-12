@@ -226,7 +226,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         const wristGoal = chestRest.position.clone()
           .addScaledVector(chestForward, 0.36 + sway)
           .addScaledVector(chestRight, sideSign * (0.105 + sway * 0.25))
-          .addScaledVector(chestUp, -0.15 + lift);
+          .addScaledVector(chestUp, -0.025 + lift);
 
         const shoulder = upperRest.position;
         const toWrist = wristGoal.clone().sub(shoulder);
