@@ -176,11 +176,13 @@ canvas {
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: transparent;
-  border: none;
-  opacity: 0;
+  background: radial-gradient(circle at 35% 30%, #baffd0 0%, #62ff91 28%, #159b50 72%, #07552c 100%);
+  border: 3px solid #caffda;
+  box-shadow: 0 0 8px #62ff91, 0 0 18px #32ff7a99, inset 0 2px 7px #ffffff88, inset 0 -5px 9px #003d20aa;
+  opacity: 0.94;
   pointer-events: none;
   z-index: 2;
+  will-change: transform;
 }
 
 /* Run icon is a background layer: touches pass through to the joystick. */
