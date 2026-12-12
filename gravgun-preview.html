@@ -142,7 +142,7 @@
           action.setEffectiveWeight(1);
           action.play();
 
-          setStatus('ready', 'READY — ' + (clip.tracks.length / 2) + ' upper-body bones retargeted. The Gravity Gun hold pose should be visible.');
+          setStatus('ready', 'READY — both arms posed with rig-aware two-hand IK. Drag to inspect the hold pose.');
         } catch (error) {
           console.error('GravGun preview failed:', error);
           setStatus('failed', 'PREVIEW FAILED — ' + (error.message || error));
