@@ -1,5 +1,14 @@
 // Restricted Lua worker. No DOM, network, storage, or JavaScript interop is exposed to addon code.
-let runtime = null;,,async function getFengari() {,  if (!self.fengari) {,    importScripts('https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.min.js');,  },  if (!self.fengari) throw new Error('Fengari browser runtime did not initialize.');,  return self.fengari;,}
+let runtime = null;
+
+async function getFengari() {
+  if (!self.fengari) {
+    importScripts('https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.min.js');
+  }
+  if (!self.fengari) throw new Error('Fengari browser runtime did not initialize.');
+  return self.fengari;
+}
+
 function safeString(value, fallback = '') {
   return typeof value === 'string' ? value.slice(0, 300) : fallback;
 }
