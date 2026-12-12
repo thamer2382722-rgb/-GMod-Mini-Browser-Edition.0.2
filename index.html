@@ -25,68 +25,7 @@
   </script>
 </head>
 <body>
-  <section id="startup-menu" aria-label="Main menu">
-    <div class="menu-backdrop" aria-hidden="true"></div>
-    <div class="menu-content">
-      <header class="menu-brand">
-        <div class="menu-mark" aria-hidden="true">g</div>
-        <div class="menu-brand-name">garry’s mod</div>
-      </header>
-      <div class="menu-layout">
-        <nav class="menu-buttons" aria-label="Main menu options">
-          <div class="source-menu-caption">MAIN MENU</div>
-          <button id="menu-play" class="menu-button menu-play" disabled><span>▶</span> SINGLEPLAYER</button>
-          <button id="menu-multiplayer" class="menu-button"><span>♟</span> MULTIPLAYER</button>
-          <button id="menu-addons" class="menu-button"><span>✿</span> ADDONS</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▤</span> DUPLICATIONS</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▣</span> SAVES</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▻</span> DEMOS</button>
-          <button id="menu-settings" class="menu-button"><span>⚙</span> OPTIONS</button>
-          <button id="menu-quit" class="menu-button menu-quit"><span>×</span> QUIT</button>
-          <p id="menu-status" role="status">LOADING SANDBOX…</p>
-        </nav>
-        <div class="menu-feature" aria-hidden="true"></div>
-      </div>
-      <section id="menu-multiplayer-panel" class="multiplayer-panel" hidden aria-label="Multiplayer">
-        <header class="multiplayer-panel-heading"><div><strong>MULTIPLAYER</strong><small>FIND YOUR NEXT SANDBOX</small></div><button id="menu-multiplayer-close" class="menu-small-button" type="button">BACK</button></header>
-        <nav class="multiplayer-tabs" aria-label="Connection type">
-          <button type="button" class="multiplayer-tab active" data-mp-mode="public">PUBLIC SERVERS</button>
-          <button type="button" class="multiplayer-tab" data-mp-mode="private">PRIVATE ROOM</button>
-          <button type="button" class="multiplayer-tab" data-mp-mode="lan">LAN</button>
-        </nav>
-        <div id="mp-public-view" class="mp-view">
-          <div class="mp-section-title">COMMUNITY SERVERS</div>
-          <div class="mp-server-empty"><strong>SERVER LIST NOT CONNECTED</strong><span>Public servers will appear here when the multiplayer backend is configured.</span></div>
-          <button id="mp-refresh-public" class="menu-small-button" type="button">REFRESH SERVER LIST</button>
-        </div>
-        <div id="mp-private-view" class="mp-view" hidden>
-          <div class="mp-section-title">PLAY WITH FRIENDS</div>
-          <label class="mp-label" for="mp-room-name">SERVER NAME</label><input id="mp-room-name" class="mp-input" maxlength="32" placeholder="My Sandbox Room">
-          <button id="mp-create-private" class="mp-action" type="button">CREATE PRIVATE ROOM</button>
-          <div class="mp-or">OR JOIN WITH A ROOM CODE</div>
-          <div class="mp-join-row"><input id="mp-room-code" class="mp-input" maxlength="12" placeholder="ENTER ROOM CODE" autocomplete="off"><button id="mp-join-private" class="menu-small-button" type="button">JOIN</button></div>
-        </div>
-        <div id="mp-lan-view" class="mp-view" hidden>
-          <div class="mp-section-title">LOCAL NETWORK</div>
-          <p class="mp-description">Find games hosted on the same Wi-Fi network. Local network discovery requires the multiplayer connection service.</p>
-          <button id="mp-scan-lan" class="mp-action" type="button">SCAN LOCAL NETWORK</button>
-        </div>
-        <p id="mp-status" class="mp-status" role="status">Multiplayer setup is not connected yet. Single-player remains available.</p>
-      </section>
-      <div id="menu-settings-panel" hidden>
-        <div class="settings-heading">OPTIONS</div>
-        <p>Touch controls are enabled automatically on phones. Use the camera button in-game to switch between first-person and third-person view.</p>
-        <button id="menu-settings-close" class="menu-small-button" type="button">BACK</button>
-      </div>
-      <footer class="menu-footer source-menu-footer">
-        <div class="source-menu-selectors">
-          <label><span>🎮</span><select aria-label="Game mode" disabled><option>SANDBOX</option></select></label>
-          <label><span>◎</span><select aria-label="Language" disabled><option>ENGLISH</option></select></label>
-          <label><span>◆</span><select aria-label="Mounted game" disabled><option>GARRY’S MOD</option></select></label>
-        </div>
-      </footer>
-    </div>
-  </section>
+  <!-- Startup menu removed: load directly into the game. -->
 
   <div id="notice"></div>
   <div id="hud">
