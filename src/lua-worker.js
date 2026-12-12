@@ -3,6 +3,7 @@ let runtime = null;
 
 async function getFengari() {
   if (!self.fengari) {
+    self.window=self;
     const url='https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js';
     const response=await fetch(url,{mode:'cors',cache:'force-cache'});
     if(!response.ok)throw new Error('Could not download Fengari browser runtime ('+response.status+').');
