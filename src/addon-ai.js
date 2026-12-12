@@ -146,10 +146,12 @@ async function prepareAddonSilently(addon){
  const mdlFiles=info.files.filter(f=>/\.mdl$/i.test(f.path||f.name||''));
  const companionFiles=info.files.filter(f=>/\.(vvd|vtx|phy|ani|vmt|vtf)$/i.test(f.path||f.name||''));
  const existingGlb=info.files.filter(f=>/\.(glb|gltf)$/i.test(f.path||f.name||''));
- const bundle={version:2,preparedAt:Date.now(),status:weapons.length?'source-extracted':'inspected',
+ const filePaths=new Set(info.files.map(f=>String(f.path||f.name||'').toLowerCase()));
+ const completeMdlFiles=mdlFiles.filter(f=>{const stem=String(f.path||f.name||'').replace(/\.mdl$/i,'').toLowerCase();return filePaths.has(stem+'.vvd')&&(filePaths.has(stem+'.dx90.vtx')||filePaths.has(stem+'.vtx'));});
+ const bundle={version:3,preparedAt:Date.now(),status:weapons.length?'source-extracted':'inspected',
   weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:allLua,
-  modelConversion:{detected:mdlFiles.length,mdlPaths:mdlFiles.map(f=>f.path||f.name),companionCount:companionFiles.length,existingGlbCount:existingGlb.length,status:mdlFiles.length?'waiting-for-source-model-converter':(existingGlb.length?'browser-model-ready':'no-source-models')},
-  note:'Automatic background inspection. Lua is stored as source and never executed. Source MDL conversion requires a Source model decoder; this browser build does not yet contain one.'};
+  modelConversion:{detected:mdlFiles.length,mdlPaths:mdlFiles.map(f=>f.path||f.name),completeSourceModels:completeMdlFiles.length,companionCount:companionFiles.length,existingGlbCount:existingGlb.length,status:completeMdlFiles.length?'source-mdl-ready':(existingGlb.length?'browser-model-ready':'no-source-models')},
+  note:'Automatic background inspection. Complete Source MDL sets are attempted directly first. If direct loading fails, the hidden compatibility AI selects a matching GLB fallback when available. Lua is stored as source and never executed.'};
  await savePreparedBundle(addon,bundle);
 }
 async function handleSourceModelFailure(addon,item,error){
