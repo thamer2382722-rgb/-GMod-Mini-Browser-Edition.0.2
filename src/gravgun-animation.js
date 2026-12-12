@@ -2,6 +2,19 @@ import * as THREE from 'three';
 
 const UPPER_BODY_BONE = /(clavicle|upperarm|forearm|hand|finger)/i;
 
+// Source SMD axes (X forward, Y left, Z up) -> glTF/Three.js axes
+// (X right, Y up, Z forward). Convert rotations by changing basis rather
+// than assigning Source Euler angles directly to the GLB skeleton.
+const SOURCE_TO_GLTF = new THREE.Matrix4().set(
+  0, -1, 0, 0,
+  0, 0, 1, 0,
+  -1, 0, 0, 0,
+  0, 0, 0, 1
+);
+const GLTF_TO_SOURCE = SOURCE_TO_GLTF.clone().transpose();
+const sourceBasis = new THREE.Quaternion().setFromRotationMatrix(SOURCE_TO_GLTF);
+const inverseSourceBasis = new THREE.Quaternion().setFromRotationMatrix(GLTF_TO_SOURCE);
+
 /**
  * Convert the Source Engine SMD idle animation into Three.js tracks for the
  * character's own skeleton. The first SMD frame contains the actual
@@ -176,11 +189,13 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         // the small frame-to-frame motion as the idle loop plays.
         const sourceEuler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
         const sourceQuaternion = new THREE.Quaternion().setFromEuler(sourceEuler);
-        // The SMD stores the arm pose as local bone rotations. The target
-        // GLB arm bones use the same local axis convention, so replace their
-        // local rotation rather than stacking the SMD pose on top of the GLB
-        // A-pose (which compounds the bend and twists the torso/arms).
-        const targetQuaternion = sourceQuaternion.normalize();
+        // Re-express the Source Engine local rotation in the glTF coordinate
+        // basis. Directly copying this quaternion is incorrect because Source
+        // uses Z-up while this character is Y-up.
+        const targetQuaternion = sourceBasis.clone()
+          .multiply(sourceQuaternion)
+          .multiply(inverseSourceBasis)
+          .normalize();
 
         rotations.push(
           targetQuaternion.x,
@@ -191,10 +206,15 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
 
         // Keep only SMD translation changes; never replace the GLB's bone
         // offsets with Source Engine model-space units.
+        const sourceDelta = new THREE.Vector3(
+          pose[0] - firstPose[0],
+          pose[1] - firstPose[1],
+          pose[2] - firstPose[2]
+        ).applyMatrix4(SOURCE_TO_GLTF).multiplyScalar(sourceUnitScale);
         positions.push(
-          rest.position.x + (pose[0] - firstPose[0]) * sourceUnitScale,
-          rest.position.y + (pose[1] - firstPose[1]) * sourceUnitScale,
-          rest.position.z + (pose[2] - firstPose[2]) * sourceUnitScale
+          rest.position.x + sourceDelta.x,
+          rest.position.y + sourceDelta.y,
+          rest.position.z + sourceDelta.z
         );
       }
 
