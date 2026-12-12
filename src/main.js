@@ -1732,24 +1732,38 @@ if (movePad && stick) {
     event.preventDefault();
     event.stopPropagation();
 
+    // Keep sprint active for the entire physical press, even if the
+    // finger slides outside the button. It ends only on release/cancel.
+    if (sprintPointer !== null) return;
     sprintPointer = event.pointerId;
     touchSprinting = true;
 
-    runButton.setPointerCapture(event.pointerId);
+    try {
+      runButton.setPointerCapture(event.pointerId);
+    } catch (error) {
+      // Window-level pointer release listeners below remain as a fallback.
+    }
   });
 
   function releaseSprint(event) {
-    event.stopPropagation();
+    if (event && event.pointerId !== undefined &&
+        event.pointerId !== sprintPointer) return;
 
-    if (event.pointerId !== sprintPointer) return;
-
+    const releasedPointer = sprintPointer;
     sprintPointer = null;
     touchSprinting = false;
+
+    if (releasedPointer !== null && runButton.hasPointerCapture?.(releasedPointer)) {
+      try { runButton.releasePointerCapture(releasedPointer); } catch (error) {}
+    }
   }
 
   runButton.addEventListener('pointerup', releaseSprint);
   runButton.addEventListener('pointercancel', releaseSprint);
   runButton.addEventListener('lostpointercapture', releaseSprint);
+  // Catch releases even if Android/browser ends the pointer outside the game.
+  addEventListener('pointerup', releaseSprint);
+  addEventListener('pointercancel', releaseSprint);
 
   runButton.addEventListener('contextmenu', (event) => {
     event.preventDefault();
