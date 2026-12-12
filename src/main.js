@@ -1374,7 +1374,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    }
  }
 
- let activeSpawnCategory='npcs';
+ let activeSpawnCategory='props';
  const spawnedNpcs=[];
  const spawnCatalog={
    npcs:[
