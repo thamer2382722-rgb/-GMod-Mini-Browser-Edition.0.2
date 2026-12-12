@@ -2049,10 +2049,17 @@ if (movePad && stick) {
   const RUN_HOLD_RADIUS = 49;
 
   movePad.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
     if (movePointer !== null) return;
 
     movePointer = event.pointerId;
-    movePad.setPointerCapture(event.pointerId);
+    // Pointer capture is helpful, but must never prevent movement if the
+    // mobile browser refuses capture for a touch pointer.
+    try {
+      movePad.setPointerCapture(event.pointerId);
+    } catch (error) {
+      console.warn('Joystick pointer capture unavailable; using window tracking.', error);
+    }
 
     const rect = movePad.getBoundingClientRect();
     const centerX = rect.left + rect.width / 2;
@@ -2073,12 +2080,17 @@ if (movePad && stick) {
     updateStick(event);
   });
 
-  movePad.addEventListener('pointermove', (event) => {
-    if (event.pointerId === movePointer) updateStick(event);
-  });
-
   movePad.addEventListener('contextmenu', (event) => event.preventDefault());
 }
+
+// Track the active joystick finger globally. This is reliable on mobile
+// browsers even if pointer capture is lost or retargeted during a drag.
+addEventListener('pointermove', (event) => {
+  if (event.pointerId === movePointer) {
+    event.preventDefault();
+    updateStick(event);
+  }
+}, { passive: false });
 
 function stopTouchSprint() {
   touchSprinting = false;
@@ -2135,10 +2147,8 @@ function releaseMove(event) {
   }
 }
 
-if (movePad) {
-  movePad.addEventListener('pointerup', releaseMove);
-  movePad.addEventListener('pointercancel', releaseMove);
-}
+addEventListener('pointerup', releaseMove);
+addEventListener('pointercancel', releaseMove);
 
 // =====================================
 // JUMP
