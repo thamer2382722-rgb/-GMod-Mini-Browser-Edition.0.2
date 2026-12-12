@@ -164,194 +164,166 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
       );
     }
 
-    // Capture the target rig's bind-pose world transforms. Retargeting by
-    // raw Euler/quaternion values fails when the source and target rigs have
-    // different local bone axes. Instead, align each target bone's actual
-    // child-joint direction with the corresponding SMD joint direction.
+    // Build a two-handed hold pose with two-bone IK on the actual GLB rig.
+    // The SMD provides the idle loop timing, but its local joint axes are not
+    // identical to this custom character's axes. Copying those rotations
+    // directly causes the arms to point upward or twist.
     characterRoot.updateMatrixWorld(true);
-    const targetRest = new Map();
-    for (const entry of resolved) {
-      const bone = entry.bone;
-      const worldPosition = bone.getWorldPosition(new THREE.Vector3());
-      const worldQuaternion = bone.getWorldQuaternion(new THREE.Quaternion());
-      targetRest.set(entry.boneId, { worldPosition, worldQuaternion });
+
+    const chest = boneByCanonicalName.get('chest');
+    const getBone = (key) => boneByCanonicalName.get(key);
+    const leftUpper = getBone('leftarm');
+    const leftLower = getBone('leftforearm');
+    const leftHand = getBone('lefthand');
+    const rightUpper = getBone('rightarm');
+    const rightLower = getBone('rightforearm');
+    const rightHand = getBone('righthand');
+
+    if (!chest || !leftUpper || !leftLower || !leftHand ||
+        !rightUpper || !rightLower || !rightHand) {
+      throw new Error('The character rig is missing a shoulder, elbow, or hand bone required for the GravGun hold.');
     }
 
-    const targetBySourceId = new Map(resolved.map((entry) => [entry.boneId, entry]));
-    const childBySourceId = new Map();
-    for (const [childId, sourceNode] of nodes) {
-      if (targetBySourceId.has(childId) && targetBySourceId.has(sourceNode.parent)) {
-        childBySourceId.set(sourceNode.parent, childId);
+    const restOf = (bone) => ({
+      position: bone.getWorldPosition(new THREE.Vector3()),
+      quaternion: bone.getWorldQuaternion(new THREE.Quaternion())
+    });
+    const chestRest = restOf(chest);
+    const chestForward = new THREE.Vector3(0, 0, 1)
+      .applyQuaternion(chestRest.quaternion).normalize();
+    const chestRight = new THREE.Vector3(1, 0, 0)
+      .applyQuaternion(chestRest.quaternion).normalize();
+    const chestUp = new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(chestRest.quaternion).normalize();
+
+    const makeArmTracks = (sideName, upper, lower, hand, sideSign) => {
+      const upperRest = restOf(upper);
+      const lowerRest = restOf(lower);
+      const handRest = restOf(hand);
+      const parentRestQuaternion = upper.parent
+        ? upper.parent.getWorldQuaternion(new THREE.Quaternion())
+        : new THREE.Quaternion();
+      const upperLength = upperRest.position.distanceTo(lowerRest.position);
+      const lowerLength = lowerRest.position.distanceTo(handRest.position);
+      if (upperLength < 0.05 || lowerLength < 0.05) {
+        throw new Error('The ' + sideName + ' arm has invalid joint lengths.');
       }
-    }
 
-    const sourceWorldTransforms = (frame) => {
-      const worldMatrices = new Map();
-      const positions = new Map();
-      const buildWorld = (boneId) => {
-        if (worldMatrices.has(boneId)) return worldMatrices.get(boneId);
-        const pose = frame.bones.get(boneId);
-        if (!pose) return null;
-        // Source RadianEuler stores yaw/pitch/roll in X/Y/Z order; reproduce
-        // Valve's AngleQuaternion composition (yaw * pitch * roll).
-        const euler = new THREE.Euler(pose[5], pose[4], pose[3], 'ZYX');
-        const quaternion = new THREE.Quaternion().setFromEuler(euler);
-        const local = new THREE.Matrix4().compose(
-          new THREE.Vector3(pose[0], pose[1], pose[2]),
-          quaternion,
-          new THREE.Vector3(1, 1, 1)
+      const times = [];
+      const upperRotations = [];
+      const lowerRotations = [];
+      const diagnostics = [];
+
+      for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
+        const frame = frames[frameIndex];
+        const phase = frames.length > 1
+          ? (frame.time - frames[0].time) / (frames[frames.length - 1].time - frames[0].time)
+          : 0;
+        const sway = Math.sin(phase * Math.PI * 2) * 0.006;
+        const lift = Math.cos(phase * Math.PI * 2) * 0.003;
+
+        // Both hands meet in front of the chest around the Gravity Gun grip.
+        const wristGoal = chestRest.position.clone()
+          .addScaledVector(chestForward, 0.36 + sway)
+          .addScaledVector(chestRight, sideSign * (0.105 + sway * 0.25))
+          .addScaledVector(chestUp, -0.15 + lift);
+
+        const shoulder = upperRest.position;
+        const toWrist = wristGoal.clone().sub(shoulder);
+        const distance = THREE.MathUtils.clamp(
+          toWrist.length(),
+          Math.abs(upperLength - lowerLength) + 0.001,
+          upperLength + lowerLength - 0.001
         );
-        const parentId = nodes.get(boneId)?.parent;
-        const parentWorld = parentId >= 0 ? buildWorld(parentId) : null;
-        const world = parentWorld ? parentWorld.clone().multiply(local) : local;
-        worldMatrices.set(boneId, world);
-        positions.set(
-          boneId,
-          new THREE.Vector3().setFromMatrixPosition(world).applyMatrix4(SOURCE_TO_GLTF)
-        );
-        return world;
-      };
-      for (const boneId of nodes.keys()) buildWorld(boneId);
-      return { positions, matrices: worldMatrices };
-    };
+        const direction = toWrist.normalize();
+        const along = (upperLength * upperLength - lowerLength * lowerLength + distance * distance) /
+          (2 * distance);
+        const bendHeight = Math.sqrt(Math.max(0, upperLength * upperLength - along * along));
 
-    // The Source SMD and the custom GLB do not share the same model-space
-    // origin or torso orientation. Align their chest frames first; otherwise
-    // a perfectly valid Source arm pose is applied sideways/upward on the GLB.
-    const sourceChestId = [...nodes].find(([, node]) =>
-      canonicalBoneName(node.name) === 'chest'
-    )?.[0];
-    const targetChest = boneByCanonicalName.get('chest');
-    if (sourceChestId == null || !targetChest) {
-      throw new Error('Could not align the SMD torso root with the character chest bone.');
-    }
-
-    const firstSourceTransforms = sourceWorldTransforms(frames[0]);
-    const sourceChestMatrix = firstSourceTransforms.matrices.get(sourceChestId);
-    const sourceChestPosition = firstSourceTransforms.positions.get(sourceChestId);
-    const sourceChestQuaternion = new THREE.Quaternion();
-    sourceChestMatrix.decompose(
-      new THREE.Vector3(),
-      sourceChestQuaternion,
-      new THREE.Vector3()
-    );
-    const convertedSourceChestQuaternion = sourceBasis.clone()
-      .multiply(sourceChestQuaternion)
-      .multiply(inverseSourceBasis).normalize();
-    const targetChestQuaternion = targetChest.getWorldQuaternion(new THREE.Quaternion());
-    const targetChestPosition = targetChest.getWorldPosition(new THREE.Vector3());
-    const torsoAlignment = targetChestQuaternion.clone()
-      .multiply(convertedSourceChestQuaternion.invert()).normalize();
-
-    const alignSourcePositions = (rawPositions) => {
-      const aligned = new Map();
-      for (const [boneId, position] of rawPositions) {
-        aligned.set(
-          boneId,
-          position.clone().sub(sourceChestPosition)
-            .applyQuaternion(torsoAlignment).add(targetChestPosition)
-        );
-      }
-      return aligned;
-    };
-
-    const frameRate = 30;
-    const orderedEntries = [...resolved].sort((a, b) => a.boneId - b.boneId);
-    const trackData = new Map(orderedEntries.map((entry) => [entry.boneId, {
-      times: [],
-      rotations: []
-    }]));
-
-    // Process one complete source frame at a time so child bones always use
-    // their parent's orientation from the same frame, not the previous frame.
-    for (const frame of frames) {
-      const sourceTransforms = sourceWorldTransforms(frame);
-      const sourcePositions = alignSourcePositions(sourceTransforms.positions);
-      const desiredWorldBySourceId = new Map();
-
-      for (const entry of orderedEntries) {
-        const { boneId, bone, sourceParentId } = entry;
-        const rest = targetRest.get(boneId);
-        const childId = childBySourceId.get(boneId);
-        const childEntry = childId == null ? null : targetBySourceId.get(childId);
-        const childRest = childEntry ? targetRest.get(childId) : null;
-        if (!frame.bones.has(boneId) || (childId != null && !frame.bones.has(childId))) continue;
-
-        let desiredWorldQuaternion = rest.worldQuaternion.clone();
-        if (childId != null && childRest) {
-          const sourceStart = sourcePositions.get(boneId);
-          const sourceEnd = sourcePositions.get(childId);
-          if (sourceStart && sourceEnd) {
-            const desiredDirection = sourceEnd.clone().sub(sourceStart).normalize();
-            const restDirection = childRest.worldPosition.clone()
-              .sub(rest.worldPosition).normalize();
-            if (desiredDirection.lengthSq() > 0.5 && restDirection.lengthSq() > 0.5) {
-              const align = new THREE.Quaternion().setFromUnitVectors(
-                restDirection,
-                desiredDirection
-              );
-              desiredWorldQuaternion = align.multiply(rest.worldQuaternion.clone()).normalize();
-            }
-          }
+        // Bend elbows outward, away from the torso, while the wrists stay
+        // close together in front of the chest.
+        const bendDirection = chestRight.clone()
+          .multiplyScalar(sideSign)
+          .addScaledVector(direction, -chestRight.clone().multiplyScalar(sideSign).dot(direction))
+          .normalize();
+        if (bendDirection.lengthSq() < 0.5) {
+          bendDirection.copy(chestUp).cross(direction).normalize();
         }
+        const elbowGoal = shoulder.clone()
+          .addScaledVector(direction, along)
+          .addScaledVector(bendDirection, bendHeight);
 
-        const parentEntry = targetBySourceId.get(sourceParentId);
-        const parentBone = bone.parent;
-        const parentRestQuaternion = parentBone
-          ? parentBone.getWorldQuaternion(new THREE.Quaternion())
-          : new THREE.Quaternion();
-        const parentWorldQuaternion = parentEntry
-          ? (desiredWorldBySourceId.get(sourceParentId) || parentRestQuaternion)
-          : parentRestQuaternion;
-        const localQuaternion = parentWorldQuaternion.clone().invert()
-          .multiply(desiredWorldQuaternion).normalize();
-
-        desiredWorldBySourceId.set(boneId, desiredWorldQuaternion.clone());
-        const data = trackData.get(boneId);
-        data.times.push((frame.time - frames[0].time) / frameRate);
-        data.rotations.push(
-          localQuaternion.x,
-          localQuaternion.y,
-          localQuaternion.z,
-          localQuaternion.w
+        const upperRestDirection = lowerRest.position.clone()
+          .sub(upperRest.position).normalize();
+        const upperGoalDirection = elbowGoal.clone()
+          .sub(shoulder).normalize();
+        const upperAlign = new THREE.Quaternion().setFromUnitVectors(
+          upperRestDirection, upperGoalDirection
         );
-      }
-    }
+        const upperWorldQuaternion = upperAlign
+          .multiply(upperRest.quaternion.clone()).normalize();
 
-    const tracks = [];
-    for (const entry of orderedEntries) {
-      const data = trackData.get(entry.boneId);
-      if (data.times.length < 2) continue;
-      tracks.push(new THREE.QuaternionKeyframeTrack(
-        entry.bone.name + '.quaternion', data.times, data.rotations
-      ));
-    }
-    if (tracks.length < 8) {
-      throw new Error('Matched SMD bones did not produce enough upper-body animation tracks.');
+        const lowerRestDirection = handRest.position.clone()
+          .sub(lowerRest.position).normalize();
+        const lowerGoalDirection = wristGoal.clone()
+          .sub(elbowGoal).normalize();
+        const lowerAlign = new THREE.Quaternion().setFromUnitVectors(
+          lowerRestDirection, lowerGoalDirection
+        );
+        const lowerWorldQuaternion = lowerAlign
+          .multiply(lowerRest.quaternion.clone()).normalize();
+
+        const upperLocalQuaternion = parentRestQuaternion.clone().invert()
+          .multiply(upperWorldQuaternion).normalize();
+        const lowerLocalQuaternion = upperWorldQuaternion.clone().invert()
+          .multiply(lowerWorldQuaternion).normalize();
+
+        times.push((frame.time - frames[0].time) / 30);
+        upperRotations.push(
+          upperLocalQuaternion.x, upperLocalQuaternion.y,
+          upperLocalQuaternion.z, upperLocalQuaternion.w
+        );
+        lowerRotations.push(
+          lowerLocalQuaternion.x, lowerLocalQuaternion.y,
+          lowerLocalQuaternion.z, lowerLocalQuaternion.w
+        );
+
+        if (frameIndex === 0) {
+          diagnostics.push({
+            side: sideName,
+            upperBone: upper.name,
+            lowerBone: lower.name,
+            handBone: hand.name,
+            upperLength,
+            lowerLength,
+            shoulder: shoulder.toArray(),
+            elbowGoal: elbowGoal.toArray(),
+            wristGoal: wristGoal.toArray()
+          });
+        }
+      }
+
+      return {
+        diagnostics,
+        tracks: [
+          new THREE.QuaternionKeyframeTrack(upper.name + '.quaternion', times, upperRotations),
+          new THREE.QuaternionKeyframeTrack(lower.name + '.quaternion', times, lowerRotations)
+        ]
+      };
+    };
+
+    const leftArm = makeArmTracks('left', leftUpper, leftLower, leftHand, 1);
+    const rightArm = makeArmTracks('right', rightUpper, rightLower, rightHand, -1);
+    const tracks = [...leftArm.tracks, ...rightArm.tracks];
+
+    if (tracks.length < 4) {
+      throw new Error('The character rig did not produce both GravGun arm tracks.');
     }
 
     const duration = Math.max(...tracks[0].times);
     const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
-
-    const firstSourcePositions = alignSourcePositions(firstSourceTransforms.positions);
     clip.userData = clip.userData || {};
-    clip.userData.retargetDebug = orderedEntries.map((entry) => {
-      const rest = targetRest.get(entry.boneId);
-      const childId = childBySourceId.get(entry.boneId);
-      const childRest = childId == null ? null : targetRest.get(childId);
-      const sourceStart = firstSourcePositions.get(entry.boneId);
-      const sourceEnd = childId == null ? null : firstSourcePositions.get(childId);
-      return {
-        sourceBone: entry.sourceName,
-        sourceParent: nodes.get(entry.sourceParentId)?.name || null,
-        targetBone: entry.bone.name,
-        targetParent: entry.bone.parent?.name || null,
-        sourceJoint: sourceStart?.toArray() || null,
-        sourceChildJoint: sourceEnd?.toArray() || null,
-        targetJoint: rest.worldPosition.toArray(),
-        targetChildJoint: childRest?.worldPosition.toArray() || null
-      };
-    });
+    clip.userData.retargetDebug = [...leftArm.diagnostics, ...rightArm.diagnostics];
 
     console.info(
       'Gravity Gun idle loaded:',
