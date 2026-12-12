@@ -162,7 +162,7 @@ async function handleSourceModelFailure(addon,item,error){
  const fallback=exact||((candidates.length===1)?candidates[0]:null);
  const compatibility=addon.weaponCompatibility||{version:2,preparedAt:Date.now(),weapons:[],scripts:[]};
  compatibility.modelConversion={...(compatibility.modelConversion||{}),status:fallback?'source-loader-failed-glb-fallback':'source-loader-failed-no-fallback',lastFailure:String(error?.message||error||'Unknown Source loader error').slice(0,500),failedModel:item?.filePath||'',fallbackPath:fallback?.path||null,checkedAt:Date.now()};
- compatibility.note='Source MDL direct loading was attempted first. The hidden compatibility AI selected a GLB fallback when a matching or unambiguous GLB was available. Lua source remains stored but never executed.';
+ compatibility.note='Source MDL direct loading was attempted first. The hidden compatibility AI selected a GLB fallback when a matching or unambiguous GLB was available. Lua source remains stored; selected SWEP actions execute only in the restricted worker sandbox.';
  await savePreparedBundle(addon,compatibility);
  return fallback?.path||null;
 }
