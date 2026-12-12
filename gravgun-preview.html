@@ -137,10 +137,43 @@
 
           const clip = await loadGravgunIdleAnimation(root);
           window.__gravgunDebug = clip.userData.retargetDebug || null;
+          const rightHandName = root.getObjectByName('handR')?.name || 'handR';
           const action = mixer.clipAction(clip);
           action.setLoop(THREE.LoopRepeat, Infinity);
           action.setEffectiveWeight(1);
           action.play();
+
+          // Attach the actual third-person Gravity Gun model exactly as the
+          // game does, so the preview verifies the grip as well as the arms.
+          loader.load('./public/models/w_superphysics.glb', (weaponGltf) => {
+            try {
+              const weaponGroup = new THREE.Group();
+              const weaponModel = weaponGltf.scene;
+              weaponModel.updateMatrixWorld(true);
+              const weaponBounds = new THREE.Box3().setFromObject(weaponModel);
+              const weaponSize = weaponBounds.getSize(new THREE.Vector3());
+              const longest = Math.max(weaponSize.x, weaponSize.y, weaponSize.z);
+              if (!Number.isFinite(longest) || longest <= 0.0001) {
+                throw new Error('Gravity Gun model has no measurable geometry.');
+              }
+              weaponModel.scale.multiplyScalar(0.82 / longest);
+              weaponModel.updateMatrixWorld(true);
+              const fittedBounds = new THREE.Box3().setFromObject(weaponModel);
+              weaponModel.position.sub(fittedBounds.getCenter(new THREE.Vector3()));
+              weaponGroup.add(weaponModel);
+              const rightHand = root.getObjectByName(rightHandName);
+              if (!rightHand) throw new Error('Right-hand bone was not found for the weapon.');
+              rightHand.add(weaponGroup);
+              weaponGroup.scale.setScalar(1 / Math.max(root.scale.x, 0.0001));
+              weaponGroup.position.set(0, 0, -0.20);
+              weaponGroup.rotation.set(0, Math.PI / 2, 0);
+              window.__gravgunWeaponReady = true;
+            } catch (weaponError) {
+              console.error('GravGun preview weapon setup failed:', weaponError);
+            }
+          }, undefined, (weaponError) => {
+            console.error('GravGun preview weapon failed to load:', weaponError);
+          });
 
           setStatus('ready', 'READY — both arms posed with rig-aware two-hand IK. Drag to inspect the hold pose.');
         } catch (error) {
