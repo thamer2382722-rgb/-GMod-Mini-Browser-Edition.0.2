@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v44';
+const VERSION = 'gmm-v45';
 
 const SHELL = [
   './',
@@ -14,9 +14,6 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-ai.js',
-  './src/lua-swep-runtime.js',
-  './src/lua-runtime.js',
-  './src/lua-worker.js',
   './src/lua-runtime.js',
   './src/lua-worker.js',
   './src/source-addon-loader.js',
@@ -31,7 +28,7 @@ const SHELL = [
   './gravgun-preview.html'
 ];
 
-const CDN_HOSTS = ['cdn.jsdelivr.net'];
+const CDN_HOSTS = ['cdn.jsdelivr.net', 'esm.sh'];
 
 const NETWORK_TIMEOUT_MS = 4000;
 
