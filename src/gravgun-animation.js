@@ -6,9 +6,9 @@ const UPPER_BODY_BONE = /(clavicle|upperarm|forearm|hand|finger)/i;
 // (X right, Y up, Z forward). Convert rotations by changing basis rather
 // than assigning Source Euler angles directly to the GLB skeleton.
 const SOURCE_TO_GLTF = new THREE.Matrix4().set(
-  0, 1, 0, 0,
+  0, -1, 0, 0,
   0, 0, 1, 0,
-  1, 0, 0, 0,
+  -1, 0, 0, 0,
   0, 0, 0, 1
 );
 const GLTF_TO_SOURCE = SOURCE_TO_GLTF.clone().transpose();
