@@ -38,7 +38,7 @@ This file tracks third-party software and assets used by GMod Mini Browser Editi
 - **Source:** https://github.com/boo271/Gmad-for-android
 - **Reviewed revision:** `d4ccd3bb2f7478327040c3780d4ad7b36306134f`
 - **Project license:** MIT
-- **Status:** Its source was reviewed as a technical reference for GMAD parsing, archive extraction, and VPK handling. No Gmad source code is currently recorded as copied into this game. If code is adapted or copied later, this entry must be changed to “used,” the required copyright/license notice must be preserved, and any applicable third-party notices from Gmad must be reviewed.
+- **Status:** Its source was reviewed as a technical reference for GMAD parsing, archive extraction, and VPK handling while developing this project's own addon-import workflow. No Gmad source code is currently recorded as copied into this game. If code is adapted or copied later, this entry must be changed to “used,” the required copyright/license notice must be preserved, and any applicable third-party notices from Gmad must be reviewed.
 - **Source license:** https://github.com/boo271/Gmad-for-android/blob/d4ccd3bb2f7478327040c3780d4ad7b36306134f/LICENSE
 - **Upstream notice:** https://github.com/boo271/Gmad-for-android/blob/d4ccd3bb2f7478327040c3780d4ad7b36306134f/NOTICE
 
@@ -67,6 +67,17 @@ For every asset above, record the creator, exact source URL, license, and any re
 
 Original game code and original assets created specifically for this project should be identified as project work only after their authorship is confirmed. User-supplied files are not automatically assumed to be user-created or openly licensed.
 
+## Rights-holder contact and removal requests
+
+GMod Mini Browser Edition is an independent, unofficial fan project. It is not affiliated with, endorsed by, or sponsored by Garry's Mod, Facepunch Studios, Valve, or any other third-party rights holder.
+
+We respect the rights of creators, developers, publishers, employees, and other rights holders. If a person or organization with relevant rights or authority contacts the project and asks us to remove, disable, or stop distributing material or to shut down the project, we will take the request seriously, review it promptly, and cooperate in good faith. Where appropriate, we will remove or disable the identified material or stop distribution while the issue is addressed.
+
+For a rights-related request, please contact the project owner through the contact options on the GitHub repository page:
+https://github.com/thamer2382722-rgb/-GMod-Mini-Browser-Edition.0.2
+
+This statement is a good-faith project policy. It is not a waiver of anyone's rights, a promise that all included material is authorized, or a substitute for obtaining licenses and permissions. Nothing in this project or its credits grants permission to use third-party names, trademarks, code, or assets.
+
 ## Updating this file
 
 Whenever a dependency or asset is added, modified, or removed:
@@ -75,3 +86,4 @@ Whenever a dependency or asset is added, modified, or removed:
 3. Add the creator, source, license, and how it is used here.
 4. Preserve required license text in `THIRD_PARTY_NOTICES.md` or the relevant accompanying file.
 5. Mark unknown provenance honestly; never guess a creator or license.
+6. Review any rights-holder request promptly and document the action taken.
