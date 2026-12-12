@@ -201,9 +201,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         // their own bind-pose orientation. Compose the converted SMD pose
         // with that bind orientation instead of overwriting it. Replacing the
         // bind quaternion was the reason the retargeted arms stayed distorted.
-        const targetQuaternion = sourceInTargetBasis.clone()
-          .multiply(rest.quaternion)
-          .normalize();
+        const targetQuaternion = sourceInTargetBasis;
 
         rotations.push(
           targetQuaternion.x,
