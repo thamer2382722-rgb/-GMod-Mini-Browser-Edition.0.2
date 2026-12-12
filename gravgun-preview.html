@@ -164,6 +164,8 @@
               const rightHand = root.getObjectByName(rightHandName);
               if (!rightHand) throw new Error('Right-hand bone was not found for the weapon.');
               rightHand.add(weaponGroup);
+              window.__gravgunWeaponGroup = weaponGroup;
+              window.__gravgunRightHand = rightHand;
               weaponGroup.scale.setScalar(1 / Math.max(root.scale.x, 0.0001));
               weaponGroup.position.set(0, 0, -0.20);
               weaponGroup.rotation.set(Math.PI / 2, 0, 0);
