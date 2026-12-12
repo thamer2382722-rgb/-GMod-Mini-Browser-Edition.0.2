@@ -499,6 +499,54 @@ document.getElementById('menu-settings-close')?.addEventListener('click', () => 
   if (settingsPanel) settingsPanel.hidden = true;
 });
 
+// Only Sandbox is playable at present; future modes stay visibly marked as coming soon.
+const gameModeSelect = document.getElementById('menu-game-mode');
+gameModeSelect?.addEventListener('change', () => {
+  gameModeSelect.value = 'sandbox';
+  const modeStatus = document.getElementById('menu-mode-status');
+  if (modeStatus) modeStatus.textContent = 'Sandbox is currently the playable game mode. More modes will be added later.';
+});
+
+// Create a shareable problem report locally; never upload player data silently.
+document.getElementById('menu-copy-report')?.addEventListener('click', async () => {
+  const type = document.getElementById('menu-problem-type')?.value || 'Other';
+  const description = document.getElementById('menu-problem-description')?.value.trim() || '';
+  const status = document.getElementById('menu-report-status');
+  if (!description) {
+    if (status) status.textContent = 'Please describe the problem before copying the report.';
+    document.getElementById('menu-problem-description')?.focus();
+    return;
+  }
+  const report = [
+    'GMod Mini Browser Edition — Player Problem Report',
+    'Type: ' + type,
+    'Date: ' + new Date().toISOString(),
+    'Browser: ' + navigator.userAgent,
+    'Game mode: Sandbox',
+    '',
+    'Description:',
+    description
+  ].join('\\n');
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(report);
+    } else {
+      const helper = document.createElement('textarea');
+      helper.value = report;
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      const copied = document.execCommand('copy');
+      helper.remove();
+      if (!copied) throw new Error('Clipboard unavailable');
+    }
+    if (status) status.textContent = 'REPORT COPIED. Paste it into a GitHub issue or send it to the developer.';
+  } catch (error) {
+    if (status) status.textContent = 'Could not copy automatically. Please select and copy your report manually.';
+  }
+});
+
 document.getElementById('menu-quit')?.addEventListener('click', () => {
   const status = menuStatus;
   window.close();
