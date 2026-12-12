@@ -3,7 +3,7 @@ let fengariPromise;
 let runtime = null;
 
 async function getFengari() {
-  if (!fengariPromise) fengariPromise = import('https://esm.sh/fengari@0.1.4');
+  if (!fengariPromise) fengariPromise = import('https://cdn.jsdelivr.net/npm/fengari@0.1.4/+esm');
   return fengariPromise;
 }
 
