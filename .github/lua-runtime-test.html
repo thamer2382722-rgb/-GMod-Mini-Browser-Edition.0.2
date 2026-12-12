@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lua SWEP runtime smoke test</title>
+<body>Running isolated Lua SWEP test…</body>
+<script type="module">
+import { loadLuaSWEP } from '../src/lua-runtime.js';
+const body = document.body;
+try {
+  const addon = { files: [{
+    path: 'lua/weapons/ci_lua_test/shared.lua',
+    data: `
+      SWEP.PrintName = "CI Lua Test Weapon"
+      SWEP.Primary = { ClipSize = 8, DefaultClip = 8, Ammo = "Pistol" }
+      function SWEP:PrimaryAttack()
+        self:EmitSound("ci_test_fire")
+        self:ShootBullet(20, 1, 0.01)
+        self:TakePrimaryAmmo(1)
+      end
+      function SWEP:SecondaryAttack()
+        self:EmitSound("ci_test_alt")
+      end
+    `
+  }] };
+  const runtime = await loadLuaSWEP(addon, 'lua/weapons/ci_lua_test');
+  const events = await runtime.invoke('PrimaryAttack');
+  const methods = runtime.metadata.methods || {};
+  if (runtime.metadata.printName !== 'CI Lua Test Weapon') throw new Error('SWEP.PrintName was not read.');
+  if (!methods.PrimaryAttack || !methods.SecondaryAttack) throw new Error('SWEP attack methods were not registered.');
+  if (!events.some(event => event.type === 'bullet' && event.damage === 20)) throw new Error('PrimaryAttack did not emit the expected bullet event.');
+  if (!events.some(event => event.type === 'sound' && event.name === 'ci_test_fire')) throw new Error('PrimaryAttack did not emit the expected sound event.');
+  runtime.dispose();
+  body.textContent = 'PASS: Lua SWEP loaded and PrimaryAttack executed in the worker sandbox.';
+  window.__LUA_TEST_RESULT__ = { ok: true };
+} catch (error) {
+  body.textContent = 'FAIL: ' + (error?.stack || error);
+  window.__LUA_TEST_RESULT__ = { ok: false, error: String(error?.stack || error) };
+}
+</script>
