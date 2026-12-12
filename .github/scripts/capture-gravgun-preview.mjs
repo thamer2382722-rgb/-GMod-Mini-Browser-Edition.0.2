@@ -45,9 +45,9 @@ try {
     return {
       handName: hand.name,
       handLocalPosition: hand.position.toArray(),
-      handWorldPosition: hand.getWorldPosition(new (window.THREE?.Vector3 || Object)()).toArray?.() || null,
+      handWorldPosition: (() => { const p = { x: 0, y: 0, z: 0 }; hand.getWorldPosition(p); return [p.x, p.y, p.z]; })(),
       weaponLocalPosition: weapon.position.toArray(),
-      weaponWorldMatrix: weapon.matrixWorld.elements
+      weaponWorldPosition: [weapon.matrixWorld.elements[12], weapon.matrixWorld.elements[13], weapon.matrixWorld.elements[14]]
     };
   });
   await writeFile('artifacts/gravgun-weapon-debug.json', JSON.stringify(weaponDebug, null, 2));
