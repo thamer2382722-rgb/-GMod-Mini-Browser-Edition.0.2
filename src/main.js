@@ -1264,7 +1264,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
          sourceMode=true;
        }catch(error){
          sourceError=error;
-         const fallbackPath=window.GModAddonAI?.handleSourceModelFailure?.(addon,item,error);
+         const fallbackPath=await window.GModAddonAI?.handleSourceModelFailure?.(addon,item,error);
          const fallbackFile=(addon.files||[]).find(entry=>entry.path===fallbackPath)||null;
          if(!fallbackFile)throw new Error('Source loader failed ('+(error.message||error)+') and AI could not find a GLB fallback.');
          setSpawnStatus('Source model failed. Hidden AI is preparing the GLB fallback…');
