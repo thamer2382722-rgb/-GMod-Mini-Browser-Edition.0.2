@@ -352,15 +352,16 @@ function isGameStarted() {
 }
 
 menuPlayButton?.addEventListener('click', () => {
+  if (!mapReady) {
+    setStartupStatus(mapError ? 'WORLD FAILED TO LOAD — REFRESH TO RETRY' : 'LOADING SANDBOX…');
+    return;
+  }
+  // Orientation locking is only permitted by some browsers after a user gesture.
   try {
     const lockPromise = screen.orientation?.lock?.('landscape');
     if (lockPromise?.catch) lockPromise.catch(() => {});
   } catch (error) { /* Optional browser feature; use the rotate prompt instead. */ }
   document.body.classList.add('game-active');
-  if (!mapReady) {
-    setStartupStatus(mapError ? 'WORLD FAILED TO LOAD — REFRESH TO RETRY' : 'LOADING SANDBOX…');
-    return;
-  }
   startupMenu?.classList.add('menu-hidden');
   document.getElementById('addons-open')?.blur();
   keys.clear();
