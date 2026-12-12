@@ -186,7 +186,7 @@ function invoke(method) {
   }
   lua.lua_settop(L, 0);
   // Clear events after each call.
-  lauxlib.luaL_dostring(L, to_luastring('__gmod_events = {}'));
+  lauxlib.luaL_dostring(L, to_luastring('for i = #__gmod_events, 1, -1 do __gmod_events[i] = nil end'));
   return { ok: true, events };
 }
 
