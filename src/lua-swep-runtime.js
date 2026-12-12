@@ -63,12 +63,7 @@ function makeFrame(){
        for key,value in pairs(SWEP or {}) do if type(value)=="function" then names[#names+1]=key end end
        table.sort(names)
        local function clean(value) return tostring(value or ""):gsub("[|\\r\\n]"," ") end
-       js.global.parent:postMessage({channel="gmod-lua-runtime",kind="ready",data={
-         name=clean(SWEP and SWEP.PrintName),category=clean(SWEP and SWEP.Category),
-         base=clean(SWEP and SWEP.Base),methods=table.concat(names,","),
-         primaryAmmo=clean(SWEP and SWEP.Primary and SWEP.Primary.Ammo),
-         clipSize=tonumber(SWEP and SWEP.Primary and SWEP.Primary.ClipSize) or -1
-       }}, "*")
+       js.global.parent:postMessage("RESULT|"..clean(SWEP and SWEP.PrintName).."|"..clean(SWEP and SWEP.Category).."|"..clean(SWEP and SWEP.Base).."|"..table.concat(names,",").."|"..clean(SWEP and SWEP.Primary and SWEP.Primary.Ammo).."|"..tostring(tonumber(SWEP and SWEP.Primary and SWEP.Primary.ClipSize) or -1), "*")
        `;
        fengari.load(report,'@gmod-report.lua')();
      }catch(error){send('run-error',String(error));}
@@ -94,7 +89,11 @@ export async function loadSWEP(scripts,options={}){
    const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',listener);};
    const listener=event=>{
     if(event.source!==frame.contentWindow||event.data?.channel!=='gmod-lua-runtime')return;
-    const {kind,data}=event.data;
+    let {kind,data}=event.data;
+    if(typeof event.data==='string'&&event.data.startsWith('RESULT|')){
+      const p=event.data.split('|');
+      kind='ready';data={name:p[1],category:p[2],base:p[3],methods:p[4],primaryAmmo:p[5],clipSize:Number(p[6])};
+    }
     if(kind==='booted'){frame.contentWindow.postMessage({channel:'gmod-lua-runtime',kind:'run',scripts},'*');return;}
     if(kind==='ready'){cleanup();resolve(data);return;}
     if(kind==='boot-error'||kind==='run-error'){cleanup();reject(new Error(String(data||'Lua runtime error')));}
