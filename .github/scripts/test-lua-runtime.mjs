@@ -15,7 +15,7 @@ try{
    'function SWEP:PrimaryAttack() self:ShootBullet(23, 1, 0.01); self:EmitSound("test.fire") end',
    'function SWEP:SecondaryAttack() self:SendWeaponAnim("ACT_VM_SECONDARYATTACK") end',
    'function SWEP:Reload() self:DefaultReload() end'
-  ].join('\\n');
+  ].join('\n');
   const addon={files:[{path:'lua/weapons/weapon_ci_test/shared.lua',data:new TextEncoder().encode(source).buffer}]};
   const runtime=await loadLuaSWEP(addon,'lua/weapons/weapon_ci_test');
   const metadata=runtime.metadata;
