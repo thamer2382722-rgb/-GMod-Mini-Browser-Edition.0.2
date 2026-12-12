@@ -13,7 +13,7 @@
   <title>GMod Mini Browser Edition — Beta v0.1</title>
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/addons.css" />
-  <link rel="stylesheet" href="./src/startup-menu.css?v=exact-image-1" />
+  <link rel="stylesheet" href="./src/startup-menu.css?v=menu-interactions-2" />
   <script type="importmap">
     {
       "imports": {
@@ -73,7 +73,32 @@
         <p id="mp-status" class="mp-status" role="status">Multiplayer setup is not connected yet. Single-player remains available.</p>
       </section>
       <div id="menu-settings-panel" hidden>
-        <div class="settings-heading">OPTIONS</div>
+        <div class="settings-heading">OPTIONS & PLAYER SUPPORT</div>
+        <label class="mp-label" for="menu-game-mode">GAME MODE</label>
+        <select id="menu-game-mode" class="mp-input">
+          <option value="sandbox">SANDBOX — AVAILABLE</option>
+          <option value="build" disabled>BUILD — COMING SOON</option>
+          <option value="prop-hunt" disabled>PROP HUNT — COMING SOON</option>
+          <option value="ttt" disabled>TROUBLE IN TERRORIST TOWN — COMING SOON</option>
+          <option value="deathmatch" disabled>DEATHMATCH — COMING SOON</option>
+        </select>
+        <p id="menu-mode-status" class="mp-description">Sandbox is currently the playable game mode. More modes will be added later.</p>
+        <div class="settings-divider"></div>
+        <div class="settings-heading">REPORT A PROBLEM</div>
+        <p class="mp-description">Tell us what went wrong. Your report is prepared on this device; it is not sent automatically.</p>
+        <label class="mp-label" for="menu-problem-type">PROBLEM TYPE</label>
+        <select id="menu-problem-type" class="mp-input">
+          <option value="Gameplay bug">Gameplay bug</option>
+          <option value="Controls or camera">Controls / camera</option>
+          <option value="Map or loading">Map / loading</option>
+          <option value="Addon or model">Addon / model</option>
+          <option value="Menu or interface">Menu / interface</option>
+          <option value="Other">Other</option>
+        </select>
+        <label class="mp-label" for="menu-problem-description">WHAT HAPPENED?</label>
+        <textarea id="menu-problem-description" class="mp-input settings-report-text" maxlength="1500" placeholder="Describe the problem and how to reproduce it…"></textarea>
+        <button id="menu-copy-report" class="mp-action" type="button">COPY PROBLEM REPORT</button>
+        <p id="menu-report-status" class="mp-status" role="status">Reports stay on your device until you share the copied text.</p>
         <p>Touch controls are enabled automatically on phones. Use the camera button in-game to switch between first-person and third-person view.</p>
         <button id="menu-settings-close" class="menu-small-button" type="button">BACK</button>
       </div>
