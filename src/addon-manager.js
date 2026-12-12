@@ -325,7 +325,7 @@ async function importGitHubItem(item,button){
       importedAt:Date.now(),enabled:false,
       sourceUrl:item.page||item.url||''
     };
-    await transact('readwrite',store=>store.put(record));
+    await transact('readwrite',store=>store.put(record));window.dispatchEvent(new CustomEvent('gmod-addon-imported',{detail:record}));
     await refreshList();
     tabs.forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='installed'));
     browsePage.hidden=true;
