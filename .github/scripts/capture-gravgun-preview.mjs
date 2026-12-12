@@ -36,6 +36,21 @@ try {
   const diagnostics = await page.evaluate(() => window.__gravgunDebug || null);
   if (!diagnostics || !diagnostics.length) throw new Error('No retarget diagnostics were exposed.');
   await writeFile('artifacts/gravgun-retarget-debug.json', JSON.stringify(diagnostics, null, 2));
+  const weaponDebug = await page.evaluate(() => {
+    const hand = window.__gravgunRightHand;
+    const weapon = window.__gravgunWeaponGroup;
+    if (!hand || !weapon) return null;
+    hand.updateWorldMatrix(true, true);
+    weapon.updateWorldMatrix(true, true);
+    return {
+      handName: hand.name,
+      handLocalPosition: hand.position.toArray(),
+      handWorldPosition: hand.getWorldPosition(new (window.THREE?.Vector3 || Object)()).toArray?.() || null,
+      weaponLocalPosition: weapon.position.toArray(),
+      weaponWorldMatrix: weapon.matrixWorld.elements
+    };
+  });
+  await writeFile('artifacts/gravgun-weapon-debug.json', JSON.stringify(weaponDebug, null, 2));
   console.log('PREVIEW PASS: ' + status);
 } finally {
   await browser.close();
