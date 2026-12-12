@@ -135,7 +135,8 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
     if (armMatches.length < 4) {
       throw new Error(
         'Only ' + armMatches.length +
-        ' GravGun arm bones matched the character rig; expected at least 4.'
+        ' GravGun arm bones matched the character rig; expected at least 4. Target GLB bones: ' +
+        (targetBoneNames.join(', ') || 'NO THREE.JS BONE OBJECTS FOUND')
       );
     }
 
