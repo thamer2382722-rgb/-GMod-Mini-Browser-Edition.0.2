@@ -192,9 +192,17 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         // Re-express the Source Engine local rotation in the glTF coordinate
         // basis. Directly copying this quaternion is incorrect because Source
         // uses Z-up while this character is Y-up.
-        const targetQuaternion = sourceBasis.clone()
+        const sourceInTargetBasis = sourceBasis.clone()
           .multiply(sourceQuaternion)
           .multiply(inverseSourceBasis)
+          .normalize();
+
+        // SMD rotations are pose rotations, while the target GLB bones have
+        // their own bind-pose orientation. Compose the converted SMD pose
+        // with that bind orientation instead of overwriting it. Replacing the
+        // bind quaternion was the reason the retargeted arms stayed distorted.
+        const targetQuaternion = rest.quaternion.clone()
+          .multiply(sourceInTargetBasis)
           .normalize();
 
         rotations.push(
