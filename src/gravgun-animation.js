@@ -289,6 +289,25 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
     const duration = Math.max(...tracks[0].times);
     const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
 
+    const firstSourcePositions = sourceWorldPositions(frames[0]);
+    clip.userData.retargetDebug = orderedEntries.map((entry) => {
+      const rest = targetRest.get(entry.boneId);
+      const childId = childBySourceId.get(entry.boneId);
+      const childRest = childId == null ? null : targetRest.get(childId);
+      const sourceStart = firstSourcePositions.get(entry.boneId);
+      const sourceEnd = childId == null ? null : firstSourcePositions.get(childId);
+      return {
+        sourceBone: entry.sourceName,
+        sourceParent: nodes.get(entry.sourceParentId)?.name || null,
+        targetBone: entry.bone.name,
+        targetParent: entry.bone.parent?.name || null,
+        sourceJoint: sourceStart?.toArray() || null,
+        sourceChildJoint: sourceEnd?.toArray() || null,
+        targetJoint: rest.worldPosition.toArray(),
+        targetChildJoint: childRest?.worldPosition.toArray() || null
+      };
+    });
+
     console.info(
       'Gravity Gun idle loaded:',
       resolved.length,
