@@ -2,24 +2,11 @@ import * as THREE from 'three';
 
 const UPPER_BODY_BONE = /(clavicle|upperarm|forearm|hand|finger)/i;
 
-// Source SMD axes (X forward, Y left, Z up) -> glTF/Three.js axes
-// (X right, Y up, Z forward). Convert rotations by changing basis rather
-// than assigning Source Euler angles directly to the GLB skeleton.
-const SOURCE_TO_GLTF = new THREE.Matrix4().set(
-  0, -1, 0, 0,
-  0, 0, 1, 0,
-  -1, 0, 0, 0,
-  0, 0, 0, 1
-);
-const GLTF_TO_SOURCE = SOURCE_TO_GLTF.clone().transpose();
-const sourceBasis = new THREE.Quaternion().setFromRotationMatrix(SOURCE_TO_GLTF);
-const inverseSourceBasis = new THREE.Quaternion().setFromRotationMatrix(GLTF_TO_SOURCE);
-
 /**
- * Convert the Source Engine SMD idle animation into Three.js tracks for the
- * character's own skeleton. The first SMD frame contains the actual
- * two-handed Gravity Gun pose; it must be applied as the base pose rather
- * than subtracted away as if it were a neutral reference frame.
+ * Build a Gravity Gun idle clip for the custom GLB skeleton.
+ * The Source SMD supplies the animation's loop timing and arm-bone identity;
+ * a rig-aware two-bone IK solver creates the actual weapon-holding pose.
+ * This avoids copying incompatible Source local rotations onto the GLB rig.
  */
 export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
   const url = options.url || './public/animations/HL2DM_Idle_Gravgun.smd';
