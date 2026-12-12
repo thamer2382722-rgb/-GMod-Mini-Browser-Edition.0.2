@@ -3,7 +3,12 @@ let runtime = null;
 
 async function getFengari() {
   if (!self.fengari) {
-    importScripts('https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js');
+    const url='https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js';
+    const response=await fetch(url,{mode:'cors',cache:'force-cache'});
+    if(!response.ok)throw new Error('Could not download Fengari browser runtime ('+response.status+').');
+    const source=await response.text();
+    const blobUrl=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    try{importScripts(blobUrl);}finally{URL.revokeObjectURL(blobUrl);}
   }
   if (!self.fengari) throw new Error('Fengari browser runtime did not initialize.');
   return self.fengari;
