@@ -24,7 +24,12 @@ async function buildRuntime(files, folder) {
     lua.lua_setglobal(L, to_luastring(name));
   }
 
-  const sourceMap = new Map(files.map(file => [String(file.path).replace(/\\/g, '/').toLowerCase(), file.source]));
+  const sourceMap = new Map();
+  for (const file of files) {
+    const normalized = String(file.path).replace(/\\/g, '/').toLowerCase();
+    sourceMap.set(normalized, file.source);
+    sourceMap.set(normalized.split('/').pop(), file.source);
+  }
   const prefix = folder.toLowerCase().replace(/\\/g, '/').replace(/\/$/, '') + '/';
   const ordered = files.filter(file => {
     const path = String(file.path).replace(/\\/g, '/').toLowerCase();
@@ -119,6 +124,14 @@ async function buildRuntime(files, folder) {
     available[method] = lua.lua_type(L, -1) === lua.LUA_TFUNCTION;
     lua.lua_settop(L, 0);
   }
+  const readNestedNumber = (tableName, parentField, fieldName) => {
+    lua.lua_getglobal(L, to_luastring(tableName));
+    lua.lua_getfield(L, -1, to_luastring(parentField));
+    lua.lua_getfield(L, -1, to_luastring(fieldName));
+    const value = lua.lua_type(L, -1) === lua.LUA_TNUMBER ? lua.lua_tonumber(L, -1) : 0;
+    lua.lua_settop(L, 0);
+    return value;
+  };
   const metadata = {
     printName: safeString(readField('SWEP','PrintName'), folder.split('/').pop().replace(/[_-]/g,' ')),
     category: safeString(readField('SWEP','Category')),
@@ -126,7 +139,8 @@ async function buildRuntime(files, folder) {
     holdType: safeString(readField('SWEP','HoldType')),
     viewModel: safeString(readField('SWEP','ViewModel')),
     worldModel: safeString(readField('SWEP','WorldModel')),
-    clipSize: Number(readField('SWEP','Primary') || 0) || 0,
+    primaryAmmo: safeString(readNestedNumber('SWEP','Primary','Ammo')),
+    clipSize: readNestedNumber('SWEP','Primary','ClipSize'),
     methods: available,
     errors
   };
