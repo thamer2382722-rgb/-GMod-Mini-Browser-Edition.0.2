@@ -47,3 +47,27 @@
 #startup-menu .mp-status{margin:12px 0 0;padding:8px;border-left:3px solid #a8c2ce;color:#d1dce1;background:#0b151b;font-size:10px;line-height:1.5}
 @media(max-width:650px){#startup-menu .menu-content{padding:18px 14px 22px}#startup-menu .menu-brand{gap:9px;margin-bottom:18px}#startup-menu .menu-mark{flex-basis:54px;width:54px;height:54px;font-size:48px}#startup-menu .menu-brand-name{padding:9px 11px;font-size:clamp(23px,7vw,31px)}#startup-menu .menu-layout{width:min(360px,100%)}#startup-menu .menu-button{min-height:44px;font-size:13px}#startup-menu .menu-play,#startup-menu .menu-play:disabled{min-height:47px}#startup-menu .menu-footer.source-menu-footer{margin-top:18px}#startup-menu .source-menu-selectors{gap:5px}#startup-menu .source-menu-selectors label{padding:6px 7px;gap:4px}#startup-menu .source-menu-selectors select{font-size:10px}}
 @media(prefers-reduced-motion:reduce){#startup-menu *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Use the user's exact screenshot as the complete menu artwork. HTML controls are invisible hit areas. */
+#startup-menu .menu-backdrop{background:#000 url("../public/XRecorder_20261212_02.jpg") center center/100% 100% no-repeat}
+#startup-menu .menu-backdrop:after{display:none}
+#startup-menu .menu-content{position:absolute;inset:0;min-height:0;width:100%;padding:0;background:none;pointer-events:none}
+#startup-menu .menu-brand{display:none!important}
+#startup-menu .menu-layout{position:static;width:auto;pointer-events:none}
+#startup-menu .menu-buttons{position:absolute;left:7.4%;top:31.5%;width:19%;height:42%;padding:0;border:0;background:transparent;box-shadow:none;display:block;pointer-events:none}
+#startup-menu .menu-button{position:absolute;left:0;width:100%;height:9.5%;min-height:0;padding:0;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:transparent!important;text-shadow:none!important;font-size:0;cursor:pointer;pointer-events:auto}
+#startup-menu .menu-button span{display:none!important}
+#startup-menu .menu-button:not(:disabled):hover,#startup-menu .menu-button:not(:disabled):focus-visible{border:0;outline:1px solid #ffffff22;background:#ffffff08!important}
+#startup-menu .menu-play,#startup-menu .menu-play:disabled{min-height:0;border:0;background:transparent!important;opacity:1}
+#startup-menu .menu-buttons #menu-play{top:0;height:10%}
+#startup-menu .menu-buttons #menu-multiplayer{top:9.5%;height:10%}
+#startup-menu .menu-buttons #menu-addons{top:27.5%;height:9.5%}
+#startup-menu .menu-buttons button:nth-of-type(5){top:37%;height:9.5%}
+#startup-menu .menu-buttons button:nth-of-type(6){top:46.5%;height:9.5%}
+#startup-menu .menu-buttons button:nth-of-type(4){top:56%;height:9.5%}
+#startup-menu .menu-buttons #menu-settings{top:69%;height:10%}
+#startup-menu .menu-buttons #menu-quit{top:87%;height:10%;margin:0}
+#startup-menu #menu-status{display:none!important}
+#startup-menu .menu-footer.source-menu-footer{display:none!important}
+#startup-menu .multiplayer-panel,#startup-menu #menu-settings-panel{position:absolute;left:7.4%;top:76%;z-index:5;pointer-events:auto}
+@media(max-aspect-ratio:1/1){#startup-menu .menu-buttons{left:6%;top:31%;width:42%;height:43%}}
