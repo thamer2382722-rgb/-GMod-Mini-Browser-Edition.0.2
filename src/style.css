@@ -188,8 +188,8 @@ canvas {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 100px;
-  height: 100px;
+  width: 164px;
+  height: 164px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -205,8 +205,9 @@ canvas {
   -webkit-tap-highlight-color: transparent;
 }
 
-#run-button:active {
-  transform: translate(-50%, -50%) scale(0.92);
+#run-button:active,
+#run-button.is-held {
+  transform: translate(-50%, -50%) scale(0.96);
   background: transparent;
   box-shadow: none;
 }
@@ -803,3 +804,9 @@ canvas {
 body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events:none}
 @media(max-width:650px){#weapon-selector{bottom:calc(68px + env(safe-area-inset-bottom));width:calc(100vw - 20px);padding:8px}.weapon-slot{padding:8px 5px;grid-template-columns:17px 27px minmax(0,1fr);gap:2px 4px}.weapon-slot-icon{font-size:21px}.weapon-slot-info strong{font-size:9px}.weapon-slot-info small{font-size:8px}}
 @media(pointer:coarse){#toolbar button:not(#camera-toggle):not(#spawn-menu-open):not(#weapon-select-open){display:none!important}#spawn-menu-open,#weapon-select-open{display:block!important;min-width:82px!important;height:42px!important;padding:0 8px!important;font-size:10px!important}}
+
+/* Oversized sprint control; keep the full icon visible and easy to press. */
+#run-button img{width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+#run-button{z-index:9;overflow:visible}
+#run-button:focus-visible{outline:3px solid #62ff91;outline-offset:4px}
+@media(max-width:420px){#run-button{width:148px;height:148px}}
