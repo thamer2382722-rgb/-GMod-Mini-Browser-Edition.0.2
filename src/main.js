@@ -132,6 +132,7 @@ let heldPhysgunProp = null;
 let physgunPrimary = false;
 let physgunHoldDistance = 5.5;
 let physgunMobileRotate = false;
+let activeWeapon = 'physgun';
 const physgunRaycaster = new THREE.Raycaster();
 const physgunNdc = new THREE.Vector2(0, 0);
 const physgunDirection = new THREE.Vector3();
@@ -679,7 +680,7 @@ function attachThirdPersonGunToHand() {
   // Align the barrel with the forward direction after correcting the model axis.
   // Rotate the world model from its upright export axis into the two-hand hold.
   thirdPersonGun.rotation.set(Math.PI / 2, 0, 0);
-  thirdPersonGun.visible = cameraMode === 'third';
+  thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
 }
 
 function addGravityGunGlow(gun) {
@@ -729,7 +730,7 @@ function loadGravityGunModels() {
       firstPersonGun.position.set(0.40, -0.36, -0.72);
       // Correct the barrel direction toward camera forward (-Z).
       firstPersonGun.rotation.set(0, Math.PI / 2, 0);
-      firstPersonGun.visible = cameraMode === 'first';
+      firstPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'first';
       camera.add(firstPersonGun);
 
       addGravityGunGlow(firstPersonGun);
@@ -1021,7 +1022,7 @@ function findPhysgunTarget() {
 }
 
 function beginPhysgunHold() {
-  if (isDead) return;
+  if (isDead || activeWeapon !== 'physgun') return;
   physgunPrimary = true;
   if (!heldPhysgunProp) {
     heldPhysgunProp = findPhysgunTarget();
@@ -1090,7 +1091,7 @@ function updatePhysgun(dt) {
     body.setAngvel({ x: av.x * 0.92, y: av.y * 0.92, z: av.z * 0.92 }, true);
   }
 
-  const active = physgunPrimary && !!heldPhysgunProp;
+  const active = activeWeapon === 'physgun' && physgunPrimary && !!heldPhysgunProp;
   physgunBeamGroup.visible = active;
   physgunImpact.visible = active;
   if (!active) return;
@@ -1451,6 +1452,61 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  addEventListener('keydown',event=>{if(event.code==='Escape'&&!spawnMenu?.classList.contains('spawn-menu-hidden'))closeSpawnMenu();});
  renderSpawnItems();
 
+// =====================================
+// GMod weapon selection: keyboard, mouse wheel and touch UI
+// =====================================
+const weaponSelector = document.getElementById('weapon-selector');
+const weaponSelectorStatus = document.getElementById('weapon-selector-status');
+const weaponSelectOpen = document.getElementById('weapon-select-open');
+const weaponSlotButtons = [...document.querySelectorAll('[data-equip-weapon]')];
+
+function refreshWeaponSelector() {
+  weaponSlotButtons.forEach(button => {
+    const selected = button.dataset.equipWeapon === activeWeapon;
+    button.classList.toggle('selected', selected);
+    const state = button.querySelector('.weapon-slot-state');
+    if (state) state.textContent = selected ? 'EQUIPPED' : 'SELECT';
+  });
+  if (weaponSelectorStatus) weaponSelectorStatus.textContent =
+    activeWeapon === 'physgun' ? 'Physics Gun equipped.' : 'Hands selected — no weapon equipped.';
+  document.body.classList.toggle('hands-equipped', activeWeapon === 'hands');
+}
+
+function selectWeapon(name) {
+  if (name !== 'physgun' && name !== 'hands') return;
+  if (activeWeapon === name) {
+    toggleWeaponSelector(false);
+    return;
+  }
+  endPhysgunHold();
+  activeWeapon = name;
+  weaponEquipProgress = 0;
+  refreshWeaponSelector();
+  toggleWeaponSelector(false);
+}
+
+function toggleWeaponSelector(force) {
+  if (!weaponSelector) return;
+  const open = typeof force === 'boolean' ? force : !weaponSelector.classList.contains('open');
+  weaponSelector.classList.toggle('open', open);
+  weaponSelector.setAttribute('aria-hidden', String(!open));
+  if (open) document.exitPointerLock?.();
+}
+
+function cycleWeapon(direction) {
+  selectWeapon(direction < 0 ? 'physgun' : 'hands');
+}
+
+weaponSelectOpen?.addEventListener('click', () => toggleWeaponSelector());
+document.getElementById('weapon-selector-close')?.addEventListener('click', () => toggleWeaponSelector(false));
+weaponSlotButtons.forEach(button => {
+  button.addEventListener('click', () => selectWeapon(button.dataset.equipWeapon));
+});
+weaponSelector?.addEventListener('click', event => {
+  if (event.target === weaponSelector) toggleWeaponSelector(false);
+});
+refreshWeaponSelector();
+
 const mobileGrabButton = document.getElementById('grab');
 if (mobileGrabButton) {
   mobileGrabButton.addEventListener('pointerdown', (event) => {
@@ -1468,7 +1524,7 @@ if (mobileGrabButton) {
 }
 document.getElementById('freeze')?.addEventListener('pointerdown', (event) => {
   event.preventDefault();
-  freezeHeldPhysgunProp();
+  if (activeWeapon === 'physgun') freezeHeldPhysgunProp();
 });
 const mobileRotateButton = document.getElementById('rotate');
 if (mobileRotateButton) {
@@ -1479,8 +1535,8 @@ if (mobileRotateButton) {
   });
 }
 renderer.domElement.addEventListener('pointerdown', (event) => {
-  if (event.button === 0) beginPhysgunHold();
-  if (event.button === 2) freezeHeldPhysgunProp();
+  if (event.button === 0 && activeWeapon === 'physgun') beginPhysgunHold();
+  if (event.button === 2 && activeWeapon === 'physgun') freezeHeldPhysgunProp();
 });
 addEventListener('pointerup', (event) => {
   if (event.button === 0) endPhysgunHold();
@@ -1488,10 +1544,16 @@ addEventListener('pointerup', (event) => {
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 addEventListener('blur', endPhysgunHold);
 addEventListener('wheel', (event) => {
-  if (!heldPhysgunProp) return;
-  physgunHoldDistance = THREE.MathUtils.clamp(
-    physgunHoldDistance + Math.sign(event.deltaY) * 0.7, 2.5, 18
-  );
+  if (heldPhysgunProp) {
+    physgunHoldDistance = THREE.MathUtils.clamp(
+      physgunHoldDistance + Math.sign(event.deltaY) * 0.7, 2.5, 18
+    );
+    return;
+  }
+  if (startupMenu && !startupMenu.classList.contains('menu-hidden')) return;
+  if (spawnMenu && !spawnMenu.classList.contains('spawn-menu-hidden')) return;
+  if (weaponSelector?.classList.contains('open')) return;
+  cycleWeapon(event.deltaY);
 }, { passive: true });
 
 setStartupStatus('LOADING MAP FILES…');
@@ -1549,7 +1611,10 @@ const keys = new Set();
 addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.code === 'KeyQ') spawnPhysgunProp();
-  if (event.code === 'KeyR') unfreezeAimedPhysgunProp();
+  if (event.code === 'KeyR' && activeWeapon === 'physgun') unfreezeAimedPhysgunProp();
+  if (event.code === 'Digit1' || event.code === 'Numpad1') selectWeapon('physgun');
+  if (event.code === 'Digit2' || event.code === 'Numpad2') selectWeapon('hands');
+  if (event.code === 'Escape' && weaponSelector?.classList.contains('open')) toggleWeaponSelector(false);
 
   if (event.code === 'Space') {
     event.preventDefault();
