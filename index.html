@@ -122,6 +122,7 @@
       <button id="camera-toggle" aria-label="Switch camera view">📷</button>
       <button id="spawn-menu-open" aria-label="Open spawn menu">SPAWN MENU</button>
       <button id="addons-open" aria-label="Open addons">ADDONS</button>
+      <button id="weapon-select-open" aria-label="Select weapon">WEAPONS</button>
     </div>
     <button id="install" hidden>INSTALL</button>
   </div>
@@ -194,6 +195,15 @@
       <div id="spawn-items" class="spawn-items" aria-live="polite"></div>
       <p id="spawn-status" class="spawn-status" role="status">Choose an item to spawn it into your world.</p>
     </div>
+  </section>
+  <section id="weapon-selector" aria-label="Weapon selection" aria-hidden="true">
+    <div class="weapon-selector-heading"><strong>WEAPON SELECTION</strong><span>1–2 / MOUSE WHEEL</span></div>
+    <div class="weapon-selector-slots">
+      <button type="button" class="weapon-slot selected" data-equip-weapon="physgun"><span class="weapon-slot-number">1</span><span class="weapon-slot-icon">⚡</span><span class="weapon-slot-info"><strong>PHYSICS GUN</strong><small>Grab · Move · Freeze props</small></span><span class="weapon-slot-state">EQUIPPED</span></button>
+      <button type="button" class="weapon-slot" data-equip-weapon="hands"><span class="weapon-slot-number">2</span><span class="weapon-slot-icon">✋</span><span class="weapon-slot-info"><strong>HANDS</strong><small>Unequip your weapon</small></span><span class="weapon-slot-state">SELECT</span></button>
+    </div>
+    <p id="weapon-selector-status">Physics Gun equipped.</p>
+    <button id="weapon-selector-close" type="button">CLOSE</button>
   </section>
   <div id="loading">Loading sandbox…</div>
   <script>
