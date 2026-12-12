@@ -39,7 +39,7 @@ export class LuaSWEP {
     if (!['PrimaryAttack','SecondaryAttack','Reload','Deploy','Holster','Think'].includes(method)) {
       throw new Error('This SWEP action is not available in the browser runtime.');
     }
-    const result = await this.request('invoke', { method }, 350);
+    const result = await this.request('invoke', { method }, 1000);
     if (!result.ok) throw new Error(result.error || 'Lua SWEP action failed.');
     return result.events || [];
   }
@@ -83,7 +83,7 @@ export async function loadLuaSWEP(addon, weaponFolder) {
   const worker = new Worker(new URL('./lua-worker.js', import.meta.url), { type: 'module' });
   const runtime = new LuaSWEP(worker, null, folder);
   try {
-    const result = await runtime.request('init', { files: sourceFiles, folder }, 2500);
+    const result = await runtime.request('init', { files: sourceFiles, folder }, 12000);
     if (!result.ok) throw new Error(result.error || 'Lua initialization failed.');
     runtime.metadata = result.metadata;
     return runtime;
