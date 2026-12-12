@@ -673,10 +673,10 @@ async function loadGravgunIdleAnimation(characterRoot) {
       }
 
       tracks.push(new THREE.VectorKeyframeTrack(
-        '.bones[' + bone.name + '].position', times, positions
+        bone.name + '.position', times, positions
       ));
       tracks.push(new THREE.QuaternionKeyframeTrack(
-        '.bones[' + bone.name + '].quaternion', times, rotations
+        bone.name + '.quaternion', times, rotations
       ));
     }
 
