@@ -127,7 +127,7 @@
         <button id="gma-import" class="addon-primary">＋ IMPORT .GMA FILE</button><input id="gma-file" type="file" accept=".gma,application/octet-stream" hidden>
         <div id="gma-status" role="status">Source Engine assets and Lua scripts may need conversion before they work in the browser.</div>
       </div>
-      <div id="addons-installed" class="addons-page" hidden><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
+      <div id="addons-installed" class="addons-page" hidden><section class="addon-ai-panel"><strong>ADDON COMPATIBILITY AI</strong><p>Scan installed addons, connect related assets, and build a browser-compatibility report.</p><button id="addon-ai-scan" type="button">SCAN & PREPARE ALL ADDONS</button><div id="addon-ai-status" role="status">Ready to inspect your installed addons.</div></section><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
       <div id="addon-ai-report" class="addon-ai-report">
         <div class="addon-ai-heading"><strong>GMod ADDON AI · AUTOFIX</strong><span>LOCAL COMPATIBILITY SCAN</span></div>
         <p>Find related files, inspect textures and materials, detect scripts and identify what needs conversion before play.</p>
@@ -183,6 +183,7 @@
   </script>
   <script type="module" src="./src/main.js"></script>
   <script type="module" src="./src/addon-manager.js"></script>
+  <script type="module" src="./src/addon-ai.js"></script>
   <script type="module" src="./src/addon-ai.js"></script>
 </body>
 </html>
