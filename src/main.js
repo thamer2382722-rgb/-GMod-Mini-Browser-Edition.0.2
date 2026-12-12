@@ -1154,12 +1154,30 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    try{
      const addons=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
      const found=[],weapons=[];
-     for(const addon of addons)for(const file of addon.files||[]){
-       const path=file.path||'',base=path.split('/').pop()||path;
-       if(/\.(glb|gltf)$/i.test(path))found.push({name:base.replace(/\.(glb|gltf)$/i,''),desc:(addon.name||'Installed addon')+' · '+path,icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
-       if(/(^|\/)lua\/weapons\//i.test(path)||(/weapon[s]?/i.test(path)&&/\.lua$/i.test(path))){
-         const weaponName=path.split('/').filter(Boolean).slice(-2,-1)[0]||base.replace(/\.lua$/i,'');
-         if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · SWEP files detected',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,filePath:path});
+     for(const addon of addons){
+       const files=addon.files||[],byPath=new Map(files.map(file=>[String(file.path||'').toLowerCase(),file]));
+       const mdls=files.filter(file=>/\.mdl$/i.test(file.path||''));
+       const glbs=files.filter(file=>/\.(glb|gltf)$/i.test(file.path||''));
+       const mdlStems=new Set(mdls.map(file=>String(file.path).replace(/\.mdl$/i,'').toLowerCase()));
+       for(const file of mdls){
+         const path=file.path||'',stem=path.replace(/\.mdl$/i,''),base=path.split('/').pop()||path;
+         const complete=byPath.has((stem+'.vvd').toLowerCase())&&(byPath.has((stem+'.dx90.vtx').toLowerCase())||byPath.has((stem+'.vtx').toLowerCase()));
+         const fallback=glbs.find(entry=>String(entry.path||'').replace(/\.(glb|gltf)$/i,'').toLowerCase()===stem.toLowerCase())||glbs[0];
+         if(complete)found.push({name:base.replace(/\.mdl$/i,''),desc:(addon.name||'Installed addon')+' · Source MDL · companion files found',icon:'🧩',kind:'addon-source-model',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
+         else if(fallback)found.push({name:base.replace(/\.mdl$/i,''),desc:(addon.name||'Installed addon')+' · MDL incomplete · AI GLB fallback ready',icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:fallback.path,sourceMdlPath:path,addonName:addon.name});
+       }
+       for(const file of glbs){
+         const path=file.path||'',stem=path.replace(/\.(glb|gltf)$/i,'').toLowerCase();
+         if(mdlStems.has(stem))continue;
+         const base=path.split('/').pop()||path;
+         found.push({name:base.replace(/\.(glb|gltf)$/i,''),desc:(addon.name||'Installed addon')+' · GLB model',icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
+       }
+       for(const file of files){
+         const path=file.path||'',base=path.split('/').pop()||path;
+         if(/(^|\/)lua\/weapons\//i.test(path)||(/weapon[s]?/i.test(path)&&/\.lua$/i.test(path))){
+           const weaponName=path.split('/').filter(Boolean).slice(-2,-1)[0]||base.replace(/\.lua$/i,'');
+           if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · SWEP files detected',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,filePath:path});
+         }
        }
      }
      addonNpcItems=found;installedAddonWeapons=weapons;
@@ -1236,11 +1254,31 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      let addon;
      try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
      finally{db.close();}
-     const file=(addon?.files||[]).find(entry=>entry.path===item.filePath);
-     if(!file?.data)throw new Error('The model file is missing from the installed addon.');
-     const bytes=file.data instanceof Blob?await file.data.arrayBuffer():file.data instanceof ArrayBuffer?file.data:file.data.buffer.slice(file.data.byteOffset,file.data.byteOffset+file.data.byteLength);
-     const gltf=await addonNpcLoader.parseAsync(bytes,'');
-     const model=gltf.scene;
+     if(!addon)throw new Error('The installed addon record could not be found.');
+     let model=null,clips=[],sourceMode=false,sourceError=null;
+     if(item.kind==='addon-source-model'){
+       try{
+         setSpawnStatus('Source loader: reading MDL, VVD and VTX directly…');
+         const sourceModule=await import('./source-addon-loader.js');
+         model=await sourceModule.loadSourceModelFromAddon(addon,item.filePath);
+         sourceMode=true;
+       }catch(error){
+         sourceError=error;
+         const fallbackPath=window.GModAddonAI?.handleSourceModelFailure?.(addon,item,error);
+         const fallbackFile=(addon.files||[]).find(entry=>entry.path===fallbackPath)||null;
+         if(!fallbackFile)throw new Error('Source loader failed ('+(error.message||error)+') and AI could not find a GLB fallback.');
+         setSpawnStatus('Source model failed. Hidden AI is preparing the GLB fallback…');
+         const bytes=fallbackFile.data instanceof Blob?await fallbackFile.data.arrayBuffer():fallbackFile.data instanceof ArrayBuffer?fallbackFile.data:fallbackFile.data.buffer.slice(fallbackFile.data.byteOffset,fallbackFile.data.byteOffset+fallbackFile.data.byteLength);
+         const gltf=await addonNpcLoader.parseAsync(bytes,'');
+         model=gltf.scene;clips=gltf.animations||[];
+       }
+     }else{
+       const file=(addon.files||[]).find(entry=>entry.path===item.filePath);
+       if(!file?.data)throw new Error('The model file is missing from the installed addon.');
+       const bytes=file.data instanceof Blob?await file.data.arrayBuffer():file.data instanceof ArrayBuffer?file.data:file.data.buffer.slice(file.data.byteOffset,file.data.byteOffset+file.data.byteLength);
+       const gltf=await addonNpcLoader.parseAsync(bytes,'');
+       model=gltf.scene;clips=gltf.animations||[];
+     }
      const appearance=prepareAddonModel(model);
      normalizeAddonModel(model,1.7);
      camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
@@ -1250,11 +1288,10 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      model.rotation.y=yaw;
      scene.add(model);
      const mixer=new THREE.AnimationMixer(model);
-     const clips=gltf.animations||[];
      const preferred=clips.find(clip=>/idle/i.test(clip.name))||clips.find(clip=>/walk|run/i.test(clip.name))||clips[0];
      if(preferred)mixer.clipAction(preferred).play();
      addonNpcActors.push({model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0});
-     setSpawnStatus('Spawned '+item.name+'. '+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':'No skeletal animation was included.')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
+     setSpawnStatus('Spawned '+item.name+'. '+(sourceMode?'Loaded directly from Source MDL/VVD/VTX. ':'')+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':(sourceMode?'Source model animations are not decoded by this loader.':'No skeletal animation was included.'))+(sourceError?' AI used the GLB fallback after Source loading failed.':'')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
    }catch(error){setSpawnStatus('NPC LOAD ERROR: '+(error.message||String(error)));}
  }
  function updateAddonNpcAI(dt){
@@ -1357,8 +1394,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      const title=document.createElement('strong');title.textContent=item.name;
      const desc=document.createElement('small');desc.textContent=item.desc;
      card.append(image,title,desc);
-     if(item.kind==='addon-npc'||item.kind==='addon-weapon'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent=item.kind==='addon-weapon'?'INSTALLED ADDON · SWEP DETECTED':'INSTALLED ADDON · GLB';card.append(tag);}
-     card.addEventListener('click',()=>item.kind==='addon-npc'?spawnAddonNpc(item):item.kind==='addon-weapon'?setSpawnStatus(item.name+' was found in '+item.addonName+'. Its Lua SWEP code needs a compatible browser implementation.'):spawnMenuItem(item));
+     if(item.kind==='addon-npc'||item.kind==='addon-source-model'||item.kind==='addon-weapon'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent=item.kind==='addon-weapon'?'INSTALLED ADDON · SWEP DETECTED':item.kind==='addon-source-model'?'SOURCE MDL · DIRECT LOAD':'INSTALLED ADDON · GLB / AI FALLBACK';card.append(tag);}
+     card.addEventListener('click',()=>item.kind==='addon-npc'||item.kind==='addon-source-model'?spawnAddonNpc(item):item.kind==='addon-weapon'?setSpawnStatus(item.name+' was found in '+item.addonName+'. Its Lua SWEP code needs a compatible browser implementation.'):spawnMenuItem(item));
      spawnItems.append(card);
    }
  }
