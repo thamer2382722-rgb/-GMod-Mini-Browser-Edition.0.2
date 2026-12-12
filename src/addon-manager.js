@@ -218,11 +218,13 @@ function buildRepositoryAddonBundle(repo,tree,branch,category,query){
   const size=unique.reduce((sum,file)=>sum+(Number(file.size)||0),0);
   const label=hasMap?'MAP':hasModel?'MODEL':hasWeapon?'WEAPON / ADDON':'ADDON';
   const title=(repo.name||repo.full_name)+' · COMPLETE '+label+' PACKAGE';
+  const previewFile=unique.find(file=>/\\.(png|jpe?g|webp|gif)$/i.test(file.path)&&/(preview|thumb|thumbnail|icon|banner|cover|workshop)/i.test(file.path))||unique.find(file=>/\\.(png|jpe?g|webp)$/i.test(file.path));
+  const previewUrl=previewFile?'https://raw.githubusercontent.com/'+repo.full_name+'/'+(branch||'main').split('/').map(encodeURIComponent).join('/')+'/'+previewFile.path.split('/').map(encodeURIComponent).join('/'):((repo.owner&&repo.owner.avatar_url)||'');
   return {
     title,modelName:repo.name||repo.full_name,repository:repo.full_name,name:unique[0].path,
     size,assets:unique.map(file=>({path:file.path,size:Number(file.size)||0})),
     branch:branch||'main',page:repo.html_url,kind:'asset-package',assetType:hasMap?'map':hasModel?'model':'addon',
-    bundleType:'complete-repository-addon',luaCount:unique.filter(f=>/\\.lua$/i.test(f.path)).length,
+    bundleType:'complete-repository-addon',ownerId:repo.owner?.id||null,ownerLogin:repo.owner?.login||repo.owner?.name||repo.full_name.split('/')[0],ownerAvatarUrl:repo.owner?.avatar_url||'',previewUrl,description:repo.description||'',stars:repo.stargazers_count||0,updatedAt:repo.updated_at||'',luaCount:unique.filter(f=>/\\.lua$/i.test(f.path)).length,
     weaponScripts:unique.filter(f=>/\\.lua$/i.test(f.path)&&/(^|\\/)lua\\/weapons\\//i.test(f.path)).length
   };
 }
@@ -290,8 +292,8 @@ async function importGitHubItem(item,button){
     const record={
       id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),
       name:baseName.replace(/\\.[^.]+$/,'')||'Imported GitHub files',
-      description:'Imported from public GitHub repository '+item.repository+'. Original file paths are preserved.',
-      author:item.repository,
+      description:'Imported from public GitHub repository '+item.repository+'. Original file paths are preserved. Creator: '+(item.ownerLogin||item.repository.split('/')[0])+'; GitHub owner ID: '+(item.ownerId??'unknown')+'.',
+      author:item.ownerLogin||item.repository,ownerId:item.ownerId||null,ownerAvatarUrl:item.ownerAvatarUrl||'',previewUrl:item.previewUrl||'',repository:item.repository,
       sourceName:'GitHub · '+item.repository,
       version:1,addonVersion:1,steamId:'0',required:[],
       total,fileCount:importedFiles.length,files:importedFiles,
@@ -319,12 +321,17 @@ function renderGitHubResults(items){
   }
   for(const item of items){
     const card=document.createElement('article');card.className='workshop-result github-gma-result';
+    const image=document.createElement('img');image.className='workshop-preview github-workshop-preview';image.src=item.previewUrl||item.ownerAvatarUrl||'';image.alt=(item.title||'Workshop item')+' preview';image.loading='lazy';image.referrerPolicy='no-referrer';image.onerror=()=>{if(item.ownerAvatarUrl&&image.src!==item.ownerAvatarUrl)image.src=item.ownerAvatarUrl;else image.hidden=true;};if(image.src)card.append(image);
     const details=document.createElement('div');details.className='workshop-result-details';
     const title=document.createElement('strong');title.textContent=item.title||item.name;
     const group=GITHUB_EXTENSIONS[githubExtension(item.name)]||'file';
     const meta=document.createElement('small');
     meta.textContent=item.repository+' · COMPLETE '+String(item.assetType||group).toUpperCase()+' PACKAGE · '+item.assets.length+' files · '+(item.luaCount||0)+' Lua · '+(item.weaponScripts||0)+' SWEP'+(item.size?' · '+(item.size/1024/1024).toFixed(2)+' MB':'');
     details.append(title,meta);
+    const description=document.createElement('small');description.className='github-workshop-description';description.textContent=item.description||'Community addon package from GitHub.';details.append(description);
+    const owner=document.createElement('div');owner.className='github-workshop-owner';
+    if(item.ownerAvatarUrl){const avatar=document.createElement('img');avatar.src=item.ownerAvatarUrl;avatar.alt='';avatar.loading='lazy';owner.append(avatar);}
+    const ownerText=document.createElement('small');ownerText.textContent='CREATOR: '+(item.ownerLogin||item.repository.split('/')[0])+' · OWNER ID: '+(item.ownerId??'not provided')+' · ★ '+(item.stars||0);owner.append(ownerText);details.append(owner);
     const actions=document.createElement('div');actions.className='workshop-result-actions';
     const view=document.createElement('a');view.href=item.page;view.target='_blank';view.rel='noopener noreferrer';view.textContent='VIEW SOURCE';view.className='github-gma-link';
     if(item.kind==='asset-package'){
