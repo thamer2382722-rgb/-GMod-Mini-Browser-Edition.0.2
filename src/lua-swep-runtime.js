@@ -19,6 +19,16 @@ function makeFrame(){
  local js = require("js")
  local SWEP = { Primary = {}, Secondary = {} }
  _G.SWEP = SWEP
+ SWEP.EmitSound=function() end
+ SWEP.SendWeaponAnim=function() end
+ SWEP.SetHoldType=function() end
+ SWEP.SetNextPrimaryFire=function() end
+ SWEP.SetNextSecondaryFire=function() end
+ SWEP.TakePrimaryAmmo=function(self,count) self._clip=math.max(0,(self._clip or self.Primary.ClipSize or 0)-(count or 1)) end
+ SWEP.Clip1=function(self) return self._clip or self.Primary.ClipSize or 0 end
+ SWEP.SetClip1=function(self,value) self._clip=value end
+ SWEP.GetOwner=function() return nil end
+ SWEP.ShootBullet=function() print("ShootBullet requested; browser projectile adapter is not connected yet.") end
  _G.CLIENT = false
  _G.SERVER = true
  _G.AddCSLuaFile = function() end
@@ -49,7 +59,13 @@ function makeFrame(){
  `;
  try{fengari.load(boot,'@gmod-compat.lua')();}catch(error){send('boot-error',String(error));return;}
  window.addEventListener('message',function(event){
-   if(event.source!==parent||!event.data||event.data.channel!=='gmod-lua-runtime')return;
+   if(event.source!==parent)return;
+   if(typeof event.data==='string'&&event.data.startsWith('RESULT|')){
+     const p=event.data.split('|');
+     send('ready',{name:p[1]||'',category:p[2]||'',base:p[3]||'',methods:p[4]||'',primaryAmmo:p[5]||'',clipSize:Number(p[6]||-1)});
+     return;
+   }
+   if(!event.data||event.data.channel!=='gmod-lua-runtime')return;
    const message=event.data;
    if(message.kind==='run'){
      try{
