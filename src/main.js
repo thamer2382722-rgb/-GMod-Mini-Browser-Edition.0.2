@@ -1613,7 +1613,7 @@ if (mobileGrabButton) {
     event.preventDefault();
     mobileGrabButton.setPointerCapture(event.pointerId);
     if (activeAddonSWEP && activeWeapon === activeAddonSWEP.id) {
-      activeAddonSWEP.runtime.invoke('PrimaryAttack').catch(error => setSpawnStatus('SWEP FIRE ERROR: ' + (error?.message || error)));
+      activeAddonSWEP.runtime.invoke('PrimaryAttack').then(applyLuaWeaponEvents).catch(error => setSpawnStatus('SWEP FIRE ERROR: ' + (error?.message || error)));
     } else beginPhysgunHold();
   });
   const releaseGrab = (event) => {
@@ -1626,6 +1626,7 @@ if (mobileGrabButton) {
 }
 document.getElementById('freeze')?.addEventListener('pointerdown', (event) => {
   event.preventDefault();
+  if(activeAddonSWEP&&activeWeapon===activeAddonSWEP.id){activeAddonSWEP.runtime.invoke('SecondaryAttack').then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP SECONDARY ERROR: '+error.message));return;}
   if (activeWeapon === 'physgun') freezeHeldPhysgunProp();
 });
 const mobileRotateButton = document.getElementById('rotate');
@@ -1719,6 +1720,7 @@ addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.code === 'KeyQ') spawnPhysgunProp();
   if (event.code === 'KeyR' && activeWeapon === 'physgun') unfreezeAimedPhysgunProp();
+  if (event.code === 'KeyR' && activeAddonSWEP && activeWeapon === activeAddonSWEP.id) activeAddonSWEP.runtime.invoke('Reload').then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP RELOAD ERROR: '+error.message));
   if (event.code === 'Digit1' || event.code === 'Numpad1') selectWeapon('physgun');
   if (event.code === 'Digit2' || event.code === 'Numpad2') selectWeapon('hands');
   if (event.code === 'Escape' && weaponSelector?.classList.contains('open')) toggleWeaponSelector(false);
