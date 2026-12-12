@@ -1117,6 +1117,59 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
    finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
  }
+ function makeAddonFallbackTexture(){
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#9b9b9b';ctx.fillRect(0,0,128,128);
+   for(let y=0;y<128;y+=16)for(let x=0;x<128;x+=16){
+     const n=125+Math.floor(Math.random()*35);
+     ctx.fillStyle='rgb('+n+','+n+','+n+')';ctx.fillRect(x,y,16,16);
+   }
+   const texture=new THREE.CanvasTexture(canvas);
+   texture.colorSpace=THREE.SRGBColorSpace;
+   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+   texture.repeat.set(2,2);
+   return texture;
+ }
+ function prepareAddonModel(model){
+   const fallback=makeAddonFallbackTexture();
+   let meshCount=0,materialCount=0,missingTextureCount=0;
+   model.traverse(object=>{
+     if(!object.isMesh)return;
+     meshCount++;object.castShadow=true;object.receiveShadow=true;
+     const materials=Array.isArray(object.material)?object.material:[object.material];
+     const prepared=materials.map(material=>{
+       if(!material){material=new THREE.MeshStandardMaterial({color:0xb8b8b8});}
+       materialCount++;
+       if(!material.map){material.map=fallback;material.color?.set(0xffffff);material.needsUpdate=true;missingTextureCount++;}
+       if(!material.isMeshStandardMaterial&&!material.isMeshPhysicalMaterial){
+         const converted=new THREE.MeshStandardMaterial({color:material.color?.clone?.()||new THREE.Color(0xb8b8b8),map:material.map||fallback,transparent:!!material.transparent,opacity:material.opacity??1,roughness:.82,metalness:0,side:material.side??THREE.FrontSide});
+         material=converted;
+       }
+       if(material.map)material.map.colorSpace=THREE.SRGBColorSpace;
+       material.roughness=Math.max(.65,material.roughness??.8);
+       return material;
+     });
+     object.material=Array.isArray(object.material)?prepared:prepared[0];
+   });
+   return {meshCount,materialCount,missingTextureCount};
+ }
+ function normalizeAddonModel(model,targetHeight=1.7){
+   model.updateMatrixWorld(true);
+   let box=new THREE.Box3().setFromObject(model);
+   let size=box.getSize(new THREE.Vector3());
+   const largest=Math.max(size.x,size.y,size.z);
+   if(Number.isFinite(largest)&&largest>0){
+     const dimension=size.y>largest*.12?size.y:largest;
+     const scale=targetHeight/dimension;
+     model.scale.multiplyScalar(Math.min(1000,Math.max(.0001,scale)));
+   }
+   model.updateMatrixWorld(true);
+   box.setFromObject(model);
+   model.position.y-=box.min.y;
+   model.updateMatrixWorld(true);
+   return new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+ }
  async function spawnAddonNpc(item){
    try{
      setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
@@ -1130,21 +1183,20 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      const bytes=await file.blob.arrayBuffer();
      const gltf=await addonNpcLoader.parseAsync(bytes,'');
      const model=gltf.scene;
-     model.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+     const appearance=prepareAddonModel(model);
+     normalizeAddonModel(model,1.7);
      camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
-     model.position.copy(camera.position).addScaledVector(physgunDirection,4.5);
-     model.position.y=Math.max(.1,model.position.y);
+     const forward=new THREE.Vector3(physgunDirection.x,0,physgunDirection.z).normalize();
+     model.position.copy(camera.position).addScaledVector(forward,4.5);
+     model.position.y=player.position.y;
      model.rotation.y=yaw;
      scene.add(model);
      const mixer=new THREE.AnimationMixer(model);
      const clips=gltf.animations||[];
      const preferred=clips.find(clip=>/idle/i.test(clip.name))||clips.find(clip=>/walk|run/i.test(clip.name))||clips[0];
      if(preferred)mixer.clipAction(preferred).play();
-     const box=new THREE.Box3().setFromObject(model);
-     const height=box.max.y-box.min.y;
-     if(height>0&&height<100)model.scale.multiplyScalar(Math.min(2,Math.max(.5,1.7/height)));
      addonNpcActors.push({model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0});
-     setSpawnStatus('Spawned '+item.name+'. '+(clips.length?'Found '+clips.length+' animation clip(s). ':'No animation clips were included. ')+'AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
+     setSpawnStatus('Spawned '+item.name+' at standard size. '+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':'No rigged animation was included; this model cannot perform real skeletal animation yet.')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
    }catch(error){setSpawnStatus('NPC LOAD ERROR: '+(error.message||String(error)));}
  }
  function updateAddonNpcAI(dt){
