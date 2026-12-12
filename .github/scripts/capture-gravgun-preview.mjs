@@ -24,7 +24,8 @@ try {
     return panel && panel.dataset.state !== 'loading';
   }, undefined, { timeout: 90000 });
 
-  await page.waitForTimeout(2200);
+  await page.waitForFunction(() => window.__gravgunWeaponReady === true, undefined, { timeout: 30000 });
+  await page.waitForTimeout(700);
   const state = await page.locator('#panel').getAttribute('data-state');
   const status = await page.locator('#preview-status').textContent();
 
