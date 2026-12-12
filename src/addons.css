@@ -118,3 +118,20 @@
 #addon-ai-scan{width:100%;min-height:42px;border:1px solid #78ffa2;border-radius:8px;background:linear-gradient(135deg,#a0ffc0,#42d879);color:#092416;font-size:11px;font-weight:900}
 #addon-ai-scan:disabled{opacity:.6}
 #addon-ai-status{margin-top:10px;padding:10px;border-radius:8px;background:#081711;color:#b8d8c4;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+
+/* GitHub community workshop cards */
+.github-gma-result { grid-template-columns:88px minmax(0,1fr);align-items:center; }
+.github-gma-result .github-workshop-preview { width:88px;height:88px;object-fit:cover;border:1px solid #38556b;border-radius:8px;background:#132638; }
+.github-gma-result .workshop-result-details { min-width:0; }
+.github-gma-result .workshop-result-details strong { font-size:13px;line-height:1.35; }
+.github-gma-result .github-workshop-description { color:#b6c9d8;font-size:10px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
+.github-workshop-owner { display:flex;align-items:center;gap:6px;min-width:0; }
+.github-workshop-owner img { width:20px;height:20px;object-fit:cover;border-radius:50%;border:1px solid #526f84; }
+.github-workshop-owner small { color:#8fa9be;font-size:9px;overflow-wrap:anywhere; }
+.github-gma-result .workshop-result-actions { grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px; }
+.github-gma-result .workshop-result-actions a,.github-gma-result .workshop-result-actions button { flex:1 1 110px;min-height:36px; }
+@media(min-width:520px) {
+ .github-gma-result { grid-template-columns:120px minmax(0,1fr); }
+ .github-gma-result .github-workshop-preview { width:120px;height:90px; }
+ .github-gma-result .workshop-result-actions { grid-column:1/-1; }
+}
