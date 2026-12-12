@@ -1086,7 +1086,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  const spawnNpcAi=document.getElementById('spawn-npc-ai');
  const spawnAddonRefresh=document.getElementById('spawn-addon-refresh');
  const addonNpcActors=[];
- let addonNpcItems=[];\n let installedAddonWeapons=[];
+ let addonNpcItems=[];
+ let installedAddonWeapons=[];
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
    const request=indexedDB.open('gmod-mini-addons',1);
