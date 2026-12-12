@@ -1193,8 +1193,13 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    ],
    effects:[
      {name:'Energy Burst',desc:'Play a short visual effect',icon:'✨',kind:'effect',color:0x59caff},
-     {name:'Smoke Puff',desc:'Create a short smoke effect',icon:'💨',kind:'smoke',color:0x9caab5}
-   ]
+     {name:'Smoke Puff',desc:'Create a short visual effect',icon:'💨',kind:'smoke',color:0x9caab5}
+   ],
+   tools:[{name:'Physics Gun',desc:'Grab, move and freeze physics props',icon:'🔫',kind:'tool',color:0x258bff},{name:'Tool Gun',desc:'Tool modes are not implemented yet',icon:'🛠️',kind:'unavailable',color:0x62a6c9}],
+   utilities:[{name:'Cleanup Props',desc:'Remove spawned physics props',icon:'🧹',kind:'cleanup',color:0x8bb8d8},{name:'Undo Last Spawn',desc:'Undo support is coming next',icon:'↶',kind:'unavailable',color:0x8bb8d8}],
+   postprocess:[{name:'Color Correction',desc:'Post-processing controls coming soon',icon:'🎨',kind:'unavailable',color:0xb48cff},{name:'Bloom',desc:'Post-processing controls coming soon',icon:'✨',kind:'unavailable',color:0xb48cff},{name:'Motion Blur',desc:'Post-processing controls coming soon',icon:'💨',kind:'unavailable',color:0xb48cff}],
+   dupes:[{name:'Duplication Tool',desc:'Paste and save contraptions coming soon',icon:'📋',kind:'unavailable',color:0x9aa8b5}],
+   saves:[{name:'Saved Games',desc:'Save and load support coming soon',icon:'💾',kind:'unavailable',color:0x9aa8b5}]
  };
  function spawnPreview(item){
    const hex='#'+Number(item.color).toString(16).padStart(6,'0');
@@ -1296,6 +1301,9 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(item.kind.startsWith('prop-')){spawnMenuProp(item.kind,item.color);return;}
    if(item.kind==='map'){setSpawnStatus('gm_flatgrass is already loaded. Additional map loading needs converted map assets and a map-switch loader.');return;}
    if(item.kind==='weapon'){setSpawnStatus('The Physics Gun is already equipped. More weapon models and weapon behaviour are not installed yet.');return;}
+   if(item.kind==='tool'){setSpawnStatus('Use the Physics Gun for grabbing and freezing props.');return;}
+   if(item.kind==='cleanup'){for(const prop of physgunProps){scene.remove(prop.mesh);try{ragdollWorld.removeRigidBody(prop.body);}catch{}}physgunProps.length=0;setSpawnStatus('Cleaned up spawned physics props.');return;}
+   if(item.kind==='unavailable'){setSpawnStatus(item.desc);return;}
    if(item.kind==='vehicle'){
      const group=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(1.8,.55,2.8),new THREE.MeshStandardMaterial({color:item.color,metalness:.35,roughness:.5}));
      body.position.y=.65;group.add(body);
