@@ -107,8 +107,10 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
 
     const boneByName = new Map();
     const boneByCanonicalName = new Map();
+    const targetBoneNames = [];
     characterRoot.traverse((object) => {
       if (!object.isBone) return;
+      targetBoneNames.push(object.name);
       boneByName.set(object.name, object);
       const key = canonicalBoneName(object.name);
       if (!boneByCanonicalName.has(key)) boneByCanonicalName.set(key, object);
