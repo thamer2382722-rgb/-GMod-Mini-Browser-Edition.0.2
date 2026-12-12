@@ -152,7 +152,19 @@ async function prepareAddonSilently(addon){
   note:'Automatic background inspection. Lua is stored as source and never executed. Source MDL conversion requires a Source model decoder; this browser build does not yet contain one.'};
  await savePreparedBundle(addon,bundle);
 }
-window.GModAddonAI={prepareAddon:prepareAddonSilently};
+async function handleSourceModelFailure(addon,item,error){
+ const files=addon?.files||[];
+ const stem=String(item?.filePath||'').replace(/\\.mdl$/i,'').toLowerCase();
+ const candidates=files.filter(file=>/\\.(glb|gltf)$/i.test(file.path||''));
+ const exact=candidates.find(file=>String(file.path).replace(/\\.(glb|gltf)$/i,'').toLowerCase()===stem);
+ const fallback=exact||((candidates.length===1)?candidates[0]:null);
+ const compatibility=addon.weaponCompatibility||{version:2,preparedAt:Date.now(),weapons:[],scripts:[]};
+ compatibility.modelConversion={...(compatibility.modelConversion||{}),status:fallback?'source-loader-failed-glb-fallback':'source-loader-failed-no-fallback',lastFailure:String(error?.message||error||'Unknown Source loader error').slice(0,500),failedModel:item?.filePath||'',fallbackPath:fallback?.path||null,checkedAt:Date.now()};
+ compatibility.note='Source MDL direct loading was attempted first. The hidden compatibility AI selected a GLB fallback when a matching or unambiguous GLB was available. Lua source remains stored but never executed.';
+ await savePreparedBundle(addon,compatibility);
+ return fallback?.path||null;
+}
+window.GModAddonAI={prepareAddon:prepareAddonSilently,handleSourceModelFailure};
 window.addEventListener('gmod-addon-imported',event=>{prepareAddonSilently(event.detail).catch(error=>console.warn('Background addon preparation failed:',error));});
 async function prepareExistingAddonsSilently(){try{for(const addon of await readAddons())await prepareAddonSilently(addon);}catch(error){console.warn('Background addon preparation skipped:',error);}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',prepareExistingAddonsSilently,{once:true});else prepareExistingAddonsSilently();
