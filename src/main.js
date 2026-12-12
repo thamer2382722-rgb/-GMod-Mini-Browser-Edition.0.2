@@ -1570,8 +1570,13 @@ function refreshWeaponSelector() {
   if (weaponSelectorStatus) weaponSelectorStatus.textContent =
     activeWeapon === 'physgun' ? 'Physics Gun equipped.' : activeWeapon === 'hands' ? 'Hands selected — no weapon equipped.' : (activeAddonSWEP?.name||'Addon SWEP')+' equipped. Lua methods run in the isolated runtime.';
   document.body.classList.toggle('hands-equipped', activeWeapon === 'hands');
-  const touchAction = document.getElementById('grab');
-  if (touchAction) touchAction.textContent = activeAddonSWEP && activeWeapon === activeAddonSWEP.id ? 'FIRE' : 'GRAB';
+  const addonEquipped=Boolean(activeAddonSWEP&&activeWeapon===activeAddonSWEP.id);
+  const touchAction=document.getElementById('grab');
+  const secondaryAction=document.getElementById('freeze');
+  const reloadAction=document.getElementById('rotate');
+  if(touchAction)touchAction.textContent=addonEquipped?'FIRE':'GRAB';
+  if(secondaryAction)secondaryAction.textContent=addonEquipped?'SECONDARY':'FREEZE';
+  if(reloadAction){reloadAction.textContent=addonEquipped?'RELOAD':'ROTATE';reloadAction.setAttribute('aria-label',addonEquipped?'Reload weapon':'Rotate held prop');reloadAction.setAttribute('aria-pressed',addonEquipped?'false':String(physgunMobileRotate));reloadAction.classList.toggle('is-active',!addonEquipped&&physgunMobileRotate);}
 }
 
 function selectWeapon(name) {
@@ -1634,6 +1639,10 @@ document.getElementById('freeze')?.addEventListener('pointerdown', (event) => {
 const mobileRotateButton = document.getElementById('rotate');
 if (mobileRotateButton) {
   mobileRotateButton.addEventListener('click', () => {
+    if(activeAddonSWEP&&activeWeapon===activeAddonSWEP.id){
+      activeAddonSWEP.runtime.invoke('Reload').then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP RELOAD ERROR: '+error.message));
+      return;
+    }
     physgunMobileRotate = !physgunMobileRotate;
     mobileRotateButton.setAttribute('aria-pressed', String(physgunMobileRotate));
     mobileRotateButton.classList.toggle('is-active', physgunMobileRotate);
