@@ -301,7 +301,82 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
 
     const leftArm = makeArmTracks('left', leftUpper, leftLower, leftHand, 1);
     const rightArm = makeArmTracks('right', rightUpper, rightLower, rightHand, -1);
-    const tracks = [...leftArm.tracks, ...rightArm.tracks];
+
+    // Add a restrained full-body idle while keeping the Gravity Gun grip stable.
+    // All rotations are offsets from the captured GLB bind pose, not Source
+    // local rotations, because the two skeletons use different joint axes.
+    const makeBodyRotationTrack = (bone, axis, amplitude, phaseOffset = 0) => {
+      if (!bone) return null;
+      const rest = bindPose.get(bone.uuid);
+      if (!rest) return null;
+
+      const localAxis = new THREE.Vector3(axis[0], axis[1], axis[2]).normalize();
+      const times = [];
+      const values = [];
+
+      for (const frame of frames) {
+        const phase = ((frame.time - frames[0].time) /
+          Math.max(1, frames[frames.length - 1].time - frames[0].time)) *
+          Math.PI * 2;
+        const angle = Math.sin(phase + phaseOffset) * amplitude;
+        const offset = new THREE.Quaternion().setFromAxisAngle(localAxis, angle);
+        const rotation = rest.quaternion.clone().multiply(offset).normalize();
+
+        times.push((frame.time - frames[0].time) / 30);
+        values.push(rotation.x, rotation.y, rotation.z, rotation.w);
+      }
+
+      return new THREE.QuaternionKeyframeTrack(
+        bone.name + '.quaternion',
+        times,
+        values
+      );
+    };
+
+    const makeHipBobTrack = (bone) => {
+      if (!bone) return null;
+      const rest = bindPose.get(bone.uuid);
+      if (!rest) return null;
+
+      const times = [];
+      const values = [];
+      for (const frame of frames) {
+        const phase = ((frame.time - frames[0].time) /
+          Math.max(1, frames[frames.length - 1].time - frames[0].time)) *
+          Math.PI * 2;
+        times.push((frame.time - frames[0].time) / 30);
+        values.push(
+          rest.position.x,
+          rest.position.y + Math.sin(phase * 2) * 0.006,
+          rest.position.z
+        );
+      }
+
+      return new THREE.VectorKeyframeTrack(
+        bone.name + '.position',
+        times,
+        values
+      );
+    };
+
+    const bodyTracks = [
+      makeBodyRotationTrack(getBone('hips'), [0, 0, 1], 0.012),
+      makeBodyRotationTrack(getBone('spine'), [1, 0, 0], 0.018),
+      makeBodyRotationTrack(getBone('spine1'), [1, 0, 0], 0.014, 0.18),
+      makeBodyRotationTrack(chest, [1, 0, 0], 0.012, 0.3),
+      makeBodyRotationTrack(getBone('neck'), [0, 0, 1], 0.008, Math.PI),
+      makeBodyRotationTrack(getBone('head'), [0, 1, 0], 0.009, Math.PI),
+      // Small alternating weight shifts; feet remain almost planted.
+      makeBodyRotationTrack(getBone('leftupleg'), [1, 0, 0], 0.018),
+      makeBodyRotationTrack(getBone('rightupleg'), [1, 0, 0], 0.018, Math.PI),
+      makeBodyRotationTrack(getBone('leftleg'), [1, 0, 0], 0.012, 0.25),
+      makeBodyRotationTrack(getBone('rightleg'), [1, 0, 0], 0.012, Math.PI + 0.25),
+      makeBodyRotationTrack(getBone('leftfoot'), [1, 0, 0], 0.006, Math.PI),
+      makeBodyRotationTrack(getBone('rightfoot'), [1, 0, 0], 0.006),
+      makeHipBobTrack(getBone('hips'))
+    ].filter(Boolean);
+
+    const tracks = [...leftArm.tracks, ...rightArm.tracks, ...bodyTracks];
 
     if (tracks.length < 4) {
       throw new Error('The character rig did not produce both GravGun arm tracks.');
