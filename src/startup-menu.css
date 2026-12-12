@@ -212,3 +212,36 @@
   .menu-button {min-height:34px;}
   .menu-feature {min-height:230px;}
 }
+
+
+
+/* Actual Garry's Mod Flatgrass screenshots: rotate the menu backdrop like GMod's own background slideshow. */
+@keyframes gmodMenuPhotoCycle {
+  0%,30% {
+    background-image:linear-gradient(90deg,rgba(8,15,21,.91) 0%,rgba(8,15,21,.74) 38%,rgba(8,15,21,.23) 100%),url("https://images.steamusercontent.com/ugc/849219407485445794/547AEBCCF3BCC3280CF8FD26AE7A699D3CE75CC0/");
+  }
+  34%,63% {
+    background-image:linear-gradient(90deg,rgba(8,15,21,.91) 0%,rgba(8,15,21,.74) 38%,rgba(8,15,21,.23) 100%),url("https://images.steamusercontent.com/ugc/849219407485449240/D6A9988AEB007C9108E16403EEFDAD4CF8548A51/");
+  }
+  67%,96% {
+    background-image:linear-gradient(90deg,rgba(8,15,21,.91) 0%,rgba(8,15,21,.74) 38%,rgba(8,15,21,.23) 100%),url("https://images.steamusercontent.com/ugc/849219407485452368/A5C59109D093F0B4162696B3EF27622636C7FB53/");
+  }
+  100% {
+    background-image:linear-gradient(90deg,rgba(8,15,21,.91) 0%,rgba(8,15,21,.74) 38%,rgba(8,15,21,.23) 100%),url("https://images.steamusercontent.com/ugc/849219407485445794/547AEBCCF3BCC3280CF8FD26AE7A699D3CE75CC0/");
+  }
+}
+.menu-backdrop {
+  background-color:#14222c;
+  background-size:cover;
+  background-position:center;
+  background-repeat:no-repeat;
+  animation:gmodMenuPhotoCycle 42s infinite;
+}
+.menu-backdrop::before {
+  opacity:.12;
+  background:linear-gradient(0deg,rgba(5,11,16,.34),transparent 45%,rgba(5,11,16,.18));
+}
+.menu-backdrop::after {opacity:0;}
+@media(prefers-reduced-motion:reduce) {
+  .menu-backdrop {animation:none;background-image:linear-gradient(90deg,rgba(8,15,21,.91),rgba(8,15,21,.23)),url("https://images.steamusercontent.com/ugc/849219407485445794/547AEBCCF3BCC3280CF8FD26AE7A699D3CE75CC0/");}
+}
