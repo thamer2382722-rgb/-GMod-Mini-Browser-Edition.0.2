@@ -1612,11 +1612,13 @@ if (mobileGrabButton) {
   mobileGrabButton.addEventListener('pointerdown', (event) => {
     event.preventDefault();
     mobileGrabButton.setPointerCapture(event.pointerId);
-    beginPhysgunHold();
+    if (activeAddonSWEP && activeWeapon === activeAddonSWEP.id) {
+      activeAddonSWEP.runtime.invoke('PrimaryAttack').catch(error => setSpawnStatus('SWEP FIRE ERROR: ' + (error?.message || error)));
+    } else beginPhysgunHold();
   });
   const releaseGrab = (event) => {
     event.preventDefault();
-    endPhysgunHold();
+    if (!(activeAddonSWEP && activeWeapon === activeAddonSWEP.id)) endPhysgunHold();
   };
   mobileGrabButton.addEventListener('pointerup', releaseGrab);
   mobileGrabButton.addEventListener('pointercancel', releaseGrab);
