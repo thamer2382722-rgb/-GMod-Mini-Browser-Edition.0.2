@@ -154,13 +154,13 @@ canvas {
   pointer-events: none;
 }
 
-/* Invisible joystick touch area, enlarged by about 15% */
+/* Larger invisible joystick touch area; movement remains fully functional. */
 #move-pad {
   position: absolute;
   left: 22px;
   bottom: 28px;
-  width: 152px;
-  height: 152px;
+  width: 180px;
+  height: 180px;
   border-radius: 50%;
   background: transparent;
   border: none;
@@ -168,48 +168,54 @@ canvas {
   touch-action: none;
 }
 
-/* Invisible joystick stick */
+/* Invisible moving joystick knob stays above the run icon. */
 #stick {
   position: absolute;
-  left: 53px;
-  top: 53px;
-  width: 46px;
-  height: 46px;
+  left: 60px;
+  top: 60px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   background: transparent;
   border: none;
   opacity: 0;
   pointer-events: none;
+  z-index: 2;
 }
 
-/* Running icon at the center of the invisible joystick */
+/* Run icon is a background layer: touches pass through to the joystick. */
 #run-button {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
-  width: 164px;
-  height: 164px;
+  width: 104px;
+  height: 104px;
   padding: 0;
   display: grid;
   place-items: center;
+  transform: translate(-50%, -50%);
   border: none;
   border-radius: 50%;
   background: transparent;
   box-shadow: none;
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
+  pointer-events: none;
+  z-index: 1;
+  transition: filter 0.12s ease, opacity 0.12s ease;
 }
 
-#run-button:active,
+#run-button img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 #run-button.is-held {
-  transform: translate(-50%, -50%) scale(0.96);
-  background: transparent;
-  box-shadow: none;
+  filter: brightness(1.35) drop-shadow(0 0 9px #62ff91);
+  opacity: 1;
 }
 
 #look-pad {
