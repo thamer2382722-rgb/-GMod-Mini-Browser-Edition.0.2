@@ -37,6 +37,8 @@ jobs:
           done
           cat /tmp/gravgun-preview-server.log
           exit 1
+      - name: Verify sandboxed Lua SWEP execution
+        run: node .github/scripts/test-lua-runtime.mjs
       - name: Render and verify the GravGun idle preview
         run: node .github/scripts/capture-gravgun-preview.mjs
       - name: Upload preview screenshot
