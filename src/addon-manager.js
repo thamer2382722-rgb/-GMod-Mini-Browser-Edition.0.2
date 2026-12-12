@@ -231,28 +231,53 @@ function buildRepositoryAddonBundle(repo,tree,branch,category,query){
 async function searchGitHubFiles(){
   const query=workshopInput?.value.trim().slice(0,80)||'';
   if(workshopSearchButton)workshopSearchButton.disabled=true;
-  setWorkshopStatus('Finding Garry\\'s Mod repositories…');
+  const cacheKey='gmod-github-workshop-v2:'+((githubCategory?.value||'all')+':'+query.toLowerCase());
+  try{
+    const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+    if(cached&&Date.now()-cached.savedAt<6*60*60*1000&&Array.isArray(cached.results)){
+      renderGitHubResults(cached.results);
+      const luaTotal=cached.results.reduce((sum,item)=>sum+(item.luaCount||0),0);
+      const swepTotal=cached.results.reduce((sum,item)=>sum+(item.weaponScripts||0),0);
+      setWorkshopStatus('Loaded '+cached.results.length+' cached complete package(s) · '+luaTotal+' Lua · '+swepTotal+' SWEP. Cached results avoid extra GitHub API requests.');
+      if(workshopSearchButton)workshopSearchButton.disabled=false;
+      return;
+    }
+  }catch{}
+  setWorkshopStatus('Checking GitHub API limits and searching…');
   if(workshopResults)workshopResults.replaceChildren();
   try{
     const category=githubCategory?.value||'all';
     const repoTerms={maps:'garrysmod map',models:'garrysmod models',addons:'garrysmod addon',scripts:'garrysmod lua weapon swep',materials:'garrysmod materials',images:'garrysmod textures',audio:'garrysmod sounds',all:'garrysmod OR gmod'};
     const repoQuery=[repoTerms[category]||repoTerms.all,query].filter(Boolean).join(' ');
-    const response=await fetch('https://api.github.com/search/repositories?q='+encodeURIComponent(repoQuery)+'&per_page=30&sort=stars',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
-    if(response.status===403||response.status===429)throw new Error('GitHub API rate limit reached. Wait a little and try again.');
+    const response=await fetch('https://api.github.com/search/repositories?q='+encodeURIComponent(repoQuery)+'&per_page=10&sort=stars',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+    if(response.status===403||response.status===429){
+      const remaining=response.headers.get('X-RateLimit-Remaining');
+      const reset=response.headers.get('X-RateLimit-Reset');
+      const resetText=reset?new Date(Number(reset)*1000).toLocaleTimeString(): 'later';
+      throw new Error('GitHub API rate limit reached (remaining: '+(remaining??'0')+'). Try again after '+resetText+'. Previously cached searches can still load.');
+    }
     if(!response.ok)throw new Error('GitHub repository search returned HTTP '+response.status+'.');
     const data=await response.json(),repos=Array.isArray(data.items)?data.items:[];
     if(!repos.length){renderGitHubResults([]);setWorkshopStatus('No matching public repositories. Try a broader search.');return;}
     setWorkshopStatus('Scanning complete repository trees. Every matching package will include its Lua and SWEP files…');
-    const bundles=await Promise.all(repos.map(async repo=>{
+    const bundles=await Promise.all(repos.slice(0,10).map(async repo=>{
       const branch=repo.default_branch||'main';
-      const treeResponse=await fetch('https://api.github.com/repos/'+repo.full_name+'/git/trees/'+encodeURIComponent(branch)+'?recursive=1',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
-      if(!treeResponse.ok)return null;
-      const tree=await treeResponse.json();
-      if(!Array.isArray(tree.tree))return null;
-      return buildRepositoryAddonBundle(repo,tree.tree,branch,category,query);
+      let treeData=null;
+      const treeCacheKey='gmod-github-tree-v1:'+repo.full_name+':'+branch;
+      try{const saved=JSON.parse(localStorage.getItem(treeCacheKey)||'null');if(saved&&Date.now()-saved.savedAt<12*60*60*1000)treeData=saved.data;}catch{}
+      if(!treeData){
+        const treeResponse=await fetch('https://api.github.com/repos/'+repo.full_name+'/git/trees/'+encodeURIComponent(branch)+'?recursive=1',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});
+        if(treeResponse.status===403||treeResponse.status===429)return null;
+        if(!treeResponse.ok)return null;
+        treeData=await treeResponse.json();
+        try{localStorage.setItem(treeCacheKey,JSON.stringify({savedAt:Date.now(),data:treeData}));}catch{}
+      }
+      if(!Array.isArray(treeData.tree))return null;
+      return buildRepositoryAddonBundle(repo,treeData.tree,branch,category,query);
     }));
     const results=bundles.filter(Boolean).slice(0,30);
     renderGitHubResults(results);
+    try{localStorage.setItem(cacheKey,JSON.stringify({savedAt:Date.now(),results}));}catch{}
     const luaTotal=results.reduce((sum,item)=>sum+(item.luaCount||0),0);
     const swepTotal=results.reduce((sum,item)=>sum+(item.weaponScripts||0),0);
     setWorkshopStatus(results.length?
