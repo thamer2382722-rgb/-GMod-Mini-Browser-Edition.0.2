@@ -245,3 +245,85 @@
 @media(prefers-reduced-motion:reduce) {
   .menu-backdrop {animation:none;background-image:linear-gradient(90deg,rgba(8,15,21,.91),rgba(8,15,21,.23)),url("https://images.steamusercontent.com/ugc/849219407485445794/547AEBCCF3BCC3280CF8FD26AE7A699D3CE75CC0/");}
 }
+
+
+/* Main navigation buttons — match the classic Garry's Mod Source menu reference */
+.menu-buttons {
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:10px;
+  border:1px solid rgba(174,190,199,.38);
+  background:linear-gradient(90deg,rgba(9,15,20,.86),rgba(20,29,36,.68));
+  box-shadow:inset 0 1px rgba(255,255,255,.08),0 5px 18px rgba(0,0,0,.38);
+}
+.menu-button {
+  position:relative;
+  display:flex;
+  align-items:center;
+  min-height:39px;
+  padding:0 12px;
+  gap:10px;
+  border:1px solid #84939b;
+  border-left:1px solid #aeb9bf;
+  border-radius:0;
+  color:#f1f3f4;
+  background:linear-gradient(180deg,#687780 0%,#4a5962 48%,#35434b 100%);
+  font-family:Tahoma,Verdana,Arial,sans-serif;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.35px;
+  text-shadow:0 1px 2px #000b;
+  box-shadow:inset 0 1px rgba(255,255,255,.28),inset 0 -1px rgba(0,0,0,.24),0 1px 2px #0008;
+  transition:background .12s,border-color .12s,filter .12s;
+}
+.menu-button span {
+  flex:0 0 18px;
+  width:18px;
+  color:#dce4e8;
+  font-size:14px;
+  text-align:center;
+  text-shadow:0 1px 2px #000;
+}
+.menu-button:active {transform:none;filter:brightness(.88);}
+.menu-button:not(:disabled):hover,
+.menu-button:not(:disabled):focus-visible {
+  border-color:#e2a45d;
+  color:#fff;
+  background:linear-gradient(180deg,#8b7258 0%,#6e553e 52%,#4d3d30 100%);
+  outline:none;
+}
+.menu-play {
+  border-color:#9eb9a7;
+  border-left-color:#c1d9c8;
+  color:#fff;
+  background:linear-gradient(180deg,#668575 0%,#496c58 50%,#344e40 100%);
+}
+.menu-play span {color:#e0ffe8;}
+.menu-play:not(:disabled):hover {border-color:#c5e6ce;background:linear-gradient(180deg,#779b84,#52775f);}
+.menu-play:disabled {opacity:.78;}
+.menu-quit {
+  margin-top:5px;
+  border-color:#9a8585;
+  border-left-color:#c0a5a5;
+  color:#f5eded;
+  background:linear-gradient(180deg,#776568,#57484c 52%,#40363a);
+}
+@media(max-width:650px) {
+  .menu-buttons {
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    padding:8px;
+    max-width:none;
+  }
+  .menu-button {
+    min-height:39px;
+    padding:0 12px;
+    gap:10px;
+    font-size:11px;
+    letter-spacing:.35px;
+  }
+  .menu-button span {flex-basis:18px;width:18px;font-size:14px;}
+  .menu-quit {margin-top:5px;}
+}
