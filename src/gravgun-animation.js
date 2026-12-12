@@ -60,7 +60,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
 
       if (section === 'nodes') {
         const match = line.match(/^(\d+)\s+"([^"]+)"\s+(-?\d+)$/);
-        if (match) nodes.set(Number(match[1]), match[2]);
+        if (match) nodes.set(Number(match[1]), { name: match[2], parent: Number(match[3]) });
         continue;
       }
 
@@ -138,7 +138,8 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
     });
 
     const resolved = [];
-    for (const [boneId, sourceName] of nodes) {
+    for (const [boneId, sourceNode] of nodes) {
+      const sourceName = sourceNode.name;
       // Keep the GLB torso, head, and legs untouched. This pass animates
       // only the weapon-holding arms and fingers.
       if (!UPPER_BODY_BONE.test(sourceName)) continue;
@@ -148,7 +149,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         targetBone = boneByCanonicalName.get(canonicalBoneName(sourceName));
       }
       if (targetBone && !resolved.some((entry) => entry.bone === targetBone)) {
-        resolved.push({ boneId, sourceName, bone: targetBone });
+        resolved.push({ boneId, sourceName, sourceParentId: sourceNode.parent, bone: targetBone });
       }
     }
 
@@ -163,75 +164,122 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
       );
     }
 
+    // Capture the target rig's bind-pose world transforms. Retargeting by
+    // raw Euler/quaternion values fails when the source and target rigs have
+    // different local bone axes. Instead, align each target bone's actual
+    // child-joint direction with the corresponding SMD joint direction.
+    characterRoot.updateMatrixWorld(true);
+    const targetRest = new Map();
+    for (const entry of resolved) {
+      const bone = entry.bone;
+      const worldPosition = bone.getWorldPosition(new THREE.Vector3());
+      const worldQuaternion = bone.getWorldQuaternion(new THREE.Quaternion());
+      targetRest.set(entry.boneId, { worldPosition, worldQuaternion });
+    }
+
+    const targetBySourceId = new Map(resolved.map((entry) => [entry.boneId, entry]));
+    const childBySourceId = new Map();
+    for (const [childId, sourceNode] of nodes) {
+      if (targetBySourceId.has(childId) && targetBySourceId.has(sourceNode.parent)) {
+        childBySourceId.set(sourceNode.parent, childId);
+      }
+    }
+
+    const sourceWorldPositions = (frame) => {
+      const worldMatrices = new Map();
+      const positions = new Map();
+      const buildWorld = (boneId) => {
+        if (worldMatrices.has(boneId)) return worldMatrices.get(boneId);
+        const pose = frame.bones.get(boneId);
+        if (!pose) return null;
+        const euler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
+        const quaternion = new THREE.Quaternion().setFromEuler(euler);
+        const local = new THREE.Matrix4().compose(
+          new THREE.Vector3(pose[0], pose[1], pose[2]),
+          quaternion,
+          new THREE.Vector3(1, 1, 1)
+        );
+        const parentId = nodes.get(boneId)?.parent;
+        const parentWorld = parentId >= 0 ? buildWorld(parentId) : null;
+        const world = parentWorld ? parentWorld.clone().multiply(local) : local;
+        worldMatrices.set(boneId, world);
+        const position = new THREE.Vector3().setFromMatrixPosition(world)
+          .applyMatrix4(SOURCE_TO_GLTF);
+        positions.set(boneId, position);
+        return world;
+      };
+      for (const boneId of nodes.keys()) buildWorld(boneId);
+      return positions;
+    };
+
+    const desiredWorldBySourceId = new Map();
     const tracks = [];
     const frameRate = 30;
-    const sourceUnitScale = 0.01;
+    const orderedEntries = [...resolved].sort((a, b) => a.boneId - b.boneId);
 
-    for (const entry of resolved) {
-      const { boneId, bone } = entry;
-      const rest = bindPose.get(bone.uuid);
-      if (!rest) continue;
-
-      const validFrames = frames.filter((frame) => frame.bones.has(boneId));
+    for (const entry of orderedEntries) {
+      const { boneId, bone, sourceParentId } = entry;
+      const rest = targetRest.get(boneId);
+      const childId = childBySourceId.get(boneId);
+      const childEntry = childId == null ? null : targetBySourceId.get(childId);
+      const childRest = childEntry ? targetRest.get(childId) : null;
+      const validFrames = frames.filter((frame) =>
+        frame.bones.has(boneId) && (!childId || frame.bones.has(childId))
+      );
       if (validFrames.length < 2) continue;
 
-      const firstPose = validFrames[0].bones.get(boneId);
       const times = [];
-      const positions = [];
       const rotations = [];
+      const parentEntry = targetBySourceId.get(sourceParentId);
+      const parentBone = bone.parent;
+      const parentRestQuaternion = parentBone
+        ? parentBone.getWorldQuaternion(new THREE.Quaternion())
+        : new THREE.Quaternion();
 
       for (const frame of validFrames) {
-        const pose = frame.bones.get(boneId);
+        const sourcePositions = sourceWorldPositions(frame);
+        let desiredWorldQuaternion = rest.worldQuaternion.clone();
+
+        if (childId != null && childRest) {
+          const sourceStart = sourcePositions.get(boneId);
+          const sourceEnd = sourcePositions.get(childId);
+          const targetStart = rest.worldPosition;
+          const targetEnd = childRest.worldPosition;
+          if (sourceStart && sourceEnd) {
+            const desiredDirection = sourceEnd.clone().sub(sourceStart).normalize();
+            const restDirection = targetEnd.clone().sub(targetStart).normalize();
+            if (desiredDirection.lengthSq() > 0.5 && restDirection.lengthSq() > 0.5) {
+              const align = new THREE.Quaternion().setFromUnitVectors(
+                restDirection,
+                desiredDirection
+              );
+              desiredWorldQuaternion = align.multiply(rest.worldQuaternion.clone()).normalize();
+            }
+          }
+        }
+
+        // A mapped parent may itself be rotated by this retarget pass. Convert
+        // the desired world orientation back into the target bone's local space.
+        const parentWorldQuaternion = parentEntry
+          ? (desiredWorldBySourceId.get(sourceParentId) || parentRestQuaternion)
+          : parentRestQuaternion;
+        const localQuaternion = parentWorldQuaternion.clone().invert()
+          .multiply(desiredWorldQuaternion).normalize();
+
+        desiredWorldBySourceId.set(boneId, desiredWorldQuaternion.clone());
         times.push((frame.time - validFrames[0].time) / frameRate);
-
-        // SMD's first frame is already the Gravity Gun holding pose.
-        // Apply its local rotation on top of the GLB bind pose, then retain
-        // the small frame-to-frame motion as the idle loop plays.
-        const sourceEuler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
-        const sourceQuaternion = new THREE.Quaternion().setFromEuler(sourceEuler);
-        // Re-express the Source Engine local rotation in the glTF coordinate
-        // basis. Directly copying this quaternion is incorrect because Source
-        // uses Z-up while this character is Y-up.
-        const sourceInTargetBasis = sourceBasis.clone()
-          .multiply(sourceQuaternion)
-          .multiply(inverseSourceBasis)
-          .normalize();
-
-        // SMD rotations are pose rotations, while the target GLB bones have
-        // their own bind-pose orientation. Compose the converted SMD pose
-        // with that bind orientation instead of overwriting it. Replacing the
-        // bind quaternion was the reason the retargeted arms stayed distorted.
-        const targetQuaternion = sourceInTargetBasis;
-
         rotations.push(
-          targetQuaternion.x,
-          targetQuaternion.y,
-          targetQuaternion.z,
-          targetQuaternion.w
-        );
-
-        // Keep only SMD translation changes; never replace the GLB's bone
-        // offsets with Source Engine model-space units.
-        const sourceDelta = new THREE.Vector3(
-          pose[0] - firstPose[0],
-          pose[1] - firstPose[1],
-          pose[2] - firstPose[2]
-        ).applyMatrix4(SOURCE_TO_GLTF).multiplyScalar(sourceUnitScale);
-        positions.push(
-          rest.position.x + sourceDelta.x,
-          rest.position.y + sourceDelta.y,
-          rest.position.z + sourceDelta.z
+          localQuaternion.x,
+          localQuaternion.y,
+          localQuaternion.z,
+          localQuaternion.w
         );
       }
 
-      tracks.push(new THREE.VectorKeyframeTrack(
-        bone.name + '.position', times, positions
-      ));
       tracks.push(new THREE.QuaternionKeyframeTrack(
         bone.name + '.quaternion', times, rotations
       ));
     }
-
     if (tracks.length < 8) {
       throw new Error('Matched SMD bones did not produce enough upper-body animation tracks.');
     }
