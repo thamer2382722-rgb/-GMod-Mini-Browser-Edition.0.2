@@ -468,8 +468,54 @@ tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.
 importButton?.addEventListener('click',()=>fileInput?.click());
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('addons'))req.result.createObjectStore('addons',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 function transact(mode,fn){return openDB().then(db=>new Promise((resolve,reject)=>{const tx=db.transaction('addons',mode);const store=tx.objectStore('addons');let result;try{result=fn(store);}catch(e){reject(e);return;}tx.oncomplete=()=>{db.close();resolve(result?.result);};tx.onerror=()=>{db.close();reject(tx.error);};}));}
+function parseExtractedZip(buffer){
+  const bytes=new Uint8Array(buffer),view=new DataView(buffer);
+  const u16=(p)=>{if(p<0||p+2>bytes.length)throw new Error('ZIP archive is truncated.');return view.getUint16(p,true);};
+  const u32=(p)=>{if(p<0||p+4>bytes.length)throw new Error('ZIP archive is truncated.');return view.getUint32(p,true);};
+  // Locate the End of Central Directory record (including ZIP comments).
+  let eocd=-1;
+  for(let p=Math.max(0,bytes.length-65557);p<=bytes.length-22;p++){
+    if(u32(p)===0x06054b50&&p+22+u16(p+20)<=bytes.length){eocd=p;break;}
+  }
+  if(eocd<0)throw new Error('This ZIP is not valid or uses an unsupported ZIP64 format.');
+  if(u16(eocd+4)!==0||u16(eocd+6)!==0)throw new Error('Multi-disk ZIP archives are not supported.');
+  const count=u16(eocd+10),centralSize=u32(eocd+12),centralOffset=u32(eocd+16);
+  if(count===0xffff||centralSize===0xffffffff||centralOffset===0xffffffff)throw new Error('ZIP64 archives are not supported yet. Please export a standard ZIP from Gmad.');
+  if(count>100000||centralOffset+centralSize>eocd)throw new Error('ZIP has an invalid file table.');
+  const decoder=new TextDecoder(),files=[];let total=0,pos=centralOffset;
+  for(let i=0;i<count;i++){
+    if(u32(pos)!==0x02014b50)throw new Error('ZIP central directory is damaged.');
+    const flags=u16(pos+8),method=u16(pos+10),crc=u32(pos+16),compressed=u32(pos+20),size=u32(pos+24);
+    const nameLength=u16(pos+28),extraLength=u16(pos+30),commentLength=u16(pos+32),localOffset=u32(pos+42);
+    const name=decoder.decode(bytes.subarray(pos+46,pos+46+nameLength)).replace(/\\/g,'/');
+    pos+=46+nameLength+extraLength+commentLength;
+    if(flags&1)throw new Error('Password-protected ZIP files are not supported.');
+    if(!name||name.endsWith('/'))continue;
+    if(name.startsWith('/')||name.split('/').some(part=>part==='..')||/^[a-zA-Z]:/.test(name))throw new Error('Unsafe path found in ZIP: '+name);
+    if(files.length>=100000)throw new Error('ZIP contains too many files.');
+    total+=size;if(total>250*1024*1024)throw new Error('Extracted ZIP exceeds the 250 MB safety limit.');
+    if(u32(localOffset)!==0x04034b50)throw new Error('ZIP local file header is damaged.');
+    const localNameLength=u16(localOffset+26),localExtraLength=u16(localOffset+28);
+    const dataStart=localOffset+30+localNameLength+localExtraLength;
+    if(dataStart+compressed>bytes.length)throw new Error('ZIP file data is truncated: '+name);
+    const packed=bytes.slice(dataStart,dataStart+compressed);
+    let data;
+    if(method===0)data=packed;
+    else if(method===8){
+      if(typeof DecompressionStream==='undefined')throw new Error('This browser cannot decompress ZIP files. Use Gmad export as an uncompressed ZIP or import a .gma.');
+      try{const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));data=new Uint8Array(await new Response(stream).arrayBuffer());}
+      catch(error){throw new Error('Could not decompress '+name+': '+(error?.message||String(error)));}
+    }else throw new Error('Unsupported ZIP compression method '+method+' in '+name+'.');
+    if(data.byteLength!==size)throw new Error('Extracted size mismatch for '+name+'.');
+    files.push({path:name,size:data.byteLength,data:data.buffer});
+  }
+  if(!files.length)throw new Error('This ZIP contains no files.');
+  const hasGmodFiles=files.some(file=>/^(lua|models|materials|sound|weapons|gamemodes|maps)\\//i.test(file.path));
+  if(!hasGmodFiles)throw new Error('No recognizable Garry’s Mod addon folders were found in this ZIP.');
+  return {name:'Imported GMod ZIP',description:'Extracted addon files imported from a ZIP archive.',author:'',version:1,addonVersion:1,steamId:'0',required:[],files,total};
+}
 function readCString(bytes,state,max=1024*1024){const start=state.offset;let end=start;while(end<bytes.length&&bytes[end]!==0&&end-start<max)end++;if(end>=bytes.length||end-start>=max)throw new Error('Invalid or unterminated GMA text field.');state.offset=end+1;return new TextDecoder().decode(bytes.subarray(start,end));}
 function parseGMA(buffer){const bytes=new Uint8Array(buffer);const view=new DataView(buffer);const state={offset:0};const need=n=>{if(state.offset+n>bytes.length)throw new Error('GMA file is truncated.');};const u32=()=>{need(4);const n=view.getUint32(state.offset,true);state.offset+=4;return n;};const u64=()=>{need(8);const n=view.getBigUint64(state.offset,true);state.offset+=8;return n;};need(5);if(new TextDecoder().decode(bytes.subarray(0,4))!=='GMAD')throw new Error('This is not a valid GMA archive (missing GMAD header).');state.offset=4;const version=bytes[state.offset++];if(version<1||version>3)throw new Error('Unsupported GMA version: '+version);const steamId=u64().toString();const timestamp=u64().toString();const requiredCount=u32();if(requiredCount>1000)throw new Error('GMA has an invalid required-content count.');const required=[];for(let i=0;i<requiredCount;i++)required.push(readCString(bytes,state));const name=readCString(bytes,state)||'Imported GMA';const description=readCString(bytes,state);const author=readCString(bytes,state);const addonVersion=u32();const files=[];let total=0;for(let entries=0;entries<100000;entries++){const number=u32();if(number===0)break;let path=readCString(bytes,state).replace(/\\/g,'/');const sizeBig=u64();const crc=u32();if(sizeBig>BigInt(Number.MAX_SAFE_INTEGER))throw new Error('A file inside this GMA is too large for this browser.');const size=Number(sizeBig);need(size);if(path.startsWith('/')||path.split('/').some(part=>part==='..')||/^[a-zA-Z]:/.test(path))throw new Error('Unsafe path found in GMA: '+path);const data=buffer.slice(state.offset,state.offset+size);state.offset+=size;total+=size;if(total>250*1024*1024)throw new Error('GMA exceeds the 250 MB import safety limit.');files.push({path,size,crc,data});if(entries===99999)throw new Error('GMA contains too many files.');}if(!files.length)throw new Error('This GMA contains no files.');return {version,steamId,timestamp,required,name,description,author,addonVersion,files,total};}
-fileInput?.addEventListener('change',async()=>{const file=fileInput.files?.[0];if(!file)return;statusBox.textContent='Reading '+file.name+'…';importButton.disabled=true;try{if(!file.name.toLowerCase().endsWith('.gma'))throw new Error('Please choose a .gma file.');const parsed=parseGMA(await file.arrayBuffer());const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name,description:parsed.description,author:parsed.author,sourceName:file.name,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,required:parsed.required,total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};await transact('readwrite',s=>s.put(record));window.dispatchEvent(new CustomEvent('gmod-addon-imported',{detail:record}));statusBox.textContent='Imported successfully: '+record.name+' — '+record.fileCount+' files ('+(record.total/1024/1024).toFixed(2)+' MB). Open INSTALLED to inspect the archive.';refreshList();}catch(error){statusBox.textContent='Import failed: '+(error?.message||String(error));}finally{importButton.disabled=false;fileInput.value='';}});
+fileInput?.addEventListener('change',async()=>{const file=fileInput.files?.[0];if(!file)return;statusBox.textContent='Reading '+file.name+'…';importButton.disabled=true;try{const buffer=await file.arrayBuffer();const isGma=file.name.toLowerCase().endsWith('.gma');const parsed=isGma?parseGMA(buffer):(/\\.(zip)$/i.test(file.name)?await parseExtractedZip(buffer):null);if(!parsed)throw new Error('Choose a .gma file or a standard .zip exported by Gmad.');const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name,description:parsed.description,author:parsed.author,sourceName:file.name+(isGma?'':' · extracted ZIP'),version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,required:parsed.required,total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};await transact('readwrite',s=>s.put(record));window.dispatchEvent(new CustomEvent('gmod-addon-imported',{detail:record}));statusBox.textContent='IMPORTED: '+record.name+' — '+record.fileCount+' files ('+(record.total/1024/1024).toFixed(2)+' MB). Original folder paths preserved. Open INSTALLED to inspect.';refreshList();}catch(error){statusBox.textContent='Import failed: '+(error?.message||String(error));}finally{importButton.disabled=false;fileInput.value='';}});
 async function refreshList(){try{const addons=await transact('readonly',s=>s.getAll());count.textContent=String(addons.length);list.replaceChildren();if(!addons.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No addons installed yet.';list.append(p);return;}for(const addon of addons.sort((a,b)=>b.importedAt-a.importedAt)){const card=document.createElement('article');card.className='addon-entry';const title=document.createElement('strong');title.textContent=addon.name;const meta=document.createElement('small');meta.textContent=addon.sourceName+' · '+addon.fileCount+' files · '+(addon.total/1024/1024).toFixed(2)+' MB'+(addon.author?' · by '+addon.author:'');const desc=document.createElement('small');desc.textContent=addon.description||'No description supplied.';const files=document.createElement('small');files.textContent='Files: '+addon.files.slice(0,5).map(f=>f.path).join(', ')+(addon.files.length>5?' …':'');const remove=document.createElement('button');remove.textContent='UNINSTALL';remove.addEventListener('click',async()=>{await transact('readwrite',s=>s.delete(addon.id));refreshList();});card.append(title,meta,desc,files,remove);list.append(card);}}catch(error){list.textContent='Could not load addon library: '+error.message;}}
 refreshList();
