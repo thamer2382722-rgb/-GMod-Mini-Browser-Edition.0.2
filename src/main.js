@@ -751,11 +751,13 @@ function attachThirdPersonGunToHand() {
 }
 
 function addGravityGunGlow(gun) {
-  // GMod's Physgun uses the supercharged Gravity Gun model. Preserve the
-  // metal finish and illuminate only energy-like/blue materials.
-  // Reference-matched supercharged Physgun: icy white-cyan energy with a tight turquoise halo.
-  const glowColor = new THREE.Color(0x48eaff);
+  // Match the approved GMod Physgun reference: white-hot energy surfaces,
+  // cyan-blue illuminated edges, and a restrained blue aura. Keep the
+  // original weapon geometry, textures, and dark metal finish intact.
+  const cyanEnergy = new THREE.Color(0x45dcff);
+  const whiteCore = new THREE.Color(0xf4fdff);
   let emissiveParts = 0;
+
   gun.traverse((part) => {
     if (!part.isMesh || !part.material) return;
     const addEmissive = (material) => {
@@ -766,24 +768,37 @@ function addGravityGunGlow(gun) {
       const hsl = {};
       base.getHSL(hsl);
       const energyPart =
-        /glow|energy|lens|core|light|beam|blue|plasma/.test(name) ||
-        (hsl.hue > 0.50 && hsl.hue < 0.68 && hsl.saturation > 0.18);
-      if (clone.emissive && energyPart) {
-        clone.emissive.copy(glowColor);
-        clone.emissiveIntensity = 2.25;
+        /glow|energy|lens|core|light|beam|blue|plasma|emissive/.test(name) ||
+        (hsl.hue > 0.49 && hsl.hue < 0.70 && hsl.saturation > 0.16);
+
+      if (energyPart && clone.emissive) {
+        // White emission gives the energy panels their near-white center;
+        // the source texture mask keeps the light on the original details.
+        clone.emissive.copy(whiteCore);
+        clone.emissiveIntensity = 2.8;
         emissiveParts++;
       }
       return clone;
     };
+
     part.material = Array.isArray(part.material)
       ? part.material.map(addEmissive)
       : addEmissive(part.material);
   });
-  const glow = new THREE.PointLight(glowColor, 1.9, 2.8, 1.7);
-  glow.position.set(0, 0.025, 0.12);
-  gun.add(glow);
-  weaponGlows.push(glow);
-  console.info('Physgun blue energy lighting prepared:', emissiveParts, 'materials.');
+
+  // Two restrained local lights: a tight icy core and a wider cyan spill.
+  // Their range is deliberately short so the whole gun does not become a blob.
+  const coreLight = new THREE.PointLight(whiteCore, 1.15, 1.05, 2.0);
+  coreLight.position.set(0, 0.025, 0.12);
+  gun.add(coreLight);
+  weaponGlows.push(coreLight);
+
+  const blueHalo = new THREE.PointLight(cyanEnergy, 1.85, 2.65, 1.8);
+  blueHalo.position.set(0, 0.025, 0.12);
+  gun.add(blueHalo);
+  weaponGlows.push(blueHalo);
+
+  console.info('Physgun white-cyan energy lighting prepared:', emissiveParts, 'materials.');
 }
 
 function loadGravityGunModels() {
