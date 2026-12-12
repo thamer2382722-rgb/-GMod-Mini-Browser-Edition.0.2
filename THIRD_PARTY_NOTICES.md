@@ -6,7 +6,7 @@ This file contains license notices for third-party software currently used by GM
 
 Project: https://github.com/mrdoob/three.js
 Version used by this game: 0.160.0
-Copyright © 2010-2026 three.js authors
+Copyright © 2010-2023 three.js authors
 
 The MIT License
 
@@ -57,8 +57,8 @@ SOFTWARE.
 
 Project: https://github.com/fengari-lua/fengari
 Browser bundle used: fengari-web 0.1.4
-Copyright © 2017-2019 Benoit Giannangeli
-Copyright © 2017-2025 Daurnimator
+Copyright © 2017-2018 Benoit Giannangeli
+Copyright © 2017-2018 Daurnimator
 Copyright © 1994–2017 Lua.org, PUC-Rio.
 
 MIT License
