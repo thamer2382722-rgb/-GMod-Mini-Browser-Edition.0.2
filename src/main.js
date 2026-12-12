@@ -2033,105 +2033,63 @@ let touchSprinting = false;
 let sprintPointer = null;
 
 if (movePad && stick) {
-  const runButton = document.createElement('button');
-
+  // The run image is visual only and sits behind the moving joystick layer.
+  // Touches pass through to the larger move pad so movement never gets blocked.
+  const runButton = document.createElement('div');
   runButton.id = 'run-button';
-  runButton.type = 'button';
+  runButton.setAttribute('aria-hidden', 'true');
 
   const runIcon = document.createElement('img');
-
   runIcon.src = './public/run-icon.png';
   runIcon.alt = '';
   runIcon.draggable = false;
-
-  runIcon.style.width = '100%';
-  runIcon.style.height = '100%';
-  runIcon.style.objectFit = 'contain';
-  runIcon.style.pointerEvents = 'none';
-
   runButton.appendChild(runIcon);
-
-  runButton.setAttribute('aria-label', 'Hold to sprint');
-  runButton.title = 'Hold to sprint';
-
   movePad.appendChild(runButton);
 
-  // Hold to sprint.
-  runButton.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const RUN_HOLD_RADIUS = 49;
 
-    // Keep sprint active for the entire physical press, even if the
-    // finger slides outside the button. It ends only on release/cancel.
-    if (sprintPointer !== null) return;
-    sprintPointer = event.pointerId;
-    touchSprinting = true;
-
-    try {
-      runButton.setPointerCapture(event.pointerId);
-    } catch (error) {
-      // Window-level pointer release listeners below remain as a fallback.
-    }
-  });
-
-  function releaseSprint(event) {
-    if (event && event.pointerId !== undefined &&
-        event.pointerId !== sprintPointer) return;
-
-    const releasedPointer = sprintPointer;
-    sprintPointer = null;
-    touchSprinting = false;
-
-    if (releasedPointer !== null && runButton.hasPointerCapture?.(releasedPointer)) {
-      try { runButton.releasePointerCapture(releasedPointer); } catch (error) {}
-    }
-  }
-
-  runButton.addEventListener('pointerup', releaseSprint);
-  runButton.addEventListener('pointercancel', releaseSprint);
-  runButton.addEventListener('lostpointercapture', releaseSprint);
-  // Catch releases even if Android/browser ends the pointer outside the game.
-  addEventListener('pointerup', releaseSprint);
-  addEventListener('pointercancel', releaseSprint);
-
-  runButton.addEventListener('contextmenu', (event) => {
-    event.preventDefault();
-  });
-
-  // Joystick movement.
   movePad.addEventListener('pointerdown', (event) => {
-    if (event.target === runButton ||
-        runButton.contains(event.target)) {
-      return;
-    }
-
     if (movePointer !== null) return;
 
     movePointer = event.pointerId;
-
     movePad.setPointerCapture(event.pointerId);
+
+    const rect = movePad.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const startDistance = Math.hypot(
+      event.clientX - centerX,
+      event.clientY - centerY
+    );
+
+    // Touching the run icon starts sprint. Sprint stays latched to this
+    // same finger while it drags the joystick, until that finger is lifted.
+    if (startDistance <= RUN_HOLD_RADIUS) {
+      sprintPointer = event.pointerId;
+      touchSprinting = true;
+      runButton.classList.add('is-held');
+    }
 
     updateStick(event);
   });
 
   movePad.addEventListener('pointermove', (event) => {
-    if (event.pointerId === movePointer) {
-      updateStick(event);
-    }
+    if (event.pointerId === movePointer) updateStick(event);
   });
+
+  movePad.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
 function stopTouchSprint() {
   touchSprinting = false;
   sprintPointer = null;
+  document.getElementById('run-button')?.classList.remove('is-held');
 }
 
 addEventListener('blur', stopTouchSprint);
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    stopTouchSprint();
-  }
+  if (document.hidden) stopTouchSprint();
 });
 
 // =====================================
@@ -2148,7 +2106,7 @@ function updateStick(event) {
   let dy = event.clientY - cy;
 
   const length = Math.hypot(dx, dy);
-  const max = 49.45;
+  const max = 65;
 
   if (length > max) {
     dx = (dx / length) * max;
@@ -2165,12 +2123,15 @@ function releaseMove(event) {
   if (event.pointerId !== movePointer) return;
 
   movePointer = null;
-
   moveX = 0;
   moveY = 0;
 
-  if (stick) {
-    stick.style.transform = '';
+  if (stick) stick.style.transform = '';
+
+  if (event.pointerId === sprintPointer) {
+    touchSprinting = false;
+    sprintPointer = null;
+    document.getElementById('run-button')?.classList.remove('is-held');
   }
 }
 
