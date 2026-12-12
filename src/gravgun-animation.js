@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const UPPER_BODY_BONE = /(clavicle|upperarm|forearm|hand|finger|elbow|ulna|shoulder|wrist|bicep|trapezius|latt)/i;
+const UPPER_BODY_BONE = /(spine|chest|neck|head|clavicle|upperarm|forearm|hand|finger|elbow|ulna|shoulder|wrist|bicep|trapezius|latt)/i;
 
 /**
  * Convert the Source Engine SMD idle animation into Three.js tracks for the
@@ -89,6 +89,14 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         leftclavicle: 'leftshoulder',
         rshoulder: 'rightshoulder',
         lshoulder: 'leftshoulder',
+        shoulderl: 'leftshoulder',
+        shoulderr: 'rightshoulder',
+        upperarml: 'leftarm',
+        upperarmr: 'rightarm',
+        lowerarml: 'leftforearm',
+        lowerarmr: 'rightforearm',
+        handl: 'lefthand',
+        handr: 'righthand',
         rthigh: 'rightupleg',
         lthigh: 'leftupleg',
         rcalf: 'rightleg',

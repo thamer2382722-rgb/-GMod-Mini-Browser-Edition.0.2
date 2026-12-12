@@ -22,7 +22,7 @@ try {
   await page.waitForFunction(() => {
     const panel = document.getElementById('panel');
     return panel && panel.dataset.state !== 'loading';
-  }, { timeout: 90000 });
+  }, undefined, { timeout: 90000 });
 
   await page.waitForTimeout(2200);
   const state = await page.locator('#panel').getAttribute('data-state');
