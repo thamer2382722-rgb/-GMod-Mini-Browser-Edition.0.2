@@ -1,112 +1,128 @@
-// GMod Addon AI: local compatibility scanner and safe repair planner.
-// It scans both legacy GMA storage and the newer addon-library storage.
-// It never executes imported scripts or downloads untrusted files.
+// GMod Addon AI: inspect complete weapon scripts and prepare safe browser ports.
+// Imported Lua is treated strictly as source text: never eval(), execute, or inject it.
 const panel=document.getElementById('addon-ai-report');
 const runButton=document.getElementById('addon-ai-run');
 const status=document.getElementById('addon-ai-status');
 const results=document.getElementById('addon-ai-results');
-
-const DB_SOURCES=[
-  {name:'GMA importer',db:'gmod-mini-addons',store:'addons',files:a=>(a.entries||[]).map(f=>({path:f.path,size:f.size||f.blob?.size||0}))},
-  {name:'Addon browser',db:'gmod-mini-addon-library',store:'addons',files:a=>(a.files||[]).map(f=>({path:f.path,size:f.size||f.data?.byteLength||0}))}
-];
+const DB_NAME='gmod-mini-addon-library';
+const DB_VERSION=1;
+const LEGACY={name:'GMA importer',db:'gmod-mini-addons',store:'addons'};
 const ext=path=>(String(path||'').split('.').pop()||'').toLowerCase();
 const base=path=>(String(path||'').split('/').pop()||'').replace(/\.[^.]+$/,'').toLowerCase();
-const dir=path=>String(path||'').includes('/')?String(path).slice(0,String(path).lastIndexOf('/')+1).toLowerCase():'';
-function openDb(name){
-  return new Promise((resolve,reject)=>{
-    const req=indexedDB.open(name);
-    req.onsuccess=()=>resolve(req.result);
-    req.onerror=()=>reject(req.error);
-  });
+const isWeaponLua=path=>/\.lua$/i.test(path)&&(/(^|\/)lua\/weapons\//i.test(path)||/(^|\/)weapons?\//i.test(path));
+function openDb(name,version){return new Promise((resolve,reject)=>{const req=indexedDB.open(name,version);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function readStore(db,store){if(!db.objectStoreNames.contains(store))return Promise.resolve([]);return new Promise((resolve,reject)=>{const req=db.transaction(store,'readonly').objectStore(store).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
+async function readAddons(){
+ const found=[];
+ try{const db=await openDb(DB_NAME,DB_VERSION);try{for(const addon of await readStore(db,'addons'))found.push({...addon,_source:'Addon library'});}finally{db.close();}}catch(error){if(error?.name!=='NotFoundError')throw error;}
+ try{const db=await openDb(LEGACY.db);try{for(const addon of await readStore(db,LEGACY.store))found.push({...addon,_source:'Legacy GMA library'});}finally{db.close();}}catch(error){if(error?.name!=='NotFoundError')throw error;}
+ return found;
 }
-async function readSource(source){
-  let db;
-  try{
-    db=await openDb(source.db);
-    if(!db.objectStoreNames.contains(source.store))return [];
-    return await new Promise((resolve,reject)=>{
-      const req=db.transaction(source.store,'readonly').objectStore(source.store).getAll();
-      req.onsuccess=()=>resolve((req.result||[]).map(addon=>({
-        name:addon.name||'Unnamed addon',source:source.name,files:source.files(addon)
-      })));
-      req.onerror=()=>reject(req.error);
-    });
-  }catch(error){
-    if(error?.name==='NotFoundError')return [];
-    throw error;
-  }finally{db?.close();}
+async function bytesToText(value){
+ if(typeof value==='string')return value;
+ if(value instanceof Blob)return await value.text();
+ if(value instanceof ArrayBuffer)return new TextDecoder().decode(value);
+ if(ArrayBuffer.isView(value))return new TextDecoder().decode(value);
+ if(value?.buffer instanceof ArrayBuffer)return new TextDecoder().decode(new Uint8Array(value.buffer,value.byteOffset||0,value.byteLength));
+ return '';
 }
 function classify(files){
-  const counts={models:0,textures:0,materials:0,sounds:0,scripts:0,maps:0,animations:0,other:0};
-  for(const file of files){
-    const e=ext(file.path);
-    if(['glb','gltf','obj','fbx','stl','mdl','vvd','vtx','phy'].includes(e))counts.models++;
-    else if(['png','jpg','jpeg','webp','tga','bmp','dds'].includes(e))counts.textures++;
-    else if(['vmt','vtf','mat'].includes(e))counts.materials++;
-    else if(['wav','mp3','ogg','flac'].includes(e))counts.sounds++;
-    else if(['lua','js','ts','nut'].includes(e))counts.scripts++;
-    else if(['bsp','nav','ain'].includes(e))counts.maps++;
-    else if(['smd','dmx','anim'].includes(e))counts.animations++;
-    else counts.other++;
-  }
-  return counts;
+ const counts={models:0,textures:0,materials:0,sounds:0,scripts:0,maps:0,animations:0,other:0};
+ for(const file of files){const e=ext(file.path);
+ if(['glb','gltf','obj','fbx','stl','mdl','vvd','vtx','phy'].includes(e))counts.models++;
+ else if(['png','jpg','jpeg','webp','tga','bmp','dds'].includes(e))counts.textures++;
+ else if(['vmt','vtf','mat'].includes(e))counts.materials++;
+ else if(['wav','mp3','ogg','flac'].includes(e))counts.sounds++;
+ else if(['lua','js','ts','nut'].includes(e))counts.scripts++;
+ else if(['bsp','nav','ain'].includes(e))counts.maps++;
+ else if(['smd','dmx','anim'].includes(e))counts.animations++;else counts.other++;
+ }return counts;
+}
+function parseSWEP(source,path){
+ const pick=(regex)=>{const m=source.match(regex);return m?m[1].replace(/^['"]|['"]$/g,'').trim():'';};
+ const fields={
+  printName:pick(/SWEP\.PrintName\s*=\s*["']([^"'\n]{1,100})["']/i)||base(path).replace(/[_-]/g,' '),
+  category:pick(/SWEP\.Category\s*=\s*["']([^"'\n]{1,100})["']/i),
+  base:pick(/SWEP\.Base\s*=\s*["']([^"'\n]{1,100})["']/i),
+  viewModel:pick(/SWEP\.ViewModel\s*=\s*["']([^"'\n]{1,200})["']/i),
+  worldModel:pick(/SWEP\.WorldModel\s*=\s*["']([^"'\n]{1,200})["']/i),
+  primaryAmmo:pick(/SWEP\.Primary\.Ammo\s*=\s*["']([^"'\n]{1,80})["']/i),
+  clipSize:pick(/SWEP\.Primary\.ClipSize\s*=\s*(-?\d+)/i),
+  defaultClip:pick(/SWEP\.Primary\.DefaultClip\s*=\s*(-?\d+)/i),
+  holdType:pick(/SWEP\. ह?HoldType\s*=\s*["']([^"'\n]{1,40})["']/i)
+ };
+ const methods=[...source.matchAll(/function\s+SWEP:([A-Za-z0-9_]+)\s*\(/g)].map(m=>m[1]);
+ const risky=[...new Set((source.match(/\b(?:RunString|CompileString|file\.Write|http\.Fetch|http\.Post|sql\.Query|require|include|AddCSLuaFile|util\.NetworkString|net\.Receive|timer\.Create|hook\.Add|ents\.Create|constraint\.[A-Za-z_]+|game\.AddAmmoType|weapons\.Register)\b/g)||[]))];
+ const primaryFire=/function\s+SWEP:PrimaryAttack\s*\(/.test(source);
+ const secondaryFire=/function\s+SWEP:SecondaryAttack\s*\(/.test(source);
+ const reload=/function\s+SWEP:Reload\s*\(/.test(source);
+ const simple=methods.every(name=>['Initialize','Deploy','Holster','OnRemove','Think','PrimaryAttack','SecondaryAttack','Reload','DrawHUD','DrawWorldModel','PreDrawViewModel','PostDrawViewModel'].includes(name))&&!risky.length;
+ return {path,fields,methods,hasPrimaryAttack:primaryFire,hasSecondaryAttack:secondaryFire,hasReload:reload,riskyApis:risky,sourceBytes:new TextEncoder().encode(source).length,translationClass:simple?'BASIC SWEP — JS PORT STILL REQUIRED':'ADVANCED SWEP — MANUAL JS PORT REQUIRED'};
 }
 function analyzeAddon(addon){
-  const files=addon.files||[],counts=classify(files),paths=files.map(f=>f.path);
-  const modelFiles=files.filter(f=>['glb','gltf','obj','fbx','stl','mdl'].includes(ext(f.path)));
-  const luaFiles=files.filter(f=>['lua','nut'].includes(ext(f.path)));
-  const sourceMaterials=files.filter(f=>['vmt','vtf'].includes(ext(f.path)));
-  const textureFiles=files.filter(f=>['png','jpg','jpeg','webp','tga','bmp','dds'].includes(ext(f.path)));
-  const modelReports=modelFiles.map(model=>{
-    const stem=base(model.path),folder=dir(model.path);
-    const related=files.filter(f=>f.path!==model.path&&(
-      (dir(f.path)===folder&&base(f.path)===stem)||
-      (['png','jpg','jpeg','webp','tga','bmp','dds','vmt','vtf'].includes(ext(f.path))&&
-       base(f.path).startsWith(stem))
-    ));
-    const hasTexture=related.some(f=>['png','jpg','jpeg','webp','tga','bmp','dds'].includes(ext(f.path)));
-    const hasSourceMaterial=related.some(f=>['vmt','vtf'].includes(ext(f.path)));
-    return {path:model.path,related:related.map(f=>f.path),hasTexture,hasSourceMaterial,format:ext(model.path)};
-  });
-  const issues=[];
-  if(modelFiles.some(f=>['mdl','vvd','vtx'].includes(ext(f.path))))issues.push('Source Engine model files need conversion; they are not directly loadable by the browser.');
-  if(sourceMaterials.length)issues.push('VMT/VTF materials need conversion to browser textures and material settings.');
-  if(luaFiles.length)issues.push('Lua/Nut scripts were detected but are not executed. Their behavior needs a safe JavaScript port.');
-  if(modelReports.some(m=>!m.hasTexture&&!m.hasSourceMaterial))issues.push('Some models have no matching local texture/material companions; a neutral fallback may be used.');
-  if(modelReports.some(m=>m.format==='glb'||m.format==='gltf'))issues.push('GLB/GLTF models can be loaded by the game; included animation clips can be played, but missing rigging cannot be invented.');
-  if(counts.maps)issues.push('Map files were found; BSP maps need conversion before they can load in this Three.js game.');
-  return {name:addon.name,source:addon.source,fileCount:files.length,counts,modelReports,issues};
+ const files=addon.files||addon.entries||[];
+ const paths=files.map(f=>f.path||f.name||'');
+ const counts=classify(paths.map(path=>({path})));
+ const weaponFiles=files.filter(f=>isWeaponLua(f.path||f.name||''));
+ const otherLua=files.filter(f=>ext(f.path||f.name)==='lua');
+ const models=files.filter(f=>['glb','gltf','obj','fbx','stl','mdl'].includes(ext(f.path)));
+ const texture=files.filter(f=>['png','jpg','jpeg','webp','tga','bmp','dds'].includes(ext(f.path)));
+ return {addon,files,counts,weaponFiles,otherLua,models,texture};
 }
-function escapeHtml(value){
-  return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function render(reports){
-  if(!results)return;
-  const total=reports.reduce((n,r)=>n+r.fileCount,0);
-  const totals=reports.reduce((a,r)=>{for(const k in r.counts)a[k]=(a[k]||0)+r.counts[k];return a;},{});
-  const summary=reports.length
-    ?'<div class="addon-ai-summary"><strong>'+reports.length+' addons scanned</strong><span>'+total+' files inspected</span><span>'+totals.models+' models · '+totals.textures+' textures · '+totals.scripts+' scripts · '+totals.maps+' maps</span></div>'
-    :'<p>No imported addons found yet. Import a GMA or GitHub addon first.</p>';
-  const cards=reports.map(report=>'<article class="addon-ai-card"><strong>'+escapeHtml(report.name)+'</strong><small>'+escapeHtml(report.source)+' · '+report.fileCount+' files</small><p>'+report.counts.models+' models · '+report.counts.textures+' images · '+report.counts.materials+' Source materials · '+report.counts.sounds+' sounds · '+report.counts.scripts+' scripts · '+report.counts.maps+' maps</p>'+
-    (report.modelReports.length?'<details><summary>Model compatibility ('+report.modelReports.length+')</summary>'+report.modelReports.map(model=>'<div class="addon-ai-model"><b>'+escapeHtml(model.path)+'</b><small>'+(model.hasTexture?'Matching image found':'No matching image')+' · '+(model.hasSourceMaterial?'Source material found':'No Source material')+'</small>'+(model.related.length?'<small>Related: '+escapeHtml(model.related.join(', '))+'</small>':'')+'</div>').join('')+'</details>':'')+
-    (report.issues.length?'<ul>'+report.issues.map(issue=>'<li>'+escapeHtml(issue)+'</li>').join('')+'</ul>':'<p class="addon-ai-ok">No obvious compatibility blockers found by the local scanner.</p>')+'</article>').join('');
-  results.innerHTML=summary+cards;
+function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function savePreparedBundle(addon,bundle){
+ if(!addon.id)return false;
+ try{const db=await openDb(DB_NAME,DB_VERSION);if(!db.objectStoreNames.contains('addons')){db.close();return false;}
+ await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readwrite');const store=tx.objectStore('addons');const req=store.get(addon.id);req.onsuccess=()=>{if(!req.result)return;req.result.weaponCompatibility=bundle;store.put(req.result);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();return true;
+ }catch(error){console.warn('Could not save weapon preparation:',error);return false;}
 }
 async function runScan(){
-  if(runButton){runButton.disabled=true;runButton.textContent='SCANNING ADDONS…';}
-  if(status)status.textContent='Inspecting installed addon files on this device…';
-  try{
-    const addons=(await Promise.all(DB_SOURCES.map(readSource))).flat();
-    const reports=addons.map(analyzeAddon);
-    render(reports);
-    const files=reports.reduce((n,r)=>n+r.fileCount,0);
-    if(status)status.textContent='Scan complete: '+reports.length+' addon(s), '+files+' file(s). No imported scripts were executed and no files were changed.';
-    panel?.scrollIntoView({behavior:'smooth',block:'nearest'});
-  }catch(error){
-    if(status)status.textContent='AI scan failed: '+(error?.message||String(error));
-  }finally{
-    if(runButton){runButton.disabled=false;runButton.textContent='RUN ADDON AI AUTOFIX';}
+ if(runButton){runButton.disabled=true;runButton.textContent='READING WEAPON SCRIPTS…';}
+ if(status)status.textContent='Reading installed addon files and extracting complete SWEP Lua source…';
+ try{
+  const addons=await readAddons(),reports=[];
+  let totalFiles=0,totalWeapons=0,totalLua=0,totalBytes=0;
+  for(const addon of addons){
+   const info=analyzeAddon(addon),weapons=[];
+   for(const file of info.weaponFiles){
+    const source=await bytesToText(file.data??file.blob??file.content);
+    if(!source)continue;
+    totalBytes+=new TextEncoder().encode(source).length;
+    weapons.push({...parseSWEP(source,file.path||file.name),source});
+   }
+   totalFiles+=info.files.length;totalWeapons+=weapons.length;totalLua+=info.otherLua.length+info.weaponFiles.length;
+   const bundle={version:1,preparedAt:Date.now(),status:weapons.length?'source-extracted':'no-swep-found',weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:weapons.map(w=>({path:w.path,source:w.source})),note:'Original Lua source retained for porting; never executed. Extracted metadata is not a playable JS weapon.'};
+   const saved=weapons.length?await savePreparedBundle(info.addon,bundle):false;
+   reports.push({...info,weapons,saved});
   }
+  render(reports);
+  if(status)status.textContent='AI inspection complete: '+addons.length+' addon(s), '+totalFiles+' files, '+totalWeapons+' weapon script(s) read ('+totalBytes+' script bytes). Source scripts were collected and compatibility plans saved where possible; no Lua was executed.';
+  panel?.scrollIntoView({behavior:'smooth',block:'nearest'});
+ }catch(error){if(status)status.textContent='AI scan failed: '+(error?.message||String(error));}
+ finally{if(runButton){runButton.disabled=false;runButton.textContent='SCAN, EXTRACT & PREPARE WEAPONS';}}
+}
+function render(reports){
+ if(!results)return;
+ const total=reports.reduce((n,r)=>n+r.files.length,0),weapons=reports.reduce((n,r)=>n+r.weapons.length,0);
+ results.replaceChildren();
+ const summary=document.createElement('div');summary.className='addon-ai-summary';summary.textContent=reports.length?reports.length+' addons scanned · '+total+' files · '+weapons+' weapon scripts inspected':'No imported addons found yet. Import an addon first.';results.append(summary);
+ for(const report of reports){
+  const card=document.createElement('article');card.className='addon-ai-card';
+  const title=document.createElement('strong');title.textContent=report.addon.name||'Unnamed addon';
+  const meta=document.createElement('small');meta.textContent=(report.addon._source||'Installed addon')+' · '+report.files.length+' files · '+report.counts.models+' models · '+report.counts.scripts+' scripts';
+  card.append(title,meta);
+  if(report.weapons.length){
+   const heading=document.createElement('p');heading.textContent='WEAPON SOURCE EXTRACTED & ANALYZED';card.append(heading);
+   for(const weapon of report.weapons){
+    const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=weapon.fields.printName+' — '+weapon.translationClass;details.append(summary);
+    const info=document.createElement('pre');info.textContent='File: '+weapon.path+'\nBase: '+(weapon.fields.base||'not declared')+'\nAmmo: '+(weapon.fields.primaryAmmo||'not declared')+'\nClip: '+(weapon.fields.clipSize||'not declared')+'\nMethods: '+(weapon.methods.join(', ')||'none detected')+'\nRisky/engine APIs: '+(weapon.riskyApis.join(', ')||'none detected')+'\n'+(weapon.hasPrimaryAttack?'PrimaryAttack found. ':'')+(weapon.hasSecondaryAttack?'SecondaryAttack found. ':'')+(weapon.hasReload?'Reload found. ':'')+'\n\n--- COMPLETE LUA SOURCE ---\n'+weapon.source;
+    details.append(info);card.append(details);
+   }
+   const note=document.createElement('p');note.className='addon-ai-ok';note.textContent=report.saved?'Complete weapon Lua source and extracted weapon metadata saved into this addon’s compatibility record.':'Weapon source read for this scan; persistent preparation record could not be saved.';
+   card.append(note);
+   const warning=document.createElement('p');warning.textContent='IMPORTANT: extracted source is not executed. A JavaScript gameplay port is still required before this weapon can be equipped and used in the game.';card.append(warning);
+  }else{const note=document.createElement('p');note.textContent='No weapon SWEP Lua files detected in this addon.';card.append(note);}
+  results.append(card);
+ }
 }
 runButton?.addEventListener('click',runScan);
