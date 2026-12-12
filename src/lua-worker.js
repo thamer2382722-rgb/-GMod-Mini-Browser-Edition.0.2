@@ -3,7 +3,7 @@ let runtime = null;
 
 async function getFengari() {
   if (!self.fengari) {
-    importScripts('https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.min.js');
+    importScripts('https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js');
   }
   if (!self.fengari) throw new Error('Fengari browser runtime did not initialize.');
   return self.fengari;
