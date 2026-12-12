@@ -80,3 +80,6 @@
 #startup-menu #menu-settings-panel .mp-description{margin:7px 0 10px}
 #startup-menu #menu-settings-panel .mp-status{margin:9px 0 12px}
 #startup-menu #menu-settings-panel .mp-input:focus{outline:1px solid #d0dbe0;border-color:#d0dbe0}
+
+#startup-menu #menu-settings-panel{top:5%;left:30%;width:min(430px,66vw);max-height:90vh}
+@media(max-aspect-ratio:1/1){#startup-menu #menu-settings-panel{top:4%;left:5%;width:90%;max-height:92vh}}
