@@ -150,7 +150,7 @@ async function buildRuntime(files, folder) {
 }
 
 function invoke(method) {
-  const { L, lua, to_luastring, to_jsstring } = runtime;
+  const { L, lua, lauxlib, to_luastring, to_jsstring } = runtime;
   lua.lua_getglobal(L, to_luastring('SWEP'));
   const tableIndex = lua.lua_gettop(L);
   lua.lua_getfield(L, tableIndex, to_luastring(method));
