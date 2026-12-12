@@ -1204,6 +1204,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
     finally{db.close();}
     if(!addon)throw new Error('The installed addon record could not be found.');
     const folder=String(item.filePath||'').replace(/\\/g,'/').split('/').slice(0,-1).join('/');
+    activeAddonSWEP?.runtime?.dispose?.();
     const runtimeModule=await import('./lua-runtime.js');
     const runtime=await runtimeModule.loadLuaSWEP(addon,folder);
     const runtimeId=String(item.addonId)+'::'+String(item.weaponName);
@@ -1247,7 +1248,6 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
       camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
       entity.position.copy(camera.position).addScaledVector(physgunDirection,3);entity.position.y=Math.max(entity.position.y,player.position.y+.5);
       entity.castShadow=true;scene.add(entity);
-      physgunProps.push({mesh:entity,body:null});
       setSpawnStatus('SWEP requested entity "'+String(event.class||'unknown')+'"; spawned a safe browser placeholder.');
     }else if(event.type==='reload'){
       setSpawnStatus('SWEP reload method executed.');
