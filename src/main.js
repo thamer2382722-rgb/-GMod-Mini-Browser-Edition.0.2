@@ -750,57 +750,184 @@ function attachThirdPersonGunToHand() {
   thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
 }
 
+// Layered blue energy glow with a restrained near-white hot centre.
+const GG_GLOW = {
+  coreColor: 0xeaf6ff,
+  energyColor: 0x1685ff,
+  haloColor: 0x0756c8,
+  pulseHz: 0.9,
+  pulseDepth: 0.05
+};
+
+let gravityGlowTextures = null;
+
+function getGravityGlowTextures() {
+  if (gravityGlowTextures) return gravityGlowTextures;
+  const makeTexture = (stops) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const context = canvas.getContext('2d');
+    const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  };
+  gravityGlowTextures = {
+    core: makeTexture([
+      [0, 'rgba(255,255,255,0.96)'],
+      [0.18, 'rgba(235,248,255,0.72)'],
+      [0.45, 'rgba(130,195,255,0.20)'],
+      [1, 'rgba(0,0,0,0)']
+    ]),
+    mid: makeTexture([
+      [0, 'rgba(150,205,255,0.76)'],
+      [0.3, 'rgba(35,132,255,0.48)'],
+      [0.65, 'rgba(12,82,220,0.14)'],
+      [1, 'rgba(0,0,0,0)']
+    ]),
+    halo: makeTexture([
+      [0, 'rgba(20,105,245,0.34)'],
+      [0.35, 'rgba(12,83,210,0.19)'],
+      [0.7, 'rgba(8,54,150,0.06)'],
+      [1, 'rgba(0,0,0,0)']
+    ])
+  };
+  return gravityGlowTextures;
+}
+
+const gravityGlowRigs = [];
+
 function addGravityGunGlow(gun) {
-  // Match the approved GMod Physgun reference: white-hot energy surfaces,
-  // cyan-blue illuminated edges, and a restrained blue aura. Keep the
-  // original weapon geometry, textures, and dark metal finish intact.
-  const cyanEnergy = new THREE.Color(0x45dcff);
-  const whiteCore = new THREE.Color(0xf4fdff);
-  let emissiveParts = 0;
+  if (!gun || gun.userData.gravityGlowRig) return;
+  const textures = getGravityGlowTextures();
+  const emissiveMaterials = [];
+  const energyColor = new THREE.Color(GG_GLOW.energyColor);
+  const coreColor = new THREE.Color(GG_GLOW.coreColor);
+  const hsl = {};
 
-  gun.traverse((part) => {
-    if (!part.isMesh || !part.material) return;
-    const addEmissive = (material) => {
-      if (!material) return material;
+  gun.traverse((object) => {
+    if (!object.isMesh || !object.material) return;
+    const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
+    const clonedMaterials = sourceMaterials.map((material) => {
       const clone = material.clone();
-      const name = (clone.name || '').toLowerCase();
-      const base = clone.color || new THREE.Color(1, 1, 1);
-      const hsl = {};
-      base.getHSL(hsl);
-      const energyPart =
+      const name = `${object.name || ''} ${material.name || ''}`.toLowerCase();
+      let hue = -1;
+      if (material.color) {
+        material.color.getHSL(hsl);
+        hue = hsl.s > 0.15 ? hsl.h : -1;
+      }
+      const isEnergy =
         /glow|energy|lens|core|light|beam|blue|plasma|emissive/.test(name) ||
-        (hsl.hue > 0.49 && hsl.hue < 0.70 && hsl.saturation > 0.16);
-
-      if (energyPart && clone.emissive) {
-        // White emission gives the energy panels their near-white center;
-        // the source texture mask keeps the light on the original details.
-        clone.emissive.copy(whiteCore);
-        clone.emissiveIntensity = 2.8;
-        emissiveParts++;
+        (hue >= 0.49 && hue <= 0.70);
+      if (isEnergy && clone.emissive) {
+        clone.emissive.copy(energyColor);
+        clone.emissiveIntensity = 2.2;
+        emissiveMaterials.push(clone);
       }
       return clone;
-    };
-
-    part.material = Array.isArray(part.material)
-      ? part.material.map(addEmissive)
-      : addEmissive(part.material);
+    });
+    object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
   });
 
-  // Two restrained local lights: a tight icy core and a wider cyan spill.
-  // Their range is deliberately short so the whole gun does not become a blob.
-  const coreLight = new THREE.PointLight(whiteCore, 1.15, 1.05, 2.0);
-  coreLight.position.set(0, 0.025, 0.12);
-  gun.add(coreLight);
-  coreLight.userData.baseIntensity = 1.15;
-  weaponGlows.push(coreLight);
+  gun.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  let foundEnergy = false;
+  gun.traverse((object) => {
+    if (!object.isMesh) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    if (materials.some((material) => emissiveMaterials.includes(material))) {
+      bounds.expandByObject(object);
+      foundEnergy = true;
+    }
+  });
+  if (!foundEnergy) bounds.setFromObject(gun);
 
-  const blueHalo = new THREE.PointLight(cyanEnergy, 1.85, 2.65, 1.8);
-  blueHalo.position.set(0, 0.025, 0.12);
-  gun.add(blueHalo);
-  blueHalo.userData.baseIntensity = 1.85;
-  weaponGlows.push(blueHalo);
+  const worldCenter = bounds.getCenter(new THREE.Vector3());
+  const worldSize = bounds.getSize(new THREE.Vector3());
+  const localCenter = gun.worldToLocal(worldCenter.clone());
+  const worldScale = gun.getWorldScale(new THREE.Vector3());
+  const unit = Math.max(
+    worldSize.x / Math.max(worldScale.x, 1e-4),
+    worldSize.y / Math.max(worldScale.y, 1e-4),
+    worldSize.z / Math.max(worldScale.z, 1e-4),
+    1e-4
+  );
 
-  console.info('Physgun white-cyan energy lighting prepared:', emissiveParts, 'materials.');
+  const rig = new THREE.Group();
+  rig.name = 'gravityGunGlowRig';
+  rig.position.copy(localCenter);
+
+  const makeSprite = (map, color, scale, opacity) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map, color, transparent: true, opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false, fog: false, toneMapped: false
+    }));
+    sprite.scale.setScalar(unit * scale);
+    sprite.frustumCulled = false;
+    sprite.renderOrder = 8;
+    sprite.userData.baseOpacity = opacity;
+    rig.add(sprite);
+    return sprite;
+  };
+
+  const halo = makeSprite(textures.halo, GG_GLOW.haloColor, 3.6, 0.52);
+  const mid = makeSprite(textures.mid, GG_GLOW.energyColor, 1.7, 0.48);
+  const core = makeSprite(textures.core, GG_GLOW.coreColor, 0.7, 0.42);
+
+  const coreLight = new THREE.PointLight(GG_GLOW.coreColor, 0.9, 1.0);
+  const blueLight = new THREE.PointLight(GG_GLOW.energyColor, 1.65, 2.4);
+  const haloLight = new THREE.PointLight(GG_GLOW.haloColor, 1.15, 4.0);
+  for (const light of [coreLight, blueLight, haloLight]) {
+    light.userData.baseIntensity = light.intensity;
+    rig.add(light);
+  }
+
+  gun.add(rig);
+  gun.userData.gravityGlowRig = rig;
+  gravityGlowRigs.push({
+    gun,
+    sprites: { halo, mid, core },
+    lights: { core: coreLight, blue: blueLight, halo: haloLight },
+    materials: emissiveMaterials,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+function updateGravityGunGlow(time) {
+  const frequency = Math.PI * 2 * GG_GLOW.pulseHz;
+  const depth = GG_GLOW.pulseDepth;
+  const coreColor = new THREE.Color(GG_GLOW.coreColor);
+  const energyColor = new THREE.Color(GG_GLOW.energyColor);
+  for (const rig of gravityGlowRigs) {
+    if (!rig.gun.visible) continue;
+    const phase = time * frequency + rig.phase;
+    const pulse = (lag, amount = 1) =>
+      1 + amount * depth * (
+        Math.sin(phase - lag) * 0.8 +
+        Math.sin(phase * 0.43 - lag + 1.3) * 0.35 +
+        Math.sin(phase * 3.1 - lag * 2) * 0.12
+      );
+    const corePulse = pulse(0);
+    const midPulse = pulse(0.25);
+    const haloPulse = pulse(0.55, 1.3);
+
+    rig.sprites.core.material.opacity = rig.sprites.core.userData.baseOpacity * corePulse;
+    rig.sprites.mid.material.opacity = rig.sprites.mid.userData.baseOpacity * midPulse;
+    rig.sprites.halo.material.opacity = rig.sprites.halo.userData.baseOpacity * haloPulse;
+    rig.lights.core.intensity = rig.lights.core.userData.baseIntensity * corePulse;
+    rig.lights.blue.intensity = rig.lights.blue.userData.baseIntensity * midPulse;
+    rig.lights.halo.intensity = rig.lights.halo.userData.baseIntensity * haloPulse;
+
+    const whiteHeat = THREE.MathUtils.clamp(0.30 + (corePulse - 1) * 3, 0, 1);
+    for (const material of rig.materials) {
+      material.emissiveIntensity = 2.2 * corePulse;
+      material.emissive.copy(energyColor).lerp(coreColor, whiteHeat * 0.55);
+    }
+  }
 }
 
 function loadGravityGunModels() {
@@ -872,12 +999,8 @@ function animateGravityGun(dt) {
     thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
   }
 
-  // Gently pulse both weapon lights; hidden view models stay hidden with their gun.
-  for (const glow of weaponGlows) {
-    // Preserve the white-core / cyan-halo brightness ratio while gently pulsing.
-    const baseIntensity = glow.userData.baseIntensity ?? 1.72;
-    glow.intensity = baseIntensity + Math.sin(weaponTime * 2.1) * 0.08;
-  }
+  // Animate the layered blue glow on the visible weapon view model.
+  updateGravityGunGlow(weaponTime);
 }
 
 loadGravityGunModels();
