@@ -49,7 +49,7 @@ function parseSWEP(source,path){
   primaryAmmo:pick(/SWEP\.Primary\.Ammo\s*=\s*["']([^"'\n]{1,80})["']/i),
   clipSize:pick(/SWEP\.Primary\.ClipSize\s*=\s*(-?\d+)/i),
   defaultClip:pick(/SWEP\.Primary\.DefaultClip\s*=\s*(-?\d+)/i),
-  holdType:pick(/SWEP\. ह?HoldType\s*=\s*["']([^"'\n]{1,40})["']/i)
+  holdType:pick(/SWEP\.HoldType\s*=\s*["']([^"'\n]{1,40})["']/i)
  };
  const methods=[...source.matchAll(/function\s+SWEP:([A-Za-z0-9_]+)\s*\(/g)].map(m=>m[1]);
  const risky=[...new Set((source.match(/\b(?:RunString|CompileString|file\.Write|http\.Fetch|http\.Post|sql\.Query|require|include|AddCSLuaFile|util\.NetworkString|net\.Receive|timer\.Create|hook\.Add|ents\.Create|constraint\.[A-Za-z_]+|game\.AddAmmoType|weapons\.Register)\b/g)||[]))];
@@ -91,7 +91,17 @@ async function runScan(){
     weapons.push({...parseSWEP(source,file.path||file.name),source});
    }
    totalFiles+=info.files.length;totalWeapons+=weapons.length;totalLua+=info.otherLua.length+info.weaponFiles.length;
-   const bundle={version:1,preparedAt:Date.now(),status:weapons.length?'source-extracted':'no-swep-found',weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:weapons.map(w=>({path:w.path,source:w.source})),note:'Original Lua source retained for porting; never executed. Extracted metadata is not a playable JS weapon.'};
+   const allLua=[];
+   let luaBytes=0;
+   for(const file of info.otherLua.concat(info.weaponFiles)){
+    const path=file.path||file.name||'';
+    const source=await bytesToText(file.data??file.blob??file.content);
+    if(!source)continue;
+    const size=new TextEncoder().encode(source).length;
+    if(luaBytes+size>3*1024*1024)continue;
+    luaBytes+=size;allLua.push({path,source});
+   }
+   const bundle={version:1,preparedAt:Date.now(),status:weapons.length?'source-extracted':'no-swep-found',weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:allLua,note:'All collected Lua source retained for porting; never executed. Extracted metadata is not a playable JS weapon.'};
    const saved=weapons.length?await savePreparedBundle(info.addon,bundle):false;
    reports.push({...info,weapons,saved});
   }
