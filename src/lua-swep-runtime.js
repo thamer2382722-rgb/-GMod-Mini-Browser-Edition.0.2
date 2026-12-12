@@ -89,11 +89,12 @@ export async function loadSWEP(scripts,options={}){
   const result=await new Promise((resolve,reject)=>{
    const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',listener);};
    const listener=event=>{
-    if(event.source!==frame.contentWindow||event.data?.channel!=='gmod-lua-runtime')return;
-    let {kind,data}=event.data;
+    if(event.source!==frame.contentWindow)return;
+    let kind,data;
     if(typeof event.data==='string'&&event.data.startsWith('RESULT|')){
      const p=event.data.split('|');kind='ready';data={name:p[1]||'',category:p[2]||'',base:p[3]||'',methods:p[4]||'',primaryAmmo:p[5]||'',clipSize:Number(p[6]||-1)};
-    }
+    }else if(event.data?.channel==='gmod-lua-runtime'){kind=event.data.kind;data=event.data.data;}
+    else return;
     if(kind==='booted'){frame.contentWindow.postMessage({channel:'gmod-lua-runtime',kind:'run',scripts},'*');return;}
     if(kind==='ready'){cleanup();resolve(data);return;}
     if(kind==='boot-error'||kind==='run-error'){cleanup();reject(new Error(String(data||'Lua runtime error')));}
