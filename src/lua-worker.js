@@ -42,8 +42,7 @@ async function buildRuntime(files, folder) {
   const prelude = `
     SERVER = false; CLIENT = true; GAMEMODE = {};
     SWEP = { Primary = {}, Secondary = {} };
-    local __events = {};
-    __gmod_events = __events;
+    __gmod_events = {};
     function AddCSLuaFile(...) end
     function include(path)
       local source = __gmod_sources[string.lower(string.gsub(path, "\\\\", "/"))]
@@ -58,23 +57,23 @@ async function buildRuntime(files, folder) {
     function Color(r,g,b,a) return {r=r,g=g,b=b,a=a or 255} end
     function Vector(x,y,z) return {x=x or 0,y=y or 0,z=z or 0} end
     function Angle(p,y,r) return {p=p or 0,y=y or 0,r=r or 0} end
-    util = { AddNetworkString=function() end, Effect=function(name,data) table.insert(__events,{type="effect",name=tostring(name)}) end }
+    util = { AddNetworkString=function() end, Effect=function(name,data) table.insert(__gmod_events,{type="effect",name=tostring(name)}) end }
     hook = { Add=function() end, Remove=function() end, Run=function() end }
     timer = { Simple=function() end, Create=function() end, Remove=function() end, Exists=function() return false end }
     sound = { Add=function() end }
     scripted_ents = { Register=function() end }
     weapons = { Register=function(def,name) SWEP=def; SWEP.ClassName=name end, GetStored=function() return SWEP end }
-    ents = { Create=function(class) table.insert(__events,{type="entity",class=tostring(class)}); return {Spawn=function() end,Activate=function() end,SetPos=function() end,SetAngles=function() end,Remove=function() end} end }
-    function SWEP:EmitSound(name) table.insert(__events,{type="sound",name=tostring(name)}) end
-    function SWEP:SendWeaponAnim(name) table.insert(__events,{type="animation",name=tostring(name)}) end
+    ents = { Create=function(class) table.insert(__gmod_events,{type="entity",class=tostring(class)}); return {Spawn=function() end,Activate=function() end,SetPos=function() end,SetAngles=function() end,Remove=function() end} end }
+    function SWEP:EmitSound(name) table.insert(__gmod_events,{type="sound",name=tostring(name)}) end
+    function SWEP:SendWeaponAnim(name) table.insert(__gmod_events,{type="animation",name=tostring(name)}) end
     function SWEP:TakePrimaryAmmo(amount) self._clip = math.max(0,(self._clip or self.Primary.ClipSize or 0)-(amount or 1)) end
     function SWEP:Clip1() return self._clip or self.Primary.ClipSize or 0 end
     function SWEP:SetClip1(value) self._clip = value end
     function SWEP:SetNextPrimaryFire(value) self._nextPrimary = value end
     function SWEP:SetNextSecondaryFire(value) self._nextSecondary = value end
     function SWEP:GetOwner() return {GetShootPos=function() return Vector(0,1.6,0) end, GetAimVector=function() return Vector(0,0,-1) end, EyePos=function() return Vector(0,1.6,0) end, GetActiveWeapon=function() return SWEP end} end
-    function SWEP:ShootBullet(damage, count, spread) table.insert(__events,{type="bullet",damage=tonumber(damage) or 0,count=tonumber(count) or 1,spread=tonumber(spread) or 0}) end
-    function SWEP:DefaultReload() table.insert(__events,{type="reload"}) end
+    function SWEP:ShootBullet(damage, count, spread) table.insert(__gmod_events,{type="bullet",damage=tonumber(damage) or 0,count=tonumber(count) or 1,spread=tonumber(spread) or 0}) end
+    function SWEP:DefaultReload() table.insert(__gmod_events,{type="reload"}) end
     function SWEP:PrimaryAmmoType() return self.Primary.Ammo or "none" end
     function SWEP:SecondaryAmmoType() return self.Secondary.Ammo or "none" end
     function SWEP:OwnerChanged() end
