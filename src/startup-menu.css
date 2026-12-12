@@ -656,3 +656,11 @@
  #startup-menu .source-menu-selectors label>span {font-size:16px;}
  #startup-menu .source-menu-selectors select {font-size:11px;min-height:25px;}
 }
+
+/* Source-menu button proportions and classic label treatment */
+#startup-menu .menu-buttons {width:min(360px,100%);gap:3px;}
+#startup-menu .menu-button {min-height:43px;padding:0 14px;border-radius:2px;font-size:14px;letter-spacing:.15px;background:linear-gradient(180deg,rgba(76,91,99,.91),rgba(38,49,57,.94));}
+#startup-menu .menu-button span {font-size:17px;color:#e4e9ec;}
+#startup-menu .menu-play,#startup-menu .menu-play:disabled {min-height:46px;color:#f0e9c8;background:linear-gradient(180deg,#7b898f,#4b5a62);border-color:#b6c0c4;}
+#startup-menu .menu-quit {background:rgba(20,25,29,.35);}
+@media(max-width:650px){#startup-menu .menu-buttons{width:min(360px,100%)}#startup-menu .menu-button{min-height:44px;font-size:13px;}}
