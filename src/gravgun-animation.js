@@ -290,6 +290,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
     const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
 
     const firstSourcePositions = sourceWorldPositions(frames[0]);
+    clip.userData = clip.userData || {};
     clip.userData.retargetDebug = orderedEntries.map((entry) => {
       const rest = targetRest.get(entry.boneId);
       const childId = childBySourceId.get(entry.boneId);
