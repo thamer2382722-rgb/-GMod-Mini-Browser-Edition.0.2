@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 
 await mkdir('artifacts', { recursive: true });
 const browser = await chromium.launch({
@@ -32,6 +32,9 @@ try {
   if (pageErrors.length) throw new Error('Browser errors: ' + pageErrors.join(' | '));
 
   await page.screenshot({ path: 'artifacts/gravgun-idle-preview.png', fullPage: true });
+  const diagnostics = await page.evaluate(() => window.__gravgunDebug || null);
+  if (!diagnostics || !diagnostics.length) throw new Error('No retarget diagnostics were exposed.');
+  await writeFile('artifacts/gravgun-retarget-debug.json', JSON.stringify(diagnostics, null, 2));
   console.log('PREVIEW PASS: ' + status);
 } finally {
   await browser.close();
