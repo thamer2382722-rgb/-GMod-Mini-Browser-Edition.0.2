@@ -1196,31 +1196,18 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  }
  async function loadAddonWeapon(item){
   try{
-    setSpawnStatus('Loading isolated Lua runtime for '+item.name+'…');
+    setSpawnStatus('Starting isolated Lua worker for '+item.name+'…');
     const request=indexedDB.open('gmod-mini-addon-library',1);
     const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
     let addon;
     try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
     finally{db.close();}
     if(!addon)throw new Error('The installed addon record could not be found.');
-    const folder=String(item.filePath||'').replace(/\\\\/g,'/').split('/').slice(0,-1).join('/').toLowerCase();
-    const files=(addon.files||[]).filter(file=>/\\.lua$/i.test(file.path||'')&&String(file.path).replace(/\\\\/g,'/').toLowerCase().split('/').slice(0,-1).join('/')===folder);
-    const order={'shared.lua':0,'init.lua':1,'cl_init.lua':2};
-    files.sort((a,b)=>(order[(a.path||'').split('/').pop().toLowerCase()]??3)-(order[(b.path||'').split('/').pop().toLowerCase()]??3));
-    const scripts=[];
-    for(const file of files){
-      const data=file.data;let source='';
-      if(typeof data==='string')source=data;
-      else if(data instanceof Blob)source=await data.text();
-      else if(data instanceof ArrayBuffer)source=new TextDecoder().decode(data);
-      else if(ArrayBuffer.isView(data))source=new TextDecoder().decode(data);
-      if(source)scripts.push({path:file.path,source});
-    }
-    if(!scripts.length)throw new Error('No readable Lua source was found in this weapon folder.');
-    const runtimeModule=await import('./lua-swep-runtime.js');
+    const folder=String(item.filePath||'').replace(/\\/g,'/').split('/').slice(0,-1).join('/');
+    const runtimeModule=await import('./lua-runtime.js');
+    const runtime=await runtimeModule.loadLuaSWEP(addon,folder);
     const runtimeId=String(item.addonId)+'::'+String(item.weaponName);
-    const weapon=await runtimeModule.loadSWEP(scripts,{id:runtimeId});
-    activeAddonSWEP={id:'addon:'+runtimeId,name:weapon.name||item.name,runtime:weapon,sourceCount:scripts.length};
+    activeAddonSWEP={id:'addon:'+runtimeId,name:runtime.metadata.printName||item.name,runtime,sourceCount:(addon.files||[]).filter(file=>/\\.lua$/i.test(file.path||'')).length};
     const selector=document.getElementById('weapon-selector');
     let button=selector?.querySelector('[data-addon-runtime="'+CSS.escape(runtimeId)+'"]');
     if(!button&&selector){
@@ -1230,7 +1217,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
       const icon=document.createElement('span');icon.className='weapon-slot-icon';icon.textContent='🔫';
       const info=document.createElement('span');info.className='weapon-slot-info';
       const title=document.createElement('strong');title.textContent=activeAddonSWEP.name;
-      const detail=document.createElement('small');detail.textContent='Lua SWEP · sandboxed runtime';
+      const detail=document.createElement('small');detail.textContent='Lua SWEP · isolated worker';
       info.append(title,detail);
       const state=document.createElement('span');state.className='weapon-slot-state';state.textContent='SELECT';
       button.append(number,icon,info,state);
@@ -1239,9 +1226,35 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
       button.addEventListener('click',()=>selectWeapon(button.dataset.equipWeapon));
     }
     selectWeapon(activeAddonSWEP.id);
-    const methods=String(weapon.methods||'').split(',').filter(Boolean);
-    setSpawnStatus('Lua SWEP loaded in isolated Fengari runtime: '+activeAddonSWEP.name+'. '+scripts.length+' Lua file(s); methods: '+(methods.join(', ')||'no SWEP methods detected')+'. Left/right click calls PrimaryAttack/SecondaryAttack when present. Unsupported GMod APIs use safe compatibility stubs.');
+    const methods=Object.entries(runtime.metadata.methods||{}).filter(([,available])=>available).map(([name])=>name);
+    setSpawnStatus('Lua SWEP initialized in isolated worker: '+activeAddonSWEP.name+'. Available methods: '+(methods.join(', ')||'none detected')+'. Left/right click invokes PrimaryAttack/SecondaryAttack. Engine calls are translated only through supported browser adapters.');
   }catch(error){setSpawnStatus('LUA SWEP ERROR: '+(error?.message||String(error)));}
+ }
+ function applyLuaWeaponEvents(events){
+  for(const event of events||[]){
+    if(event.type==='bullet'){
+      camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+      const start=camera.position.clone();const end=start.clone().addScaledVector(physgunDirection,60);
+      const geometry=new THREE.BufferGeometry().setFromPoints([start,end]);
+      const material=new THREE.LineBasicMaterial({color:0xffd27a,transparent:true,opacity:.9});
+      const tracer=new THREE.Line(geometry,material);scene.add(tracer);
+      setTimeout(()=>{scene.remove(tracer);geometry.dispose();material.dispose();},140);
+      setSpawnStatus('SWEP fired: '+event.count+' projectile(s), '+event.damage+' damage setting. Browser tracer adapter active.');
+    }else if(event.type==='entity'){
+      const geometry=new THREE.BoxGeometry(.45,.45,.45);
+      const material=new THREE.MeshStandardMaterial({color:0x9bafc4,roughness:.7});
+      const entity=new THREE.Mesh(geometry,material);
+      camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+      entity.position.copy(camera.position).addScaledVector(physgunDirection,3);entity.position.y=Math.max(entity.position.y,player.position.y+.5);
+      entity.castShadow=true;scene.add(entity);
+      physgunProps.push({mesh:entity,body:null});
+      setSpawnStatus('SWEP requested entity "'+String(event.class||'unknown')+'"; spawned a safe browser placeholder.');
+    }else if(event.type==='reload'){
+      setSpawnStatus('SWEP reload method executed.');
+    }else if(event.type==='sound'){
+      setSpawnStatus('SWEP requested sound: '+String(event.name||'unknown')+'. Sound adapter is not connected yet.');
+    }
+  }
  }
  function makeAddonFallbackTexture(){
    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
@@ -1623,8 +1636,8 @@ if (mobileRotateButton) {
 }
 renderer.domElement.addEventListener('pointerdown', (event) => {
   if(activeAddonSWEP&&activeWeapon===activeAddonSWEP.id){
-    if(event.button===0)activeAddonSWEP.runtime.invoke('PrimaryAttack');
-    if(event.button===2)activeAddonSWEP.runtime.invoke('SecondaryAttack');
+    const method=event.button===0?'PrimaryAttack':event.button===2?'SecondaryAttack':null;
+    if(method)activeAddonSWEP.runtime.invoke(method).then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP '+method+' error: '+error.message));
     return;
   }
   if (event.button === 0 && activeWeapon === 'physgun') beginPhysgunHold();
