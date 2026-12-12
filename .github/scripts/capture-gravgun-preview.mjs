@@ -45,7 +45,7 @@ try {
     return {
       handName: hand.name,
       handLocalPosition: hand.position.toArray(),
-      handWorldPosition: (() => { const p = { x: 0, y: 0, z: 0 }; hand.getWorldPosition(p); return [p.x, p.y, p.z]; })(),
+      handWorldPosition: [hand.matrixWorld.elements[12], hand.matrixWorld.elements[13], hand.matrixWorld.elements[14]],
       weaponLocalPosition: weapon.position.toArray(),
       weaponWorldPosition: [weapon.matrixWorld.elements[12], weapon.matrixWorld.elements[13], weapon.matrixWorld.elements[14]]
     };
