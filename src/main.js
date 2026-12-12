@@ -1086,36 +1086,26 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  const spawnNpcAi=document.getElementById('spawn-npc-ai');
  const spawnAddonRefresh=document.getElementById('spawn-addon-refresh');
  const addonNpcActors=[];
- let addonNpcItems=[];
+ let addonNpcItems=[];\n let installedAddonWeapons=[];
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
-   const request=indexedDB.open('gmod-mini-addon-library',1);
-   const db=await new Promise((resolve,reject)=>{
-     request.onsuccess=()=>resolve(request.result);
-     request.onerror=()=>reject(request.error);
-     request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
-   });
+   const request=indexedDB.open('gmod-mini-addons',1);
+   const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
    try{
-     const addons=await new Promise((resolve,reject)=>{
-       const tx=db.transaction('addons','readonly');
-       const req=tx.objectStore('addons').getAll();
-       req.onsuccess=()=>resolve(req.result||[]);
-       req.onerror=()=>reject(req.error);
-     });
-     const found=[];
+     const addons=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
+     const found=[],weapons=[];
      for(const addon of addons){
-       for(const file of addon.files||[]){
-         if(!/\.glb$/i.test(file.path||''))continue;
-         found.push({
-           name:(file.path.split('/').pop()||addon.name).replace(/\.glb$/i,''),
-           desc:(addon.name||'Installed addon')+' · '+file.path,
-           icon:'🧩',kind:'addon-npc',color:0x62ff91,
-           addonId:addon.id,filePath:file.path,addonName:addon.name
-         });
+       for(const file of addon.entries||[]){
+         const path=file.path||'',base=path.split('/').pop()||path;
+         if(/\.glb$/i.test(path))found.push({name:base.replace(/\.glb$/i,''),desc:(addon.name||'Installed addon')+' · '+path,icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
+         if(/(^|\/)lua\/weapons\//i.test(path)||(/weapon[s]?/i.test(path)&&/\.lua$/i.test(path))){
+           const weaponName=path.split('/').filter(Boolean).slice(-2,-1)[0]||base.replace(/\.lua$/i,'');
+           if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · SWEP files detected',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,filePath:path});
+         }
        }
      }
-     addonNpcItems=found;
-     return found.length;
+     addonNpcItems=found;installedAddonWeapons=weapons;
+     return {npcs:found.length,weapons:weapons.length};
    }finally{db.close();}
  }
  async function refreshAddonNpcItems(){
@@ -1130,7 +1120,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  async function spawnAddonNpc(item){
    try{
      setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
-     const request=indexedDB.open('gmod-mini-addon-library',1);
+     const request=indexedDB.open('gmod-mini-addons',1);
      const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
      let addon;
      try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -1243,7 +1233,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(!spawnItems)return;
    spawnItems.replaceChildren();
    const query=(spawnSearch?.value||'').trim().toLowerCase();
-   const source=activeSpawnCategory==='addon-npcs'?addonNpcItems:(spawnCatalog[activeSpawnCategory]||[]);
+   const source=activeSpawnCategory==='addon-npcs'?addonNpcItems:activeSpawnCategory==='addon-weapons'?installedAddonWeapons:(spawnCatalog[activeSpawnCategory]||[]);
    const entries=source.filter(item=>(item.name+' '+item.desc).toLowerCase().includes(query));
    if(!entries.length){const empty=document.createElement('p');empty.className='spawn-empty';empty.textContent='No items match this search.';spawnItems.append(empty);return;}
    for(const item of entries){
@@ -1252,8 +1242,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      const title=document.createElement('strong');title.textContent=item.name;
      const desc=document.createElement('small');desc.textContent=item.desc;
      card.append(image,title,desc);
-     if(item.kind==='addon-npc'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent='INSTALLED ADDON · GLB';card.append(tag);}
-     card.addEventListener('click',()=>item.kind==='addon-npc'?spawnAddonNpc(item):spawnMenuItem(item));
+     if(item.kind==='addon-npc'||item.kind==='addon-weapon'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent=item.kind==='addon-weapon'?'INSTALLED ADDON · SWEP DETECTED':'INSTALLED ADDON · GLB';card.append(tag);}
+     card.addEventListener('click',()=>item.kind==='addon-npc'?spawnAddonNpc(item):item.kind==='addon-weapon'?setSpawnStatus(item.name+' was found in '+item.addonName+'. Its Lua SWEP code needs a compatible browser implementation.'):spawnMenuItem(item));
      spawnItems.append(card);
    }
  }
@@ -1337,7 +1327,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    spawnCategories.forEach(tab=>tab.classList.toggle('active',tab===button));
    if(spawnAddonTools)spawnAddonTools.hidden=activeSpawnCategory!=='addon-npcs';
    renderSpawnItems();
-   if(activeSpawnCategory==='addon-npcs')refreshAddonNpcItems();
+   if(activeSpawnCategory==='addon-npcs'||activeSpawnCategory==='addon-weapons')refreshAddonNpcItems();
  }));
  spawnSearch?.addEventListener('input',renderSpawnItems);
  spawnAddonRefresh?.addEventListener('click',refreshAddonNpcItems);
