@@ -177,7 +177,7 @@
             console.error('GravGun preview weapon failed to load:', weaponError);
           });
 
-          setStatus('ready', 'READY — both arms posed with rig-aware two-hand IK. Drag to inspect the hold pose.');
+          setStatus('ready', 'READY — full-body GravGun idle: arms, torso, head, hips, and legs. Drag to inspect the pose.');
         } catch (error) {
           console.error('GravGun preview failed:', error);
           setStatus('failed', 'PREVIEW FAILED — ' + (error.message || error));
