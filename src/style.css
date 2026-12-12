@@ -897,3 +897,15 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   .spawn-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}
   .spawn-item img{height:82px}
 }
+
+
+/* Keep the visible green joystick knob in front of the run artwork. */
+#move-pad { isolation: isolate; }
+#run-button { z-index: 1 !important; }
+#stick {
+  z-index: 20 !important;
+  background: radial-gradient(circle at 35% 28%, #eafff0 0%, #8dffad 22%, #42e879 55%, #087b39 100%) !important;
+  border: 3px solid #e1ffea !important;
+  box-shadow: 0 0 12px #62ff91, 0 0 28px #32ff7a, inset 0 2px 8px #ffffffcc, inset 0 -5px 10px #003d20cc !important;
+  opacity: 1 !important;
+}
