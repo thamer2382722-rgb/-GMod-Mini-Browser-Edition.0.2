@@ -352,6 +352,11 @@ function isGameStarted() {
 }
 
 menuPlayButton?.addEventListener('click', () => {
+  try {
+    const lockPromise = screen.orientation?.lock?.('landscape');
+    if (lockPromise?.catch) lockPromise.catch(() => {});
+  } catch (error) { /* Optional browser feature; use the rotate prompt instead. */ }
+  document.body.classList.add('game-active');
   if (!mapReady) {
     setStartupStatus(mapError ? 'WORLD FAILED TO LOAD — REFRESH TO RETRY' : 'LOADING SANDBOX…');
     return;
@@ -359,6 +364,10 @@ menuPlayButton?.addEventListener('click', () => {
   startupMenu?.classList.add('menu-hidden');
   document.getElementById('addons-open')?.blur();
   keys.clear();
+});
+
+document.getElementById('rotate-continue')?.addEventListener('click', () => {
+  document.getElementById('rotate-overlay')?.remove();
 });
 
 document.getElementById('menu-addons')?.addEventListener('click', () => {
