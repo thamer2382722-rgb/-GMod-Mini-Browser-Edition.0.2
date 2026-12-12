@@ -101,12 +101,12 @@ async function runScan(){
     if(luaBytes+size>3*1024*1024)continue;
     luaBytes+=size;allLua.push({path,source});
    }
-   const bundle={version:1,preparedAt:Date.now(),status:weapons.length?'source-extracted':'no-swep-found',weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:allLua,note:'All collected Lua source retained for porting; never executed. Extracted metadata is not a playable JS weapon.'};
+   const bundle={version:1,preparedAt:Date.now(),status:weapons.length?'source-extracted':'no-swep-found',weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:allLua,note:'Lua source is retained. Selected SWEP folders can be run by the isolated worker runtime; unsupported engine APIs remain unavailable.'};
    const saved=weapons.length?await savePreparedBundle(info.addon,bundle):false;
    reports.push({...info,weapons,saved});
   }
   render(reports);
-  if(status)status.textContent='AI inspection complete: '+addons.length+' addon(s), '+totalFiles+' files, '+totalWeapons+' weapon script(s) read ('+totalBytes+' script bytes). Source scripts were collected and compatibility plans saved where possible; no Lua was executed.';
+  if(status)status.textContent='AI inspection complete: '+addons.length+' addon(s), '+totalFiles+' files, '+totalWeapons+' weapon script(s) read ('+totalBytes+' script bytes). Source scripts were collected and compatibility plans saved where possible. Selected SWEPs are executed only inside the restricted worker sandbox.';
   panel?.scrollIntoView({behavior:'smooth',block:'nearest'});
  }catch(error){if(status)status.textContent='AI scan failed: '+(error?.message||String(error));}
  finally{if(runButton){runButton.disabled=false;runButton.textContent='SCAN, EXTRACT & PREPARE WEAPONS';}}
@@ -130,7 +130,7 @@ function render(reports){
    }
    const note=document.createElement('p');note.className='addon-ai-ok';note.textContent=report.saved?'Complete weapon Lua source and extracted weapon metadata saved into this addon’s compatibility record.':'Weapon source read for this scan; persistent preparation record could not be saved.';
    card.append(note);
-   const warning=document.createElement('p');warning.textContent='IMPORTANT: extracted source is not executed. A JavaScript gameplay port is still required before this weapon can be equipped and used in the game.';card.append(warning);
+   const warning=document.createElement('p');warning.textContent='IMPORTANT: only the selected SWEP folder is executed in the restricted worker sandbox. Unsupported GMod engine APIs still require compatibility implementations.';card.append(warning);
   }else{const note=document.createElement('p');note.textContent='No weapon SWEP Lua files detected in this addon.';card.append(note);}
   results.append(card);
  }
@@ -151,7 +151,7 @@ async function prepareAddonSilently(addon){
  const bundle={version:3,preparedAt:Date.now(),status:weapons.length?'source-extracted':'inspected',
   weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:allLua,
   modelConversion:{detected:mdlFiles.length,mdlPaths:mdlFiles.map(f=>f.path||f.name),completeSourceModels:completeMdlFiles.length,companionCount:companionFiles.length,existingGlbCount:existingGlb.length,status:completeMdlFiles.length?'source-mdl-ready':(existingGlb.length?'browser-model-ready':'no-source-models')},
-  note:'Automatic background inspection. Complete Source MDL sets are attempted directly first. If direct loading fails, the hidden compatibility AI selects a matching GLB fallback when available. Lua is stored as source and never executed.'};
+  note:'Automatic background inspection. Complete Source MDL sets are attempted directly first. If direct loading fails, the hidden compatibility AI selects a matching GLB fallback when available. Lua is stored as source; selected SWEP actions run only in the restricted worker sandbox.'};
  await savePreparedBundle(addon,bundle);
 }
 async function handleSourceModelFailure(addon,item,error){
