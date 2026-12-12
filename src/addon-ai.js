@@ -136,3 +136,23 @@ function render(reports){
  }
 }
 runButton?.addEventListener('click',runScan);
+
+async function prepareAddonSilently(addon){
+ if(!addon||!addon.id)return;
+ const info=analyzeAddon(addon),weapons=[];
+ for(const file of info.weaponFiles){const source=await bytesToText(file.data??file.blob??file.content);if(source)weapons.push({...parseSWEP(source,file.path||file.name),source});}
+ const allLua=[];let luaBytes=0;
+ for(const file of info.otherLua.concat(info.weaponFiles)){const path=file.path||file.name||'',source=await bytesToText(file.data??file.blob??file.content);if(!source)continue;const size=new TextEncoder().encode(source).length;if(luaBytes+size>3*1024*1024)continue;luaBytes+=size;allLua.push({path,source});}
+ const mdlFiles=info.files.filter(f=>/\.mdl$/i.test(f.path||f.name||''));
+ const companionFiles=info.files.filter(f=>/\.(vvd|vtx|phy|ani|vmt|vtf)$/i.test(f.path||f.name||''));
+ const existingGlb=info.files.filter(f=>/\.(glb|gltf)$/i.test(f.path||f.name||''));
+ const bundle={version:2,preparedAt:Date.now(),status:weapons.length?'source-extracted':'inspected',
+  weapons:weapons.map(w=>({...w,source:undefined,sourceIncluded:true})),scripts:allLua,
+  modelConversion:{detected:mdlFiles.length,mdlPaths:mdlFiles.map(f=>f.path||f.name),companionCount:companionFiles.length,existingGlbCount:existingGlb.length,status:mdlFiles.length?'waiting-for-source-model-converter':(existingGlb.length?'browser-model-ready':'no-source-models')},
+  note:'Automatic background inspection. Lua is stored as source and never executed. Source MDL conversion requires a Source model decoder; this browser build does not yet contain one.'};
+ await savePreparedBundle(addon,bundle);
+}
+window.GModAddonAI={prepareAddon:prepareAddonSilently};
+window.addEventListener('gmod-addon-imported',event=>{prepareAddonSilently(event.detail).catch(error=>console.warn('Background addon preparation failed:',error));});
+async function prepareExistingAddonsSilently(){try{for(const addon of await readAddons())await prepareAddonSilently(addon);}catch(error){console.warn('Background addon preparation skipped:',error);}}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',prepareExistingAddonsSilently,{once:true});else prepareExistingAddonsSilently();
