@@ -71,3 +71,12 @@
 #startup-menu .menu-footer.source-menu-footer{display:none!important}
 #startup-menu .multiplayer-panel,#startup-menu #menu-settings-panel{position:absolute;left:7.4%;top:76%;z-index:5;pointer-events:auto}
 @media(max-aspect-ratio:1/1){#startup-menu .menu-buttons{left:6%;top:31%;width:42%;height:43%}}
+
+
+/* Player options, game-mode selector and problem reporting panel. */
+#startup-menu #menu-settings-panel{max-height:88vh;overflow-y:auto;overscroll-behavior:contain}
+#startup-menu .settings-divider{height:1px;margin:14px 0;background:#ffffff2b}
+#startup-menu .settings-report-text{display:block;min-height:100px;resize:vertical;font:12px/1.5 Tahoma,Verdana,Arial,sans-serif}
+#startup-menu #menu-settings-panel .mp-description{margin:7px 0 10px}
+#startup-menu #menu-settings-panel .mp-status{margin:9px 0 12px}
+#startup-menu #menu-settings-panel .mp-input:focus{outline:1px solid #d0dbe0;border-color:#d0dbe0}
