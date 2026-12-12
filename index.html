@@ -128,6 +128,14 @@
         <div id="gma-status" role="status">Source Engine assets and Lua scripts may need conversion before they work in the browser.</div>
       </div>
       <div id="addons-installed" class="addons-page" hidden><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
+      <div id="addon-ai-report" class="addon-ai-report">
+        <div class="addon-ai-heading"><strong>GMod ADDON AI · AUTOFIX</strong><span>LOCAL COMPATIBILITY SCAN</span></div>
+        <p>Find related files, inspect textures and materials, detect scripts and identify what needs conversion before play.</p>
+        <button id="addon-ai-run" class="addon-ai-run" type="button">RUN ADDON AI AUTOFIX</button>
+        <p id="addon-ai-status" role="status">Ready to scan both installed addon libraries.</p>
+        <div id="addon-ai-results"></div>
+      </div>
+
       <footer class="addons-footer">Only import addons you trust. Lua scripts are stored as files and are never executed.</footer>
     </div>
   </section>
@@ -175,5 +183,6 @@
   </script>
   <script type="module" src="./src/main.js"></script>
   <script type="module" src="./src/addon-manager.js"></script>
+  <script type="module" src="./src/addon-ai.js"></script>
 </body>
 </html>
