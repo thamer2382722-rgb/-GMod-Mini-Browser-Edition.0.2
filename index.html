@@ -26,7 +26,7 @@
 </head>
 <body>
   <section id="startup-menu" aria-label="Main menu">
-    <div class="menu-backdrop"></div>
+    <div class="menu-backdrop" aria-hidden="true"></div>
     <div class="menu-content">
       <header class="menu-brand">
         <div class="menu-mark" aria-hidden="true">g</div>
@@ -34,22 +34,18 @@
       </header>
       <div class="menu-layout">
         <nav class="menu-buttons" aria-label="Main menu options">
-          <button id="menu-play" class="menu-button menu-play" disabled><span>▶</span> Start New Game</button>
-          <button id="menu-multiplayer" class="menu-button"><span>♟</span> Find Multiplayer Game</button>
-          <button id="menu-addons" class="menu-button"><span>✿</span> Addons</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▤</span> Dupes</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▣</span> Saves</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▻</span> Demos</button>
-          <button id="menu-settings" class="menu-button"><span>⚙</span> Options</button>
-          <button id="menu-quit" class="menu-button menu-quit"><span>♟</span> Quit</button>
+          <div class="source-menu-caption">MAIN MENU</div>
+          <button id="menu-play" class="menu-button menu-play" disabled><span>▶</span> SINGLEPLAYER</button>
+          <button id="menu-multiplayer" class="menu-button"><span>♟</span> MULTIPLAYER</button>
+          <button id="menu-addons" class="menu-button"><span>✿</span> ADDONS</button>
+          <button class="menu-button source-menu-inactive" type="button" disabled><span>▤</span> DUPLICATIONS</button>
+          <button class="menu-button source-menu-inactive" type="button" disabled><span>▣</span> SAVES</button>
+          <button class="menu-button source-menu-inactive" type="button" disabled><span>▻</span> DEMOS</button>
+          <button id="menu-settings" class="menu-button"><span>⚙</span> OPTIONS</button>
+          <button id="menu-quit" class="menu-button menu-quit"><span>×</span> QUIT</button>
           <p id="menu-status" role="status">LOADING SANDBOX…</p>
         </nav>
-        <div class="menu-feature">
-          <div class="feature-kicker">GARRY’S MOD · SANDBOX</div>
-          <div class="feature-title">WELCOME<br>TO GARRY’S MOD</div>
-          <p>Build anything. Spawn props, experiment with physics, and create your own sandbox on Flatgrass.</p>
-          <div class="feature-footer"><span class="feature-dot"></span> CURRENT MAP: FLATGRASS <span class="feature-separator">|</span> GAME MODE: SANDBOX</div>
-        </div>
+        <div class="menu-feature" aria-hidden="true"></div>
       </div>
       <section id="menu-multiplayer-panel" class="multiplayer-panel" hidden aria-label="Multiplayer">
         <header class="multiplayer-panel-heading"><div><strong>MULTIPLAYER</strong><small>FIND YOUR NEXT SANDBOX</small></div><button id="menu-multiplayer-close" class="menu-small-button" type="button">BACK</button></header>
@@ -78,16 +74,15 @@
         <p id="mp-status" class="mp-status" role="status">Multiplayer setup is not connected yet. Single-player remains available.</p>
       </section>
       <div id="menu-settings-panel" hidden>
-        <div class="settings-heading">SETTINGS</div>
+        <div class="settings-heading">OPTIONS</div>
         <p>Touch controls are enabled automatically on phones. Use the camera button in-game to switch between first-person and third-person view.</p>
-        <button id="menu-settings-close" class="menu-small-button">BACK</button>
+        <button id="menu-settings-close" class="menu-small-button" type="button">BACK</button>
       </div>
       <footer class="menu-footer source-menu-footer">
-        <span class="menu-footer-spacer"></span>
         <div class="source-menu-selectors">
-          <label><span>🎮</span><select aria-label="Game mode" disabled><option>Sandbox</option></select></label>
-          <label><span>◎</span><select aria-label="Language" disabled><option>English</option></select></label>
-          <label><span>◆</span><select aria-label="Mounted game" disabled><option>Other Games</option></select></label>
+          <label><span>🎮</span><select aria-label="Game mode" disabled><option>SANDBOX</option></select></label>
+          <label><span>◎</span><select aria-label="Language" disabled><option>ENGLISH</option></select></label>
+          <label><span>◆</span><select aria-label="Mounted game" disabled><option>GARRY’S MOD</option></select></label>
         </div>
       </footer>
     </div>
