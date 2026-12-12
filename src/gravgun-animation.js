@@ -185,7 +185,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
       }
     }
 
-    const sourceWorldPositions = (frame) => {
+    const sourceWorldTransforms = (frame) => {
       const worldMatrices = new Map();
       const positions = new Map();
       const buildWorld = (boneId) => {
@@ -203,13 +203,54 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         const parentWorld = parentId >= 0 ? buildWorld(parentId) : null;
         const world = parentWorld ? parentWorld.clone().multiply(local) : local;
         worldMatrices.set(boneId, world);
-        const position = new THREE.Vector3().setFromMatrixPosition(world)
-          .applyMatrix4(SOURCE_TO_GLTF);
-        positions.set(boneId, position);
+        positions.set(
+          boneId,
+          new THREE.Vector3().setFromMatrixPosition(world).applyMatrix4(SOURCE_TO_GLTF)
+        );
         return world;
       };
       for (const boneId of nodes.keys()) buildWorld(boneId);
-      return positions;
+      return { positions, matrices: worldMatrices };
+    };
+
+    // The Source SMD and the custom GLB do not share the same model-space
+    // origin or torso orientation. Align their chest frames first; otherwise
+    // a perfectly valid Source arm pose is applied sideways/upward on the GLB.
+    const sourceChestId = [...nodes].find(([, node]) =>
+      canonicalBoneName(node.name) === 'chest'
+    )?.[0];
+    const targetChest = boneByCanonicalName.get('chest');
+    if (sourceChestId == null || !targetChest) {
+      throw new Error('Could not align the SMD torso root with the character chest bone.');
+    }
+
+    const firstSourceTransforms = sourceWorldTransforms(frames[0]);
+    const sourceChestMatrix = firstSourceTransforms.matrices.get(sourceChestId);
+    const sourceChestPosition = firstSourceTransforms.positions.get(sourceChestId);
+    const sourceChestQuaternion = new THREE.Quaternion();
+    sourceChestMatrix.decompose(
+      new THREE.Vector3(),
+      sourceChestQuaternion,
+      new THREE.Vector3()
+    );
+    const convertedSourceChestQuaternion = sourceBasis.clone()
+      .multiply(sourceChestQuaternion)
+      .multiply(inverseSourceBasis).normalize();
+    const targetChestQuaternion = targetChest.getWorldQuaternion(new THREE.Quaternion());
+    const targetChestPosition = targetChest.getWorldPosition(new THREE.Vector3());
+    const torsoAlignment = targetChestQuaternion.clone()
+      .multiply(convertedSourceChestQuaternion.invert()).normalize();
+
+    const alignSourcePositions = (rawPositions) => {
+      const aligned = new Map();
+      for (const [boneId, position] of rawPositions) {
+        aligned.set(
+          boneId,
+          position.clone().sub(sourceChestPosition)
+            .applyQuaternion(torsoAlignment).add(targetChestPosition)
+        );
+      }
+      return aligned;
     };
 
     const frameRate = 30;
@@ -222,7 +263,8 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
     // Process one complete source frame at a time so child bones always use
     // their parent's orientation from the same frame, not the previous frame.
     for (const frame of frames) {
-      const sourcePositions = sourceWorldPositions(frame);
+      const sourceTransforms = sourceWorldTransforms(frame);
+      const sourcePositions = alignSourcePositions(sourceTransforms.positions);
       const desiredWorldBySourceId = new Map();
 
       for (const entry of orderedEntries) {
@@ -289,7 +331,7 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
     const duration = Math.max(...tracks[0].times);
     const clip = new THREE.AnimationClip('gravgun_idle', duration, tracks);
 
-    const firstSourcePositions = sourceWorldPositions(frames[0]);
+    const firstSourcePositions = alignSourcePositions(firstSourceTransforms.positions);
     clip.userData = clip.userData || {};
     clip.userData.retargetDebug = orderedEntries.map((entry) => {
       const rest = targetRest.get(entry.boneId);
