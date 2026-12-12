@@ -179,10 +179,10 @@ async function downloadGitHubModelPackage(item,button){
       button.textContent=''+entries.length+'/'+item.assets.length;
     }
     const zip=makeStoredZip(entries),url=URL.createObjectURL(zip),a=document.createElement('a');
-    const safeName=(item.modelName.split('/').pop()||item.title).replace(/[^a-z0-9._-]/gi,'_');
+    const safeName=(item.modelName.split('/').pop()||item.title||'gmod-addon').replace(/[^a-z0-9._-]/gi,'_');
     a.href=url;a.download=safeName+'.zip';document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
-    setWorkshopStatus('Created '+safeName+'.zip with '+entries.length+' related files, preserving their original paths.');
+    setWorkshopStatus('Created complete '+(item.assetType||'addon')+' package '+safeName+'.zip with '+entries.length+' files, including '+(item.luaCount||0)+' Lua and '+(item.weaponScripts||0)+' SWEP scripts, preserving repository paths.');
   }catch(error){setWorkshopStatus('MODEL PACKAGE ERROR: '+(error?.message||String(error)));}
   finally{button.disabled=false;button.textContent=old;}
 }
@@ -323,12 +323,12 @@ function renderGitHubResults(items){
     const title=document.createElement('strong');title.textContent=item.title||item.name;
     const group=GITHUB_EXTENSIONS[githubExtension(item.name)]||'file';
     const meta=document.createElement('small');
-    meta.textContent=item.repository+' · '+group.toUpperCase()+' · '+item.name+(item.size?' · '+(item.size/1024/1024).toFixed(2)+' MB':'');
+    meta.textContent=item.repository+' · COMPLETE '+String(item.assetType||group).toUpperCase()+' PACKAGE · '+item.assets.length+' files · '+(item.luaCount||0)+' Lua · '+(item.weaponScripts||0)+' SWEP'+(item.size?' · '+(item.size/1024/1024).toFixed(2)+' MB':'');
     details.append(title,meta);
     const actions=document.createElement('div');actions.className='workshop-result-actions';
     const view=document.createElement('a');view.href=item.page;view.target='_blank';view.rel='noopener noreferrer';view.textContent='VIEW SOURCE';view.className='github-gma-link';
     if(item.kind==='asset-package'){
-      const packageButton=document.createElement('button');packageButton.type='button';packageButton.className='github-gma-download';packageButton.textContent='BUILD '+(item.assetType==='map'?'MAP':'MODEL')+' ZIP ('+item.assets.length+' FILES)';
+      const packageButton=document.createElement('button');packageButton.type='button';packageButton.className='github-gma-download';packageButton.textContent='BUILD COMPLETE '+(item.assetType==='map'?'MAP':item.assetType==='model'?'MODEL':'ADDON')+' ZIP ('+item.assets.length+' FILES)';
       packageButton.addEventListener('click',()=>downloadGitHubModelPackage(item,packageButton));
       const importPackage=document.createElement('button');importPackage.type='button';importPackage.className='github-gma-download';importPackage.textContent='IMPORT PACKAGE';
       importPackage.addEventListener('click',()=>importGitHubItem(item,importPackage));
