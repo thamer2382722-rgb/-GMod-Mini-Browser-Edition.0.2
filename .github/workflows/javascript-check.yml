@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gravgun-idle-preview
-          path: artifacts/gravgun-idle-preview.png
+          path: artifacts/*
           if-no-files-found: error
