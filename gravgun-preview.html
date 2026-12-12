@@ -136,6 +136,7 @@
           mixer = new THREE.AnimationMixer(root);
 
           const clip = await loadGravgunIdleAnimation(root);
+          window.__gravgunDebug = clip.userData.retargetDebug || null;
           const action = mixer.clipAction(clip);
           action.setLoop(THREE.LoopRepeat, Infinity);
           action.setEffectiveWeight(1);
