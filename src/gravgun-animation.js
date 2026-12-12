@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const UPPER_BODY_BONE = /(spine|chest|neck|head|clavicle|upperarm|forearm|hand|finger|elbow|ulna|shoulder|wrist|bicep|trapezius|latt)/i;
+const UPPER_BODY_BONE = /(clavicle|upperarm|forearm|hand|finger)/i;
 
 /**
  * Convert the Source Engine SMD idle animation into Three.js tracks for the
@@ -126,8 +126,8 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
 
     const resolved = [];
     for (const [boneId, sourceName] of nodes) {
-      // This is a first-person weapon-holding idle. Keep the GLB's own legs
-      // and lower-body stance; retarget the upper body and both arms only.
+      // Keep the GLB torso, head, and legs untouched. This pass animates
+      // only the weapon-holding arms and fingers.
       if (!UPPER_BODY_BONE.test(sourceName)) continue;
 
       let targetBone = boneByName.get(sourceName);
@@ -176,9 +176,11 @@ export async function loadGravgunIdleAnimation(characterRoot, options = {}) {
         // the small frame-to-frame motion as the idle loop plays.
         const sourceEuler = new THREE.Euler(pose[3], pose[4], pose[5], 'XYZ');
         const sourceQuaternion = new THREE.Quaternion().setFromEuler(sourceEuler);
-        const targetQuaternion = rest.quaternion.clone()
-          .multiply(sourceQuaternion)
-          .normalize();
+        // The SMD stores the arm pose as local bone rotations. The target
+        // GLB arm bones use the same local axis convention, so replace their
+        // local rotation rather than stacking the SMD pose on top of the GLB
+        // A-pose (which compounds the bend and twists the torso/arms).
+        const targetQuaternion = sourceQuaternion.normalize();
 
         rotations.push(
           targetQuaternion.x,
