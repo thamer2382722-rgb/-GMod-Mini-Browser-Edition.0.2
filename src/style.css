@@ -1295,3 +1295,12 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     font-weight:900 !important;
   }
 }
+
+
+/* MOBILE CONTROL STACK — joystick bottom-left, HP HUD directly below it. */
+@media (pointer: coarse) {
+  #touch-ui #move-pad {
+    left:16px !important;
+    bottom:calc(48px + env(safe-area-inset-bottom)) !important;
+  }
+}
