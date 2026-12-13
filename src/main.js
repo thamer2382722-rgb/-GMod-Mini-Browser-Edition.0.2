@@ -2046,7 +2046,7 @@ if (movePad && stick) {
   runButton.appendChild(runIcon);
   movePad.appendChild(runButton);
 
-  const RUN_HOLD_RADIUS = 49;
+  const RUN_HOLD_RADIUS = 36;
 
   movePad.addEventListener('pointerdown', (event) => {
     event.preventDefault();
@@ -2118,7 +2118,7 @@ function updateStick(event) {
   let dy = event.clientY - cy;
 
   const length = Math.hypot(dx, dy);
-  const max = 65;
+  const max = 39;
 
   if (length > max) {
     dx = (dx / length) * max;
