@@ -1062,3 +1062,33 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   }
   #hud #health-value { font-size:32px !important; }
 }
+
+
+/* CLASSIC GREY JOYSTICK — simple gamepad-style base and thumb cap. */
+@media (max-width: 900px), (pointer: coarse) {
+  #touch-ui #move-pad {
+    border:2px solid #92999f !important;
+    background:radial-gradient(circle at 50% 42%,#666d73 0%,#50575d 48%,#343a40 78%,#242a30 100%) !important;
+    box-shadow:0 3px 9px #0009,inset 0 2px 5px #ffffff30,inset 0 -7px 13px #111820aa !important;
+  }
+  #touch-ui #joystick-ring {
+    inset:7px !important;
+    border:1px solid #b9c0c655 !important;
+    background:none !important;
+    box-shadow:inset 0 0 0 2px #20262b55 !important;
+  }
+  #touch-ui #stick {
+    border:2px solid #d4d8dc !important;
+    background:radial-gradient(circle at 35% 27%,#e5e8eb 0%,#b9bec3 32%,#92999f 68%,#646b72 100%) !important;
+    box-shadow:0 2px 6px #0009,inset 0 2px 5px #ffffffb0,inset 0 -5px 9px #3c4248aa !important;
+  }
+  #touch-ui .joycon-grip {
+    width:16px !important;
+    height:16px !important;
+    border:1px solid #e1e4e7 !important;
+    background:radial-gradient(circle at 35% 30%,#aeb4ba,#737b82 75%,#555d64) !important;
+    box-shadow:inset 0 1px 3px #fff8,0 1px 2px #242a30aa !important;
+  }
+  #touch-ui #run-button,
+  #touch-ui #run-button img { filter:grayscale(1) !important; }
+}
