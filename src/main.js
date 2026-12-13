@@ -219,13 +219,13 @@ const physgunOrigin = new THREE.Vector3();
 const physgunEnd = new THREE.Vector3();
 const physgunRight = new THREE.Vector3();
 const physgunUp = new THREE.Vector3();
-// Layered volumetric beam: broad blue glow, bright blue body, and cyan-hot center.
+// Layered volumetric beam: warm orange Gravity Gun glow with a pale golden core.
 const physgunBeamGroup = new THREE.Group();
 const physgunBeamDirection = new THREE.Vector3();
 const physgunBeamMeshes = [
-  new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x006dff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
-  new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x087dff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
-  new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x83dcff, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+  new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7900, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+  new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffa000, transparent: true, opacity: 0.46, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+  new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 1, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffedb0, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
 ];
 for (const beamPart of physgunBeamMeshes) {
   beamPart.visible = false;
@@ -234,11 +234,11 @@ for (const beamPart of physgunBeamMeshes) {
 scene.add(physgunBeamGroup);
 const physgunImpact = new THREE.Mesh(
   new THREE.SphereGeometry(0.13, 12, 8),
-  new THREE.MeshBasicMaterial({ color: 0x55caff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+  new THREE.MeshBasicMaterial({ color: 0xffc34d, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
 );
 physgunImpact.visible = false;
 scene.add(physgunImpact);
-const physgunImpactLight = new THREE.PointLight(0x168cff, 1.5, 3.5, 2);
+const physgunImpactLight = new THREE.PointLight(0xff9a18, 1.5, 3.5, 2);
 physgunImpact.add(physgunImpactLight);
 let weaponTime = 0;
 let weaponEquipProgress = 0;
