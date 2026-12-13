@@ -1142,3 +1142,55 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   }
   #hud #health-value { font-size: 34px !important; }
 }
+
+
+/* RESTORE HEALTH HUD SIZE; keep it in the upper-left so the lower-left joystick has room. */
+@media (pointer: coarse) {
+  #touch-ui #move-pad {
+    left:22px !important;
+    bottom:calc(28px + env(safe-area-inset-bottom)) !important;
+    width:132px !important;
+    height:132px !important;
+  }
+  #touch-ui #stick {
+    left:39px !important;
+    top:39px !important;
+    width:54px !important;
+    height:54px !important;
+  }
+  #touch-ui #run-button {
+    width:72px !important;
+    height:72px !important;
+  }
+  #hud #health-hud {
+    position:fixed !important;
+    left:max(10px, env(safe-area-inset-left)) !important;
+    top:max(10px, env(safe-area-inset-top)) !important;
+    right:auto !important;
+    bottom:auto !important;
+    width:auto !important;
+    min-width:0 !important;
+    max-width:calc(100vw - 20px) !important;
+    height:auto !important;
+    min-height:25px !important;
+    padding:4px 8px !important;
+    gap:7px !important;
+    justify-content:flex-start !important;
+    border-radius:2px !important;
+    font-size:11px !important;
+    letter-spacing:0.35px !important;
+  }
+  #hud #health-value {
+    font-size:17px !important;
+    font-weight:900 !important;
+  }
+}
+@media (max-width:420px) and (pointer:coarse) {
+  #touch-ui #move-pad {
+    left:16px !important;
+    bottom:calc(24px + env(safe-area-inset-bottom)) !important;
+    width:124px !important;
+    height:124px !important;
+  }
+  #touch-ui #stick { left:35px !important; top:35px !important; }
+}
