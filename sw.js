@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v74';
+const VERSION = 'gmm-v75';
 
 const SHELL = [
   './',
@@ -13,6 +13,7 @@ const SHELL = [
   './src/main.js',
   './src/multiplayer.js',
   './src/addon-manager.js',
+  './src/vendor/lzma-decode.js',
   './src/addon-ai.js',
   './src/lua-runtime.js',
   './src/lua-worker.js',
