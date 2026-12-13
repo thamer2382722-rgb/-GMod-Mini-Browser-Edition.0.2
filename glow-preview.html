@@ -10,7 +10,7 @@ header{padding:22px 18px 10px;text-align:center}h1{margin:0;font-size:clamp(24px
 main{width:min(960px,100%);margin:auto;padding:14px 14px 30px}.stage{position:relative;height:min(58vh,490px);min-height:300px;border:1px solid #24476b;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse at center,#102f50 0,#08182b 58%,#050d18 100%);box-shadow:0 18px 60px #0008}
 canvas{display:block;width:100%;height:100%;touch-action:pan-y}.hint{position:absolute;left:14px;bottom:12px;color:#8eabc5;font-size:12px;pointer-events:none}
 .status{position:absolute;right:14px;top:12px;padding:7px 10px;border:1px solid #2c5a7d;border-radius:30px;background:#071827cc;color:#9ee5ff;font-size:11px;letter-spacing:.08em}
-.panel{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.card{background:#0b1c2d;border:1px solid #1d3c59;border-radius:16px;padding:15px}.card h2{font-size:14px;margin:0 0 10px;color:#d8edff}.layers{display:grid;gap:9px}.layer{display:flex;align-items:center;gap:10px;color:#abc4dc;font-size:13px}.dot{width:18px;height:18px;border-radius:50%;box-shadow:0 0 15px currentColor;flex:none}.white{background:#dff8ff;color:#dff8ff}.blue{background:#168cff;color:#168cff}.halo{background:#006dff;color:#006dff;opacity:.45}
+.panel{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.card{background:#0b1c2d;border:1px solid #1d3c59;border-radius:16px;padding:15px}.card h2{font-size:14px;margin:0 0 10px;color:#d8edff}.layers{display:grid;gap:9px}.layer{display:flex;align-items:center;gap:10px;color:#abc4dc;font-size:13px}.swatch{width:28px;height:4px;border-radius:4px;flex:none;background:linear-gradient(90deg,#dff8ff,#168cff);box-shadow:0 0 10px #168cff}
 .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.controls button{background:#0d2b48;border:1px solid #3475a4;color:#e8f7ff;border-radius:10px;padding:10px 14px;font-weight:650}.controls button:active{transform:scale(.98)}.controls label{font-size:12px;color:#a9c5df}.controls input{accent-color:#36aaff;width:120px}
 .note{font-size:12px;color:#8ca9c3;line-height:1.5;margin:10px 0 0}.footer{text-align:center;color:#6e8ba6;font-size:11px;padding:15px}
 @media(max-width:620px){.panel{grid-template-columns:1fr}.stage{height:48vh;min-height:270px}}
@@ -21,7 +21,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}.hint{position:ab
 <main>
 <section class="stage"><canvas id="view"></canvas><div class="status" id="status">LOADING MODEL…</div><div class="hint">Drag to rotate · Pinch/scroll to zoom</div></section>
 <section class="panel">
-<div class="card"><h2>Glow layers</h2><div class="layers"><div class="layer"><span class="dot white"></span>Inner icy-white energy core</div><div class="layer"><span class="dot blue"></span>Bright blue energy layer</div><div class="layer"><span class="dot halo"></span>Soft transparent blue halo</div></div><p class="note">The preview uses the same blue palette and stretched-ellipsoid glow approach as the current game version. It does not cast light onto the map.</p></div>
+<div class="card"><h2>Glow layers</h2><div class="layers"><div class="layer"><span class="swatch"></span>White-cyan energy surfaces</div><div class="layer">Tight icy core light</div><div class="layer">Soft cyan-blue weapon light</div></div><p class="note">This restores the earlier pre-Thirteen style: emissive energy details plus two small lights attached directly to the gun. No sphere, ring, or floating glow shape is added.</p></div>
 <div class="card"><h2>Preview controls</h2><div class="controls"><button id="toggle">Hide glow</button><button id="reset">Reset view</button></div><p class="note">The pulsing is intentionally subtle, so the glow stays readable without looking like a large bubble.</p></div>
 </section>
 <div class="footer">GMod Mini Browser Edition · Gravity Gun visual test · Separate preview page</div>
@@ -44,15 +44,28 @@ loader.load('./public/models/v_superphyscannon.glb',g=>{
  weapon=g.scene;weapon.traverse(o=>{if(o.isMesh){o.material=o.material.clone();if(o.material.emissive){o.material.emissive.set(0x087dff);o.material.emissiveIntensity=.45;}}});
  const box=new THREE.Box3().setFromObject(weapon),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
  weapon.position.sub(center);const max=Math.max(size.x,size.y,size.z)||1;weapon.scale.setScalar(2.0/max);root.add(weapon);
- const b=new THREE.Box3().setFromObject(weapon),s=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());const dims=[s.x,s.y,s.z],axis=dims.indexOf(Math.max(...dims)),length=Math.max(dims[axis],.35);
- glow=new THREE.Group();glow.position.copy(c);
- const layers=[
- {length:length*.62,width:length*.105,color:0x006dff,opacity:.16},
- {length:length*.48,width:length*.066,color:0x087dff,opacity:.30},
- {length:length*.32,width:length*.030,color:0xb8edff,opacity:.72}
- ];
- for(const l of layers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.MeshBasicMaterial({color:l.color,transparent:true,opacity:l.opacity,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false,side:THREE.DoubleSide}));const v=[l.width,l.width,l.width];v[axis]=l.length;m.scale.set(...v);m.renderOrder=10;glow.add(m);}
- root.add(glow);
+ // Pre-Thirteen glow: illuminate the gun's energy materials and attach
+ // two short-range lights directly to the weapon. No circular mesh is used.
+ const cyanEnergy=new THREE.Color(0x45dcff);
+ const whiteCore=new THREE.Color(0xf4fdff);
+ weapon.traverse(part=>{
+   if(!part.isMesh||!part.material)return;
+   const apply=material=>{
+     const clone=material.clone();
+     const name=(clone.name||'').toLowerCase();
+     const base=clone.color?clone.color.clone():new THREE.Color(0xffffff);
+     const hsl={};base.getHSL(hsl);
+     const energyPart=/glow|energy|lens|core|light|beam|blue|plasma|emissive/.test(name)||(hsl.h>0.49&&hsl.h<0.70&&hsl.s>0.16);
+     if(clone.emissive&&energyPart){clone.emissive.copy(whiteCore);clone.emissiveIntensity=2.8;}
+     return clone;
+   };
+   part.material=Array.isArray(part.material)?part.material.map(apply):apply(part.material);
+ });
+ const coreLight=new THREE.PointLight(whiteCore,1.15,1.05,2.0);
+ coreLight.position.set(0,0.025,0.12);weapon.add(coreLight);
+ const blueHalo=new THREE.PointLight(cyanEnergy,1.85,2.65,1.8);
+ blueHalo.position.set(0,0.025,0.12);weapon.add(blueHalo);
+ glow={visible:true,coreLight,blueHalo};
  const fit=new THREE.Box3().setFromObject(root),fs=fit.getSize(new THREE.Vector3());zoom=Math.max(fs.x,fs.y,fs.z)*2.2;camera.position.set(zoom*.8,zoom*.48,zoom);camera.lookAt(0,0,0);
  status.textContent='MODEL READY · BLUE GLOW ON';
 },undefined,e=>{status.textContent='MODEL LOAD FAILED';console.error(e);});
@@ -61,8 +74,8 @@ canvas.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;lastY=e.clie
 canvas.addEventListener('pointermove',e=>{if(!drag)return;root.rotation.y+=(e.clientX-lastX)*.009;root.rotation.x+=(e.clientY-lastY)*.009;lastX=e.clientX;lastY=e.clientY});
 canvas.addEventListener('pointerup',()=>drag=false);canvas.addEventListener('pointercancel',()=>drag=false);
 canvas.addEventListener('wheel',e=>{zoom=Math.max(.7,Math.min(12,zoom+Math.sign(e.deltaY)*.2));camera.position.setLength(zoom)},{passive:true});
-document.querySelector('#toggle').onclick=()=>{showGlow=!showGlow;if(glow)glow.visible=showGlow;document.querySelector('#toggle').textContent=showGlow?'Hide glow':'Show glow'};
+document.querySelector('#toggle').onclick=()=>{showGlow=!showGlow;if(glow){glow.visible=showGlow;glow.coreLight.visible=showGlow;glow.blueHalo.visible=showGlow;weapon.traverse(o=>{if(o.isMesh){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)if(m&&m.emissive)m.emissiveIntensity=showGlow?2.8:0;}})}document.querySelector('#toggle').textContent=showGlow?'Hide glow':'Show glow'};
 document.querySelector('#reset').onclick=()=>{root.rotation.set(0,0,0);camera.position.set(zoom*.8,zoom*.48,zoom);camera.lookAt(0,0,0)};
-const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime();if(glow&&showGlow)glow.scale.setScalar(.94+(1+.10*(.5+.5*Math.sin(t* Math.PI*2*.85)))*.12);renderer.render(scene,camera)}animate();
+const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime();if(glow&&showGlow){const pulse=1.72+Math.sin(t*2.1)*.12;glow.coreLight.intensity=1.15+(pulse-1.72)*.25;glow.blueHalo.intensity=1.85+(pulse-1.72)*.35;}renderer.render(scene,camera)}animate();
 </script>
 </body></html>
