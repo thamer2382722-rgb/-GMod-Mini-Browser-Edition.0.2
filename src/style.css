@@ -960,3 +960,52 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     box-shadow:inset 0 2px 4px #fff9,0 1px 4px #00451f99 !important;
   }
 }
+
+
+/* REPLACEMENT JOYSTICK — graphite grey, brushed-metal GMod controller. */
+@media (max-width: 900px), (pointer: coarse) {
+  #touch-ui {
+    display:block !important; visibility:visible !important; opacity:1 !important;
+    z-index:1000 !important; pointer-events:none !important;
+  }
+  #move-pad {
+    position:fixed !important; display:block !important; visibility:visible !important;
+    left:16px !important; bottom:22px !important; width:184px !important; height:184px !important;
+    border-radius:50% !important; overflow:visible !important; isolation:isolate !important;
+    border:3px solid #c4cbd1 !important;
+    background:radial-gradient(circle at 38% 30%,#737d86 0%,#444c54 42%,#252b31 72%,#151a1f 100%) !important;
+    box-shadow:0 0 0 5px #111820dd,0 5px 18px #000b,inset 0 2px 5px #ffffff70,inset 0 -9px 18px #080c10 !important;
+    pointer-events:auto !important; touch-action:none !important; z-index:1001 !important;
+  }
+  #joystick-ring {
+    position:absolute !important; inset:10px !important; border-radius:50% !important;
+    border:2px solid #dce1e588 !important; pointer-events:none !important;
+    background:repeating-conic-gradient(from -8deg,#f4f6f81c 0deg 2deg,transparent 2deg 15deg) !important;
+    box-shadow:inset 0 0 0 5px #151a20aa,inset 0 0 18px #05080b99,0 0 7px #e4e9ee44 !important;
+    z-index:1 !important;
+  }
+  #run-button {
+    position:absolute !important; left:50% !important; top:50% !important;
+    transform:translate(-50%,-50%) !important; width:96px !important; height:96px !important;
+    z-index:2 !important; opacity:.38 !important; filter:grayscale(1) brightness(1.35) !important;
+    pointer-events:none !important;
+  }
+  #run-button.is-held { opacity:.85 !important; filter:grayscale(1) brightness(1.8) !important; }
+  #run-button img { filter:grayscale(1) !important; }
+  #stick {
+    position:absolute !important; left:53px !important; top:53px !important;
+    width:74px !important; height:74px !important; display:grid !important;
+    place-items:center !important; border-radius:50% !important; z-index:5 !important;
+    pointer-events:none !important; opacity:1 !important;
+    border:3px solid #f0f2f4 !important;
+    background:radial-gradient(circle at 33% 23%,#ffffff 0%,#d9dee2 18%,#aab2b9 43%,#737d86 70%,#343c44 100%) !important;
+    box-shadow:0 2px 8px #000b,0 0 10px #e6ebef66,inset 0 3px 8px #fff,inset 0 -7px 12px #20262cbb !important;
+    will-change:transform !important;
+  }
+  .joycon-grip {
+    width:25px !important; height:25px !important; border-radius:50% !important;
+    border:2px solid #f3f5f6 !important;
+    background:radial-gradient(circle at 35% 28%,#f8fafb,#9ba4ac 70%,#59636c) !important;
+    box-shadow:inset 0 2px 4px #fff9,0 1px 4px #151a20aa !important;
+  }
+}
