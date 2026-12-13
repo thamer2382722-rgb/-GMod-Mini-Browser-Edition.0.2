@@ -761,14 +761,16 @@ function attachThirdPersonGunToHand() {
   thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
 }
 
-// Internal-only gravity-gun glow.
-// The weapon's own energy materials are emissive; no sprites or scene lights
-// are created, so the glow cannot spill onto the floor, shirt, or surroundings.
+// Clean-room JavaScript adaptation of the weapon-glow behavior documented by
+// Thirteen's Physgun Glow addon. Garry's Mod DynamicLight is intentionally
+// represented by emissive weapon surfaces only, keeping light off the floor
+// and player model while preserving the Gravity Gun's warm physcannon color.
 const GG_GLOW = {
-  coreColor: 0xeaf6ff,
-  energyColor: 0x1685ff,
-  pulseHz: 1.2,
-  pulseDepth: 0.42
+  coreColor: 0xffefb0,
+  energyColor: 0xffc700,
+  baseIntensity: 1.55,
+  pulseHz: 0.85,
+  pulseDepth: 0.10
 };
 
 const gravityGlowRigs = [];
@@ -791,15 +793,20 @@ function addGravityGunGlow(gun) {
         material.color.getHSL(hsl);
         hue = hsl.s > 0.15 ? hsl.h : -1;
       }
+
+      // Prefer named energy parts; retain hue detection for models whose GLB
+      // materials have generic names. The source addon maps weapon_physcannon
+      // to RGB (1, 0.78, 0), reproduced here as #FFC700.
       const isEnergy =
         /glow|energy|lens|core|light|beam|blue|plasma|emissive/.test(name) ||
-        (hue >= 0.49 && hue <= 0.70);
+        (hue >= 0.49 && hue <= 0.70) ||
+        (hue >= 0.08 && hue <= 0.18);
 
-      // Only materials already belonging to the gun can glow.
-      // Never add a Sprite, PointLight, or other object outside its surfaces.
+      // Clone before editing so the character/world model's shared materials
+      // are never changed. No PointLight, Sprite, or scene-level light exists.
       if (isEnergy && clone.emissive) {
         clone.emissive.copy(energyColor);
-        clone.emissiveIntensity = 1.55;
+        clone.emissiveIntensity = GG_GLOW.baseIntensity;
         emissiveMaterials.push(clone);
       }
       return clone;
@@ -811,7 +818,7 @@ function addGravityGunGlow(gun) {
   gravityGlowRigs.push({
     gun,
     materials: emissiveMaterials,
-    phase: Math.random() * Math.PI * 2
+    phase: gravityGlowRigs.length * 1.37
   });
 }
 
@@ -820,17 +827,24 @@ function updateGravityGunGlow(time) {
   const coreColor = new THREE.Color(GG_GLOW.coreColor);
   const energyColor = new THREE.Color(GG_GLOW.energyColor);
 
-  // A restrained pulse changes only the emissive surfaces of the gun.
+  // The original addon checks the active weapon before emitting a glow.
+  // Here the same gate controls the internal-only Gravity Gun energy surfaces.
   for (const rig of gravityGlowRigs) {
-    if (!rig.gun.visible) continue;
-    const cycle = (((time * frequency + rig.phase) / (Math.PI * 2)) % 1 + 1) % 1;
-    const beat = Math.exp(-Math.pow(Math.abs(cycle - 0.12) / 0.10, 2));
-    const pulse = 1 + GG_GLOW.pulseDepth * beat;
-    const whiteHeat = THREE.MathUtils.clamp(0.18 + (pulse - 1) * 0.7, 0, 0.55);
+    const shouldGlow = activeWeapon === 'physgun' && rig.gun.visible;
+    if (!shouldGlow) {
+      for (const material of rig.materials) material.emissiveIntensity = 0;
+      continue;
+    }
+
+    // Original DynamicLight is steady; this adds only a restrained breathing
+    // effect so the weapon energy looks alive without casting world lighting.
+    const pulse = 1 + GG_GLOW.pulseDepth *
+      (0.5 + 0.5 * Math.sin(time * frequency + rig.phase));
+    const warmCore = THREE.MathUtils.clamp(0.12 + (pulse - 1) * 0.75, 0, 0.30);
 
     for (const material of rig.materials) {
-      material.emissiveIntensity = 1.55 * pulse;
-      material.emissive.copy(energyColor).lerp(coreColor, whiteHeat);
+      material.emissiveIntensity = GG_GLOW.baseIntensity * pulse;
+      material.emissive.copy(energyColor).lerp(coreColor, warmCore);
     }
   }
 }
