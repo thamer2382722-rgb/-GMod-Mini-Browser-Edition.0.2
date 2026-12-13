@@ -766,7 +766,6 @@ function attachThirdPersonGunToHand() {
 // No sphere meshes, rings, sprites, or scene-level glow objects are created.
 // Original pre-Thirteen Gravity Gun glow implementation.
 // Subtle blue emissive tint with one small light attached to each view model.
-const weaponGlows = [];
 
 function addGravityGunGlow(gun) {
   if (!gun) return;
