@@ -764,84 +764,35 @@ function attachThirdPersonGunToHand() {
 // Restored Gravity Gun glow from the separate Glow Lab preview.
 // Energy materials and two compact lights are attached directly to the gun.
 // No sphere meshes, rings, sprites, or scene-level glow objects are created.
-const GG_GLOW = {
-  coreColor: 0xf4fdff,
-  energyColor: 0x45dcff,
-  baseIntensity: 1.55
-};
-
-const gravityGlowRigs = [];
+// Original pre-Thirteen Gravity Gun glow implementation.
+// Subtle blue emissive tint with one small light attached to each view model.
+const weaponGlows = [];
 
 function addGravityGunGlow(gun) {
-  if (!gun || gun.userData.gravityGlowRig) return;
+  if (!gun) return;
 
-  const emissiveMaterials = [];
-  const hsl = {};
+  gun.traverse((part) => {
+    if (!part.isMesh || !part.material) return;
 
-  gun.traverse((object) => {
-    if (!object.isMesh || !object.material) return;
-    const sourceMaterials = Array.isArray(object.material) ? object.material : [object.material];
-    const clonedMaterials = sourceMaterials.map((material) => {
-      const clone = material.clone();
-      const name = `${object.name || ''} ${material.name || ''}`.toLowerCase();
-      let isBlueEnergy = false;
-      if (material.color) {
-        material.color.getHSL(hsl);
-        isBlueEnergy = hsl.h > 0.49 && hsl.h < 0.70 && hsl.s > 0.16;
+    const addEmissive = (material) => {
+      if (!material) return material;
+      const glowingMaterial = material.clone();
+      if (glowingMaterial.emissive) {
+        glowingMaterial.emissive.set(0x168cff);
+        glowingMaterial.emissiveIntensity = 0.32;
       }
-      const isEnergy =
-        /glow|energy|lens|core|light|beam|blue|plasma|emissive/.test(name) ||
-        isBlueEnergy;
+      return glowingMaterial;
+    };
 
-      if (isEnergy && clone.emissive) {
-        clone.emissive.set(GG_GLOW.coreColor);
-        clone.emissiveIntensity = GG_GLOW.baseIntensity;
-        emissiveMaterials.push(clone);
-      }
-      return clone;
-    });
-    object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
+    part.material = Array.isArray(part.material)
+      ? part.material.map(addEmissive)
+      : addEmissive(part.material);
   });
 
-  const coreLight = new THREE.PointLight(GG_GLOW.coreColor, 1.15, 1.05, 2.0);
-  coreLight.position.set(0, 0.025, 0.12);
-  gun.add(coreLight);
-
-  const blueHalo = new THREE.PointLight(GG_GLOW.energyColor, 1.85, 2.65, 1.8);
-  blueHalo.position.set(0, 0.025, 0.12);
-  gun.add(blueHalo);
-
-  const rig = { gun, materials: emissiveMaterials, coreLight, blueHalo };
-  gun.userData.gravityGlowRig = rig;
-  gravityGlowRigs.push(rig);
-}
-
-function gravityGlowHeartbeat(time, offset = 0) {
-  const phase = ((time - offset) % 1 + 1) % 1;
-  return Math.exp(-Math.pow((phase - 0.10) / 0.075, 2));
-}
-
-function updateGravityGunGlow(time) {
-  for (const rig of gravityGlowRigs) {
-    const shouldGlow = activeWeapon === 'physgun' && rig.gun.visible;
-    rig.coreLight.visible = shouldGlow;
-    rig.blueHalo.visible = shouldGlow;
-
-    if (!shouldGlow) {
-      for (const material of rig.materials) material.emissiveIntensity = 0;
-      continue;
-    }
-
-    const coreBeat = gravityGlowHeartbeat(time);
-    const haloBeat = gravityGlowHeartbeat(time, 0.05);
-    rig.coreLight.intensity = 1.15 * (1 + 0.72 * coreBeat);
-    rig.blueHalo.intensity = 1.85 * (1 + 0.72 * haloBeat);
-
-    for (const material of rig.materials) {
-      material.emissive.set(GG_GLOW.coreColor);
-      material.emissiveIntensity = GG_GLOW.baseIntensity * (1 + 0.72 * coreBeat);
-    }
-  }
+  const glow = new THREE.PointLight(0x35aaff, 0.8, 1.65, 2);
+  glow.position.set(0, 0.025, 0.12);
+  gun.add(glow);
+  weaponGlows.push(glow);
 }
 
 function loadGravityGunModels() {
@@ -913,8 +864,14 @@ function animateGravityGun(dt) {
     thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
   }
 
-  // Animate the layered blue glow on the visible weapon view model.
-  updateGravityGunGlow(weaponTime);
+  // Original gentle blue pulse, active only on the visible Gravity Gun.
+  for (const glow of weaponGlows) {
+    const enabled = activeWeapon === 'physgun' && glow.parent && glow.parent.visible;
+    glow.visible = enabled;
+    glow.intensity = enabled
+      ? 0.58 + (Math.sin(weaponTime * 3.2) + 1) * 0.18
+      : 0;
+  }
 }
 
 loadGravityGunModels();
