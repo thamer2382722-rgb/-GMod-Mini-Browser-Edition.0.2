@@ -22,7 +22,7 @@ canvas{display:block;width:100%;height:100%;touch-action:pan-y}.hint{position:ab
 <section class="stage"><canvas id="view"></canvas><div class="status" id="status">LOADING MODEL…</div><div class="hint">Drag to rotate · Pinch/scroll to zoom</div></section>
 <section class="panel">
 <div class="card"><h2>Glow layers</h2><div class="layers"><div class="layer"><span class="swatch"></span>White-cyan energy surfaces</div><div class="layer">Tight icy core light</div><div class="layer">Soft cyan-blue weapon light</div></div><p class="note">This restores the earlier pre-Thirteen style: emissive energy details plus two small lights attached directly to the gun. No sphere, ring, or floating glow shape is added.</p></div>
-<div class="card"><h2>Preview controls</h2><div class="controls"><button id="toggle">Hide glow</button><button id="reset">Reset view</button></div><p class="note">The glow uses two quick energy surges followed by a short pause, like the Gravity Gun heartbeat. Only the weapon's energy and attached lights pulse.</p></div>
+<div class="card"><h2>Preview controls</h2><div class="controls"><button id="toggle">Hide glow</button><button id="reset">Reset view</button></div><p class="note">The glow uses one short energy pulse every second, like a single beep, followed by a quiet pause. Only the weapon's energy and attached lights pulse.</p></div>
 </section>
 <div class="footer">GMod Mini Browser Edition · Gravity Gun visual test · Separate preview page</div>
 </main>
@@ -77,29 +77,25 @@ canvas.addEventListener('wheel',e=>{zoom=Math.max(.7,Math.min(12,zoom+Math.sign(
 document.querySelector('#toggle').onclick=()=>{showGlow=!showGlow;if(glow){glow.visible=showGlow;glow.coreLight.visible=showGlow;glow.blueHalo.visible=showGlow;weapon.traverse(o=>{if(o.isMesh){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)if(m&&m.emissive)m.emissiveIntensity=showGlow?2.8:0;}})}document.querySelector('#toggle').textContent=showGlow?'Hide glow':'Show glow'};
 document.querySelector('#reset').onclick=()=>{root.rotation.set(0,0,0);camera.position.set(zoom*.8,zoom*.48,zoom);camera.lookAt(0,0,0)};
 const clock=new THREE.Clock();
-function heartbeat(cycle){
- const distance=(a,b)=>{const d=Math.abs(a-b);return Math.min(d,1-d)};
- const first=Math.exp(-Math.pow(distance(cycle,.10)/.045,2));
- const second=Math.exp(-Math.pow(distance(cycle,.25)/.065,2));
- return Math.min(1,first+second*.72);
+// One compact heartbeat pulse every second (one beep, then a pause).
+function heartbeat(seconds,offset=0){
+ const phase=((seconds-offset)%1+1)%1;
+ return Math.exp(-Math.pow((phase-.10)/.075,2));
 }
 function animate(){
  requestAnimationFrame(animate);
  const t=clock.getElapsedTime();
  if(glow&&showGlow&&weapon){
-   const cycle=((t*1.2)%(Math.PI*2))/(Math.PI*2);
-   const beat=heartbeat(cycle);
-   const midCycle=(((t*1.2-.22)%(Math.PI*2))+(Math.PI*2))%(Math.PI*2)/(Math.PI*2);
-   const midBeat=heartbeat(midCycle);
-   const haloCycle=(((t*1.2-.48)%(Math.PI*2))+(Math.PI*2))%(Math.PI*2)/(Math.PI*2);
-   const haloBeat=heartbeat(haloCycle);
-   glow.coreLight.intensity=1.15*(1+.72*beat);
-   glow.blueHalo.intensity=1.85*(1+.72*1.3*haloBeat);
+   const coreBeat=heartbeat(t);
+   const blueBeat=heartbeat(t,.025);
+   const haloBeat=heartbeat(t,.05);
+   glow.coreLight.intensity=1.15*(1+.72*coreBeat);
+   glow.blueHalo.intensity=1.85*(1+.72*haloBeat);
    weapon.traverse(o=>{
      if(!o.isMesh)return;
      const mats=Array.isArray(o.material)?o.material:[o.material];
      for(const m of mats)if(m&&m.emissive&&m.emissiveIntensity>0){
-       m.emissiveIntensity=2.2*(1+.72*beat);
+       m.emissiveIntensity=1.55*(1+.72*coreBeat);
      }
    });
  }
