@@ -228,7 +228,7 @@ function buildRepositoryAddonBundle(repo,tree,branch,category,query){
     weaponScripts:unique.filter(f=>/\.lua$/i.test(f.path)&&/(^|\/)lua\/weapons\//i.test(f.path)).length
   };
 }
-async function searchGitHubFiles(){
+async async function searchGitHubFiles(){
   const query=workshopInput?.value.trim().slice(0,80)||'';
   if(workshopSearchButton)workshopSearchButton.disabled=true;
   const cacheKey='gmod-github-workshop-v2:'+((githubCategory?.value||'all')+':'+query.toLowerCase());
