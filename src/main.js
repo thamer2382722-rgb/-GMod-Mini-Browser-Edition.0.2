@@ -755,8 +755,8 @@ const GG_GLOW = {
   coreColor: 0xeaf6ff,
   energyColor: 0x1685ff,
   haloColor: 0x0756c8,
-  pulseHz: 0.9,
-  pulseDepth: 0.05
+  pulseHz: 1.2,
+  pulseDepth: 0.72
 };
 
 let gravityGlowTextures = null;
@@ -902,27 +902,37 @@ function updateGravityGunGlow(time) {
   const depth = GG_GLOW.pulseDepth;
   const coreColor = new THREE.Color(GG_GLOW.coreColor);
   const energyColor = new THREE.Color(GG_GLOW.energyColor);
+
+  // Two quick energy surges followed by a short resting pause — a heartbeat.
+  const heartbeat = (cycle) => {
+    const distance = (a, b) => {
+      const d = Math.abs(a - b);
+      return Math.min(d, 1 - d);
+    };
+    const firstBeat = Math.exp(-Math.pow(distance(cycle, 0.10) / 0.045, 2));
+    const secondBeat = Math.exp(-Math.pow(distance(cycle, 0.25) / 0.065, 2));
+    return Math.min(1, firstBeat + secondBeat * 0.72);
+  };
+
   for (const rig of gravityGlowRigs) {
     if (!rig.gun.visible) continue;
     const phase = time * frequency + rig.phase;
-    const pulse = (lag, amount = 1) =>
-      1 + amount * depth * (
-        Math.sin(phase - lag) * 0.8 +
-        Math.sin(phase * 0.43 - lag + 1.3) * 0.35 +
-        Math.sin(phase * 3.1 - lag * 2) * 0.12
-      );
+    const pulse = (lag, amount = 1) => {
+      const cycle = (((phase - lag) / (Math.PI * 2)) % 1 + 1) % 1;
+      return 1 + amount * depth * heartbeat(cycle);
+    };
     const corePulse = pulse(0);
-    const midPulse = pulse(0.25);
-    const haloPulse = pulse(0.55, 1.3);
+    const midPulse = pulse(0.22);
+    const haloPulse = pulse(0.48, 1.3);
 
     rig.sprites.core.material.opacity = rig.sprites.core.userData.baseOpacity * corePulse;
     rig.sprites.mid.material.opacity = rig.sprites.mid.userData.baseOpacity * midPulse;
-    rig.sprites.halo.material.opacity = rig.sprites.halo.userData.baseOpacity * haloPulse;
+    rig.sprites.halo.material.opacity = rig.sprites.halo.material.userData.baseOpacity * haloPulse;
     rig.lights.core.intensity = rig.lights.core.userData.baseIntensity * corePulse;
     rig.lights.blue.intensity = rig.lights.blue.userData.baseIntensity * midPulse;
     rig.lights.halo.intensity = rig.lights.halo.userData.baseIntensity * haloPulse;
 
-    const whiteHeat = THREE.MathUtils.clamp(0.30 + (corePulse - 1) * 3, 0, 1);
+    const whiteHeat = THREE.MathUtils.clamp(0.30 + (corePulse - 1) * 1.25, 0, 1);
     for (const material of rig.materials) {
       material.emissiveIntensity = 2.2 * corePulse;
       material.emissive.copy(energyColor).lerp(coreColor, whiteHeat * 0.55);
