@@ -51,53 +51,64 @@ const MAX_STEP_HEIGHT = 0.6;
 
 const scene = new THREE.Scene();
 
-// Lightweight procedural Source-style skybox: blue atmosphere and soft cloud banks.
-// Generated locally so the game does not need a copyrighted sky texture download.
+// Classic Garry's Mod Flatgrass-style sky.
+// Flatgrass uses env_skypaint ("painted"): deep blue fading to cyan,
+// a warm horizon glow near the sun, and very subtle moving cloud wisps.
+// Recreated procedurally for Three.js; no external texture download required.
 function createClassicSkyTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
-  const sky = ctx.createLinearGradient(0, 0, 0, 512);
-  sky.addColorStop(0, '#5796cf');
-  sky.addColorStop(0.48, '#8dbbe2');
-  sky.addColorStop(0.78, '#c1d9e9');
-  sky.addColorStop(1, '#e0e8e8');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1024, 512);
 
-  // Deterministic cloud placement keeps the sky identical between loads.
+  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  sky.addColorStop(0, '#17447f');
+  sky.addColorStop(0.22, '#347db5');
+  sky.addColorStop(0.48, '#75b5d2');
+  sky.addColorStop(0.68, '#b5dce2');
+  sky.addColorStop(1, '#dce9e7');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Soft orange-red horizon glow, strongest toward the sun.
+  const horizonGlow = ctx.createRadialGradient(
+    1510, 690, 12, 1510, 690, 520
+  );
+  horizonGlow.addColorStop(0, 'rgba(255,190,135,0.48)');
+  horizonGlow.addColorStop(0.35, 'rgba(255,164,130,0.24)');
+  horizonGlow.addColorStop(1, 'rgba(255,164,130,0)');
+  ctx.fillStyle = horizonGlow;
+  ctx.fillRect(850, 250, 1198, 774);
+
+  // Very faint, stretched cloud bands like the subtle env_skypaint cloud layer.
   let seed = 2382722;
   const random = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 34; i++) {
-    const x = random() * 1024;
-    const y = 105 + random() * 205;
-    const scale = 0.55 + random() * 0.9;
-    const puffCount = 5 + Math.floor(random() * 7);
-    for (let p = 0; p < puffCount; p++) {
-      const px = x + (p - puffCount / 2) * 17 * scale;
-      const py = y + (random() - 0.5) * 19 * scale;
-      const radius = (17 + random() * 25) * scale;
-      const cloud = ctx.createRadialGradient(px, py, radius * 0.12, px, py, radius);
-      cloud.addColorStop(0, 'rgba(255,255,255,0.48)');
-      cloud.addColorStop(0.62, 'rgba(255,255,255,0.28)');
-      cloud.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = cloud;
-      ctx.beginPath();
-      ctx.arc(px, py, radius, 0, Math.PI * 2);
-      ctx.fill();
-      // Wrap clouds at the horizontal edges of the equirectangular sky.
-      if (px < 70 || px > 954) {
-        const wrappedX = px < 70 ? px + 1024 : px - 1024;
-        ctx.beginPath();
-        ctx.arc(wrappedX, py, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 42; i++) {
+    const x = random() * canvas.width;
+    const y = 260 + random() * 390;
+    const length = 90 + random() * 300;
+    const bend = (random() - 0.5) * 34;
+    ctx.beginPath();
+    ctx.moveTo(x - length * 0.5, y);
+    ctx.bezierCurveTo(
+      x - length * 0.18, y - bend,
+      x + length * 0.18, y + bend,
+      x + length * 0.5, y + (random() - 0.5) * 10
+    );
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.025 + random() * 0.045) + ')';
+    ctx.lineWidth = 5 + random() * 13;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(255,255,255,0.16)';
+    ctx.shadowBlur = 22;
+    ctx.stroke();
   }
+  ctx.restore();
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = true;
@@ -105,13 +116,14 @@ function createClassicSkyTexture() {
   return texture;
 }
 
-scene.background = new THREE.Color(0x8dbbe2);
-// Soft Source-style white distance fog: nearby objects stay clear; distant geometry fades into the pale sky.
+const classicSkyTexture = createClassicSkyTexture();
+scene.background = new THREE.Color(0x75b5d2);
+// Keep distant map geometry blended into the lower, pale sky.
 scene.fog = new THREE.Fog(0xeaf1f3, 180, 900);
 const classicSky = new THREE.Mesh(
   new THREE.SphereGeometry(950, 32, 20),
   new THREE.MeshBasicMaterial({
-    map: createClassicSkyTexture(),
+    map: classicSkyTexture,
     side: THREE.BackSide,
     depthWrite: false,
     fog: false
