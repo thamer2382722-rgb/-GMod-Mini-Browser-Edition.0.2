@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v65';
+const VERSION = 'gmm-v66';
 
 const SHELL = [
   './',
