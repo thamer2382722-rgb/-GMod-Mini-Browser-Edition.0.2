@@ -32,6 +32,14 @@ This file tracks third-party software and assets used by GMod Mini Browser Editi
 
 ## Reference reviewed, not currently included as copied code
 
+### Th13teen's Weapon Glow
+- **Creator:** Thirteen (GitHub: `thirteen-io`)
+- **Project:** Th13teen's Weapon Glow
+- **Source:** https://github.com/thirteen-io/GMod-Weapon-Glow
+- **Use:** Credit for the original Garry's Mod weapon-glow addon and the reference concept reviewed while developing the game's Gravity Gun glow. The browser game's glow is an independent Three.js implementation; the addon's Lua source is not copied into the game.
+- **License:** No license file or redistribution grant was identified in the reviewed repository. This entry is attribution for the reference/concept only; it does not claim permission to copy or redistribute the original addon or its code.
+
+
 ### Gmad for Android
 - **Project:** Gmad for Android
 - **Author:** boo271
