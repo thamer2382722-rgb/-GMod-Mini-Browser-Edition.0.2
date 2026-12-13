@@ -1268,3 +1268,30 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     font-weight:900 !important;
   }
 }
+
+
+/* RESTORE ORIGINAL HP HUD SPOT — bottom-left, compact default dimensions. */
+@media (pointer: coarse) {
+  #hud #health-hud {
+    position:fixed !important;
+    left:max(10px, env(safe-area-inset-left)) !important;
+    bottom:max(10px, env(safe-area-inset-bottom)) !important;
+    right:auto !important;
+    top:auto !important;
+    width:auto !important;
+    min-width:0 !important;
+    max-width:calc(100vw - 20px) !important;
+    height:auto !important;
+    min-height:25px !important;
+    padding:4px 8px !important;
+    gap:7px !important;
+    justify-content:flex-start !important;
+    border-radius:2px !important;
+    font-size:11px !important;
+    letter-spacing:0.25px !important;
+  }
+  #hud #health-value {
+    font-size:17px !important;
+    font-weight:900 !important;
+  }
+}
