@@ -1,6 +1,8 @@
 /* Addon browser */
 #addons-open { min-width:72px; color:#baffce; border-color:#62ff91; }
-#addons-panel { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:14px; background:rgba(3,9,16,.78); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+/* z-index must sit above #startup-menu (100) and the mobile touch controls (1000-1002),
+   otherwise the panel opens invisibly behind the main menu / under the joystick pads. */
+#addons-panel { position:fixed; inset:0; z-index:1100; display:grid; place-items:center; padding:14px; background:rgba(3,9,16,.78); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
 #addons-panel.addons-hidden { display:none; }
 .addons-window { width:min(680px,100%); max-height:min(82vh,760px); overflow:auto; color:#eaf5ff; background:linear-gradient(150deg,#1b2b3e,#0b1421); border:1px solid #4a7898; border-radius:16px; box-shadow:0 18px 70px #000b,0 0 24px #168cff30; font-family:system-ui,sans-serif; }
 .addons-header { display:flex; justify-content:space-between; align-items:center; padding:16px; border-bottom:1px solid #ffffff20; }
