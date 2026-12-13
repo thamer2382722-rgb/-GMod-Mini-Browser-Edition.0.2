@@ -1092,3 +1092,53 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #touch-ui #run-button,
   #touch-ui #run-button img { filter:grayscale(1) !important; }
 }
+
+
+/* FINAL MOBILE HUD LAYOUT — keep the joystick clear of the bottom-right health bar. */
+@media (pointer: coarse) {
+  #touch-ui #move-pad {
+    left: 16px !important;
+    bottom: calc(112px + env(safe-area-inset-bottom)) !important;
+    width: 132px !important;
+    height: 132px !important;
+  }
+  #touch-ui #stick {
+    left: 39px !important;
+    top: 39px !important;
+    width: 54px !important;
+    height: 54px !important;
+  }
+  #touch-ui #run-button {
+    width: 72px !important;
+    height: 72px !important;
+  }
+  #hud #health-hud {
+    right: 0 !important;
+    bottom: 0 !important;
+    left: auto !important;
+    top: auto !important;
+    width: min(320px, calc(100vw - 20px)) !important;
+    min-width: 0 !important;
+    height: 84px !important;
+    min-height: 84px !important;
+    padding: 14px 20px !important;
+    box-sizing: border-box !important;
+  }
+  #hud #health-value { font-size: 38px !important; }
+}
+@media (max-width: 420px) and (pointer: coarse) {
+  #touch-ui #move-pad {
+    left: 14px !important;
+    bottom: calc(104px + env(safe-area-inset-bottom)) !important;
+    width: 124px !important;
+    height: 124px !important;
+  }
+  #touch-ui #stick { left: 35px !important; top: 35px !important; }
+  #hud #health-hud {
+    width: min(280px, calc(100vw - 20px)) !important;
+    height: 74px !important;
+    min-height: 74px !important;
+    padding: 11px 16px !important;
+  }
+  #hud #health-value { font-size: 34px !important; }
+}
