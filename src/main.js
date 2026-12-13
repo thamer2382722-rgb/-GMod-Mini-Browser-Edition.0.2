@@ -761,10 +761,9 @@ function attachThirdPersonGunToHand() {
   thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
 }
 
-// Clean-room JavaScript adaptation of the weapon-glow behavior documented by
-// Thirteen's Physgun Glow addon. Garry's Mod DynamicLight is intentionally
-// represented by emissive weapon surfaces only, keeping light off the floor
-// and player model while preserving the Gravity Gun's warm physcannon color.
+// Clean-room JavaScript adaptation of Thirteen's Physgun Glow addon.
+// A visible blue energy halo is attached directly to the gun; it does not
+// illuminate the floor or player model.
 const GG_GLOW = {
   coreColor: 0xb8edff,
   energyColor: 0x087dff,
@@ -814,10 +813,41 @@ function addGravityGunGlow(gun) {
     object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
   });
 
-  gun.userData.gravityGlowRig = { materials: emissiveMaterials };
+  // Always add a visible, gun-attached glow, even when the imported GLB
+  // has no emissive materials or uses unrecognised material names.
+  gun.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(gun);
+  const centerWorld = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3());
+  const size = bounds.isEmpty() ? new THREE.Vector3(0.5, 0.5, 0.5) : bounds.getSize(new THREE.Vector3());
+  const centerLocal = gun.worldToLocal(centerWorld.clone());
+  const glowSize = Math.max(size.x, size.y, size.z, 0.25) * 0.105;
+  const glowVisual = new THREE.Group();
+  glowVisual.name = 'gravityGunBlueGlow';
+  glowVisual.position.copy(centerLocal);
+  const glowLayers = [
+    { radius: glowSize * 2.15, color: 0x006dff, opacity: 0.20 },
+    { radius: glowSize * 1.35, color: 0x087dff, opacity: 0.34 },
+    { radius: glowSize * 0.72, color: 0xb8edff, opacity: 0.82 }
+  ];
+  for (const layer of glowLayers) {
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(layer.radius, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: layer.color, transparent: true, opacity: layer.opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+        depthTest: false, side: THREE.DoubleSide
+      })
+    );
+    halo.renderOrder = 20;
+    glowVisual.add(halo);
+  }
+  gun.add(glowVisual);
+
+  gun.userData.gravityGlowRig = { materials: emissiveMaterials, visual: glowVisual };
   gravityGlowRigs.push({
     gun,
     materials: emissiveMaterials,
+    visual: glowVisual,
     phase: gravityGlowRigs.length * 1.37
   });
 }
@@ -833,6 +863,7 @@ function updateGravityGunGlow(time) {
     const shouldGlow = activeWeapon === 'physgun' && rig.gun.visible;
     if (!shouldGlow) {
       for (const material of rig.materials) material.emissiveIntensity = 0;
+      if (rig.visual) rig.visual.visible = false;
       continue;
     }
 
@@ -840,6 +871,10 @@ function updateGravityGunGlow(time) {
     // effect so the weapon energy looks alive without casting world lighting.
     const pulse = 1 + GG_GLOW.pulseDepth *
       (0.5 + 0.5 * Math.sin(time * frequency + rig.phase));
+    if (rig.visual) {
+      rig.visual.visible = true;
+      rig.visual.scale.setScalar(0.94 + pulse * 0.12);
+    }
     const warmCore = THREE.MathUtils.clamp(0.12 + (pulse - 1) * 0.75, 0, 0.30);
 
     for (const material of rig.materials) {
@@ -1220,7 +1255,8 @@ function updatePhysgun(dt) {
     body.setAngvel({ x: av.x * 0.92, y: av.y * 0.92, z: av.z * 0.92 }, true);
   }
 
-  const active = activeWeapon === 'physgun' && physgunPrimary && !!heldPhysgunProp;
+  // Show the energy beam whenever the trigger is held; a prop is optional.
+  const active = activeWeapon === 'physgun' && physgunPrimary;
   physgunBeamGroup.visible = active;
   physgunImpact.visible = active;
   if (!active) return;
@@ -1239,8 +1275,13 @@ function updatePhysgun(dt) {
       .addScaledVector(physgunRight, 0.18)
       .addScaledVector(physgunUp, -0.12);
   }
-  const p = heldPhysgunProp.body.translation();
-  physgunEnd.set(p.x, p.y, p.z);
+  if (heldPhysgunProp) {
+    const p = heldPhysgunProp.body.translation();
+    physgunEnd.set(p.x, p.y, p.z);
+  } else {
+    // No prop targeted: still show the blue beam projecting forward from the gun.
+    physgunEnd.copy(physgunOrigin).addScaledVector(physgunDirection, 8);
+  }
   physgunBeamDirection.subVectors(physgunEnd, physgunOrigin);
   const beamLength = Math.max(0.001, physgunBeamDirection.length());
   physgunBeamDirection.normalize();
