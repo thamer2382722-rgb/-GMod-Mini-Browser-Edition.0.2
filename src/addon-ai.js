@@ -2,6 +2,7 @@
 // Imported Lua is treated strictly as source text: never eval(), execute, or inject it.
 const panel=document.getElementById('addon-ai-report');
 const runButton=document.getElementById('addon-ai-run');
+const scanButton=document.getElementById('addon-ai-scan');
 const status=document.getElementById('addon-ai-status');
 const results=document.getElementById('addon-ai-results');
 const DB_NAME='gmod-mini-addon-library';
@@ -78,6 +79,7 @@ async function savePreparedBundle(addon,bundle){
 }
 async function runScan(){
  if(runButton){runButton.disabled=true;runButton.textContent='READING WEAPON SCRIPTS…';}
+ if(scanButton)scanButton.disabled=true;
  if(status)status.textContent='Reading installed addon files and extracting complete SWEP Lua source…';
  try{
   const addons=await readAddons(),reports=[];
@@ -109,7 +111,7 @@ async function runScan(){
   if(status)status.textContent='AI inspection complete: '+addons.length+' addon(s), '+totalFiles+' files, '+totalWeapons+' weapon script(s) read ('+totalBytes+' script bytes). Source scripts were collected and compatibility plans saved where possible. Selected SWEPs are executed only inside the restricted worker sandbox.';
   panel?.scrollIntoView({behavior:'smooth',block:'nearest'});
  }catch(error){if(status)status.textContent='AI scan failed: '+(error?.message||String(error));}
- finally{if(runButton){runButton.disabled=false;runButton.textContent='SCAN, EXTRACT & PREPARE WEAPONS';}}
+ finally{if(runButton){runButton.disabled=false;runButton.textContent='SCAN, EXTRACT & PREPARE WEAPONS';}if(scanButton)scanButton.disabled=false;}
 }
 function render(reports){
  if(!results)return;
@@ -136,6 +138,8 @@ function render(reports){
  }
 }
 runButton?.addEventListener('click',runScan);
+// The "SCAN & PREPARE ALL ADDONS" button on the INSTALLED tab previously had no handler.
+scanButton?.addEventListener('click',runScan);
 
 async function prepareAddonSilently(addon){
  if(!addon||!addon.id)return;
@@ -156,9 +160,9 @@ async function prepareAddonSilently(addon){
 }
 async function handleSourceModelFailure(addon,item,error){
  const files=addon?.files||[];
- const stem=String(item?.filePath||'').replace(/\\.mdl$/i,'').toLowerCase();
- const candidates=files.filter(file=>/\\.(glb|gltf)$/i.test(file.path||''));
- const exact=candidates.find(file=>String(file.path).replace(/\\.(glb|gltf)$/i,'').toLowerCase()===stem);
+ const stem=String(item?.filePath||'').replace(/\.mdl$/i,'').toLowerCase();
+ const candidates=files.filter(file=>/\.(glb|gltf)$/i.test(file.path||''));
+ const exact=candidates.find(file=>String(file.path).replace(/\.(glb|gltf)$/i,'').toLowerCase()===stem);
  const fallback=exact||((candidates.length===1)?candidates[0]:null);
  const compatibility=addon.weaponCompatibility||{version:2,preparedAt:Date.now(),weapons:[],scripts:[]};
  compatibility.modelConversion={...(compatibility.modelConversion||{}),status:fallback?'source-loader-failed-glb-fallback':'source-loader-failed-no-fallback',lastFailure:String(error?.message||error||'Unknown Source loader error').slice(0,500),failedModel:item?.filePath||'',fallbackPath:fallback?.path||null,checkedAt:Date.now()};
