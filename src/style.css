@@ -1011,39 +1011,54 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
 }
 
 
-/* Smaller graphite joystick and enlarged corner health HUD. */
+/* FINAL MOBILE SIZING — compact joystick, clearly enlarged health HUD. */
 @media (max-width: 900px), (pointer: coarse) {
-  #move-pad {
-    width:160px !important; height:160px !important;
+  #touch-ui #move-pad {
+    width:132px !important;
+    height:132px !important;
   }
-  #stick {
-    left:48px !important; top:48px !important;
-    width:64px !important; height:64px !important;
+  #touch-ui #stick {
+    left:39px !important;
+    top:39px !important;
+    width:54px !important;
+    height:54px !important;
   }
-  #run-button {
-    width:86px !important; height:86px !important;
+  #touch-ui #run-button {
+    width:72px !important;
+    height:72px !important;
   }
-  #health-hud {
+  #hud #health-hud {
     position:fixed !important;
-    right:0 !important; bottom:0 !important;
-    left:auto !important; top:auto !important;
-    min-width:220px !important; min-height:58px !important;
-    padding:12px 18px !important;
-    gap:12px !important;
+    left:auto !important;
+    top:auto !important;
+    right:0 !important;
+    bottom:0 !important;
+    width:300px !important;
+    min-width:300px !important;
+    max-width:calc(100vw - 12px) !important;
+    height:78px !important;
+    min-height:78px !important;
+    padding:14px 22px !important;
+    gap:16px !important;
     justify-content:center !important;
-    border-radius:12px 0 0 0 !important;
-    font-size:18px !important;
-    letter-spacing:1px !important;
-    box-shadow:0 0 12px rgba(150,205,93,.55), inset 0 0 8px rgba(220,255,160,.18) !important;
+    border-radius:14px 0 0 0 !important;
+    font-size:22px !important;
+    letter-spacing:1.2px !important;
   }
-  #health-value {
-    font-size:28px !important;
+  #hud #health-value {
+    font-size:36px !important;
     font-weight:900 !important;
   }
 }
 @media (max-width:420px) and (pointer:coarse) {
-  #move-pad { width:150px !important; height:150px !important; }
-  #stick { left:43px !important; top:43px !important; }
-  #health-hud { min-width:190px !important; min-height:52px !important; padding:10px 14px !important; }
-  #health-value { font-size:25px !important; }
+  #touch-ui #move-pad { width:124px !important; height:124px !important; }
+  #touch-ui #stick { left:35px !important; top:35px !important; }
+  #hud #health-hud {
+    width:260px !important;
+    min-width:260px !important;
+    height:68px !important;
+    min-height:68px !important;
+    padding:10px 16px !important;
+  }
+  #hud #health-value { font-size:32px !important; }
 }
