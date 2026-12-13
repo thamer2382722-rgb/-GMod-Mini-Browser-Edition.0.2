@@ -813,9 +813,9 @@ function addGravityGunGlow(gun) {
     object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
   });
 
-  // Build three real tubular energy layers along the gun's longest axis.
-  // Unlike the previous SphereGeometry trick, these are actual cylinders:
-  // no spherical shell or round bubble is used for the weapon glow.
+  // Add a narrow, gun-aligned energy glow. Use ellipsoids rather than
+  // spherical halos so the effect follows the weapon instead of looking like
+  // a floating circular bubble.
   gun.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(gun);
   const centerWorld = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3());
@@ -824,40 +824,35 @@ function addGravityGunGlow(gun) {
   const dimensions = [size.x, size.y, size.z];
   const longAxis = dimensions.indexOf(Math.max(...dimensions));
   const longLength = Math.max(dimensions[longAxis], 0.35);
+  const crossA = longAxis === 0 ? 1 : 0;
+  const crossB = longAxis === 2 ? 1 : 2;
   const glowVisual = new THREE.Group();
   glowVisual.name = 'gravityGunBlueGlow';
   glowVisual.position.copy(centerLocal);
 
-  // Outer transparent blue aura, saturated blue body, then a thin icy-white core.
+  // Each layer is a stretched ellipsoid whose long axis matches the gun's
+  // longest model axis. The pale core is tight; blue layers fade outward.
   const glowLayers = [
-    { radius: longLength * 0.095, length: longLength * 0.74, color: 0x168cff, opacity: 0.13 },
-    { radius: longLength * 0.052, length: longLength * 0.66, color: 0x087dff, opacity: 0.32 },
-    { radius: longLength * 0.018, length: longLength * 0.56, color: 0xd9f7ff, opacity: 0.82 }
+    { length: longLength * 0.62, width: longLength * 0.105, color: 0x006dff, opacity: 0.16 },
+    { length: longLength * 0.48, width: longLength * 0.066, color: 0x087dff, opacity: 0.30 },
+    { length: longLength * 0.32, width: longLength * 0.030, color: 0xb8edff, opacity: 0.72 }
   ];
-  const localAxis = new THREE.Vector3(
-    longAxis === 0 ? 1 : 0,
-    longAxis === 1 ? 1 : 0,
-    longAxis === 2 ? 1 : 0
-  );
-  const cylinderAxis = new THREE.Vector3(0, 1, 0);
-  const axisRotation = new THREE.Quaternion().setFromUnitVectors(cylinderAxis, localAxis);
-
   for (const layer of glowLayers) {
-    const tube = new THREE.Mesh(
-      new THREE.CylinderGeometry(layer.radius, layer.radius, layer.length, 20, 1, true),
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 24, 16),
       new THREE.MeshBasicMaterial({
-        color: layer.color,
-        transparent: true,
-        opacity: layer.opacity,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        depthTest: false,
-        side: THREE.DoubleSide
+        color: layer.color, transparent: true, opacity: layer.opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+        depthTest: false, side: THREE.DoubleSide
       })
     );
-    tube.quaternion.copy(axisRotation);
-    tube.renderOrder = 20;
-    glowVisual.add(tube);
+    const scales = [layer.width, layer.width, layer.width];
+    scales[longAxis] = layer.length;
+    scales[crossA] = layer.width;
+    scales[crossB] = layer.width;
+    halo.scale.set(scales[0], scales[1], scales[2]);
+    halo.renderOrder = 20;
+    glowVisual.add(halo);
   }
   gun.add(glowVisual);
 
