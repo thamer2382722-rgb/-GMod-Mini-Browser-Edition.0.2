@@ -219,7 +219,7 @@ const physgunOrigin = new THREE.Vector3();
 const physgunEnd = new THREE.Vector3();
 const physgunRight = new THREE.Vector3();
 const physgunUp = new THREE.Vector3();
-// Layered volumetric beam: warm orange Gravity Gun glow with a pale golden core.
+// Layered volumetric beam: electric blue outer glow with an icy cyan core.
 const physgunBeamGroup = new THREE.Group();
 const physgunBeamDirection = new THREE.Vector3();
 const physgunBeamMeshes = [
@@ -813,31 +813,44 @@ function addGravityGunGlow(gun) {
     object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
   });
 
-  // Always add a visible, gun-attached glow, even when the imported GLB
-  // has no emissive materials or uses unrecognised material names.
+  // Add a narrow, gun-aligned energy glow. Use ellipsoids rather than
+  // spherical halos so the effect follows the weapon instead of looking like
+  // a floating circular bubble.
   gun.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(gun);
   const centerWorld = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3());
   const size = bounds.isEmpty() ? new THREE.Vector3(0.5, 0.5, 0.5) : bounds.getSize(new THREE.Vector3());
   const centerLocal = gun.worldToLocal(centerWorld.clone());
-  const glowSize = Math.max(size.x, size.y, size.z, 0.25) * 0.105;
+  const dimensions = [size.x, size.y, size.z];
+  const longAxis = dimensions.indexOf(Math.max(...dimensions));
+  const longLength = Math.max(dimensions[longAxis], 0.35);
+  const crossA = longAxis === 0 ? 1 : 0;
+  const crossB = longAxis === 2 ? 1 : 2;
   const glowVisual = new THREE.Group();
   glowVisual.name = 'gravityGunBlueGlow';
   glowVisual.position.copy(centerLocal);
+
+  // Each layer is a stretched ellipsoid whose long axis matches the gun's
+  // longest model axis. The pale core is tight; blue layers fade outward.
   const glowLayers = [
-    { radius: glowSize * 2.15, color: 0x006dff, opacity: 0.20 },
-    { radius: glowSize * 1.35, color: 0x087dff, opacity: 0.34 },
-    { radius: glowSize * 0.72, color: 0xb8edff, opacity: 0.82 }
+    { length: longLength * 0.62, width: longLength * 0.105, color: 0x006dff, opacity: 0.16 },
+    { length: longLength * 0.48, width: longLength * 0.066, color: 0x087dff, opacity: 0.30 },
+    { length: longLength * 0.32, width: longLength * 0.030, color: 0xb8edff, opacity: 0.72 }
   ];
   for (const layer of glowLayers) {
     const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(layer.radius, 16, 12),
+      new THREE.SphereGeometry(1, 24, 16),
       new THREE.MeshBasicMaterial({
         color: layer.color, transparent: true, opacity: layer.opacity,
         blending: THREE.AdditiveBlending, depthWrite: false,
         depthTest: false, side: THREE.DoubleSide
       })
     );
+    const scales = [layer.width, layer.width, layer.width];
+    scales[longAxis] = layer.length;
+    scales[crossA] = layer.width;
+    scales[crossB] = layer.width;
+    halo.scale.set(scales[0], scales[1], scales[2]);
     halo.renderOrder = 20;
     glowVisual.add(halo);
   }
