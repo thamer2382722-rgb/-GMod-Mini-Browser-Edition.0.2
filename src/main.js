@@ -959,7 +959,7 @@ function loadGravityGunModels() {
     try {
       firstPersonGun = new THREE.Group();
       firstPersonGun.name = 'physgunFirstPerson';
-      prepareWeaponModel(gltf.scene, 1.38);
+      prepareWeaponModel(gltf.scene, 1.10);
       firstPersonGun.add(gltf.scene);
       firstPersonGun.position.set(0.40, -0.36, -0.72);
       // Correct the barrel direction toward camera forward (-Z).
