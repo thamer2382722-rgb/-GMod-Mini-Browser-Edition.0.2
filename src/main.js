@@ -451,9 +451,8 @@ document.getElementById('rotate-continue')?.addEventListener('click', () => {
   document.getElementById('rotate-overlay')?.remove();
 });
 
-document.getElementById('menu-addons')?.addEventListener('click', () => {
-  document.getElementById('addons-open')?.click();
-});
+// The addon manager owns the menu button directly; do not forward-click it here.
+// This avoids opening the addon browser and launching its search twice.
 
 // Supabase Realtime multiplayer rooms.
 const multiplayerPanel = document.getElementById('menu-multiplayer-panel');
