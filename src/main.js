@@ -761,15 +761,13 @@ function attachThirdPersonGunToHand() {
   thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
 }
 
-// Clean-room JavaScript adaptation of Thirteen's Physgun Glow addon.
-// A visible blue energy halo is attached directly to the gun; it does not
-// illuminate the floor or player model.
+// Restored Gravity Gun glow from the separate Glow Lab preview.
+// Energy materials and two compact lights are attached directly to the gun.
+// No sphere meshes, rings, sprites, or scene-level glow objects are created.
 const GG_GLOW = {
-  coreColor: 0xb8edff,
-  energyColor: 0x087dff,
-  baseIntensity: 1.55,
-  pulseHz: 0.85,
-  pulseDepth: 0.10
+  coreColor: 0xf4fdff,
+  energyColor: 0x45dcff,
+  baseIntensity: 1.55
 };
 
 const gravityGlowRigs = [];
@@ -778,7 +776,6 @@ function addGravityGunGlow(gun) {
   if (!gun || gun.userData.gravityGlowRig) return;
 
   const emissiveMaterials = [];
-  const energyColor = new THREE.Color(GG_GLOW.energyColor);
   const hsl = {};
 
   gun.traverse((object) => {
@@ -787,24 +784,17 @@ function addGravityGunGlow(gun) {
     const clonedMaterials = sourceMaterials.map((material) => {
       const clone = material.clone();
       const name = `${object.name || ''} ${material.name || ''}`.toLowerCase();
-      let hue = -1;
+      let isBlueEnergy = false;
       if (material.color) {
         material.color.getHSL(hsl);
-        hue = hsl.s > 0.15 ? hsl.h : -1;
+        isBlueEnergy = hsl.h > 0.49 && hsl.h < 0.70 && hsl.s > 0.16;
       }
-
-      // Prefer named energy parts; retain hue detection for models whose GLB
-      // materials have generic names. The source addon maps weapon_physcannon
-      // to RGB (1, 0.78, 0), reproduced here as #FFC700.
       const isEnergy =
         /glow|energy|lens|core|light|beam|blue|plasma|emissive/.test(name) ||
-        (hue >= 0.49 && hue <= 0.70) ||
-        (hue >= 0.08 && hue <= 0.18);
+        isBlueEnergy;
 
-      // Clone before editing so the character/world model's shared materials
-      // are never changed. No PointLight, Sprite, or scene-level light exists.
       if (isEnergy && clone.emissive) {
-        clone.emissive.copy(energyColor);
+        clone.emissive.set(GG_GLOW.coreColor);
         clone.emissiveIntensity = GG_GLOW.baseIntensity;
         emissiveMaterials.push(clone);
       }
@@ -813,86 +803,43 @@ function addGravityGunGlow(gun) {
     object.material = Array.isArray(object.material) ? clonedMaterials : clonedMaterials[0];
   });
 
-  // Add a narrow, gun-aligned energy glow. Use ellipsoids rather than
-  // spherical halos so the effect follows the weapon instead of looking like
-  // a floating circular bubble.
-  gun.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(gun);
-  const centerWorld = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3());
-  const size = bounds.isEmpty() ? new THREE.Vector3(0.5, 0.5, 0.5) : bounds.getSize(new THREE.Vector3());
-  const centerLocal = gun.worldToLocal(centerWorld.clone());
-  const dimensions = [size.x, size.y, size.z];
-  const longAxis = dimensions.indexOf(Math.max(...dimensions));
-  const longLength = Math.max(dimensions[longAxis], 0.35);
-  const crossA = longAxis === 0 ? 1 : 0;
-  const crossB = longAxis === 2 ? 1 : 2;
-  const glowVisual = new THREE.Group();
-  glowVisual.name = 'gravityGunBlueGlow';
-  glowVisual.position.copy(centerLocal);
+  const coreLight = new THREE.PointLight(GG_GLOW.coreColor, 1.15, 1.05, 2.0);
+  coreLight.position.set(0, 0.025, 0.12);
+  gun.add(coreLight);
 
-  // Each layer is a stretched ellipsoid whose long axis matches the gun's
-  // longest model axis. The pale core is tight; blue layers fade outward.
-  const glowLayers = [
-    { length: longLength * 0.62, width: longLength * 0.105, color: 0x006dff, opacity: 0.16 },
-    { length: longLength * 0.48, width: longLength * 0.066, color: 0x087dff, opacity: 0.30 },
-    { length: longLength * 0.32, width: longLength * 0.030, color: 0xb8edff, opacity: 0.72 }
-  ];
-  for (const layer of glowLayers) {
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 24, 16),
-      new THREE.MeshBasicMaterial({
-        color: layer.color, transparent: true, opacity: layer.opacity,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-        depthTest: false, side: THREE.DoubleSide
-      })
-    );
-    const scales = [layer.width, layer.width, layer.width];
-    scales[longAxis] = layer.length;
-    scales[crossA] = layer.width;
-    scales[crossB] = layer.width;
-    halo.scale.set(scales[0], scales[1], scales[2]);
-    halo.renderOrder = 20;
-    glowVisual.add(halo);
-  }
-  gun.add(glowVisual);
+  const blueHalo = new THREE.PointLight(GG_GLOW.energyColor, 1.85, 2.65, 1.8);
+  blueHalo.position.set(0, 0.025, 0.12);
+  gun.add(blueHalo);
 
-  gun.userData.gravityGlowRig = { materials: emissiveMaterials, visual: glowVisual };
-  gravityGlowRigs.push({
-    gun,
-    materials: emissiveMaterials,
-    visual: glowVisual,
-    phase: gravityGlowRigs.length * 1.37
-  });
+  const rig = { gun, materials: emissiveMaterials, coreLight, blueHalo };
+  gun.userData.gravityGlowRig = rig;
+  gravityGlowRigs.push(rig);
+}
+
+function gravityGlowHeartbeat(time, offset = 0) {
+  const phase = ((time - offset) % 1 + 1) % 1;
+  return Math.exp(-Math.pow((phase - 0.10) / 0.075, 2));
 }
 
 function updateGravityGunGlow(time) {
-  const frequency = Math.PI * 2 * GG_GLOW.pulseHz;
-  const coreColor = new THREE.Color(GG_GLOW.coreColor);
-  const energyColor = new THREE.Color(GG_GLOW.energyColor);
-
-  // The original addon checks the active weapon before emitting a glow.
-  // Here the same gate controls the internal-only Gravity Gun energy surfaces.
   for (const rig of gravityGlowRigs) {
     const shouldGlow = activeWeapon === 'physgun' && rig.gun.visible;
+    rig.coreLight.visible = shouldGlow;
+    rig.blueHalo.visible = shouldGlow;
+
     if (!shouldGlow) {
       for (const material of rig.materials) material.emissiveIntensity = 0;
-      if (rig.visual) rig.visual.visible = false;
       continue;
     }
 
-    // Original DynamicLight is steady; this adds only a restrained breathing
-    // effect so the weapon energy looks alive without casting world lighting.
-    const pulse = 1 + GG_GLOW.pulseDepth *
-      (0.5 + 0.5 * Math.sin(time * frequency + rig.phase));
-    if (rig.visual) {
-      rig.visual.visible = true;
-      rig.visual.scale.setScalar(0.94 + pulse * 0.12);
-    }
-    const warmCore = THREE.MathUtils.clamp(0.12 + (pulse - 1) * 0.75, 0, 0.30);
+    const coreBeat = gravityGlowHeartbeat(time);
+    const haloBeat = gravityGlowHeartbeat(time, 0.05);
+    rig.coreLight.intensity = 1.15 * (1 + 0.72 * coreBeat);
+    rig.blueHalo.intensity = 1.85 * (1 + 0.72 * haloBeat);
 
     for (const material of rig.materials) {
-      material.emissiveIntensity = GG_GLOW.baseIntensity * pulse;
-      material.emissive.copy(energyColor).lerp(coreColor, warmCore);
+      material.emissive.set(GG_GLOW.coreColor);
+      material.emissiveIntensity = GG_GLOW.baseIntensity * (1 + 0.72 * coreBeat);
     }
   }
 }
