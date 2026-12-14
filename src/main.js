@@ -1236,6 +1236,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
    const request=indexedDB.open('gmod-mini-addon-library',1);
+   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
    const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
    try{
      const addons=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
@@ -1283,6 +1284,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
   try{
     setSpawnStatus('Starting isolated Lua worker for '+item.name+'…');
     const request=indexedDB.open('gmod-mini-addon-library',1);
+   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
     const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
     let addon;
     try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -1398,6 +1400,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    try{
      setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
      const request=indexedDB.open('gmod-mini-addon-library',1);
+   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
      const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
      let addon;
      try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
