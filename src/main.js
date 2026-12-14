@@ -1235,7 +1235,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  let installedAddonWeapons=[];
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
-   const request=indexedDB.open('gmod-mini-addon-library',2);
+   const request=indexedDB.open('gmod-mini-addon-library',3);
    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
    const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
    try{
@@ -1283,7 +1283,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  async function loadAddonWeapon(item){
   try{
     setSpawnStatus('Starting isolated Lua worker for '+item.name+'…');
-    const request=indexedDB.open('gmod-mini-addon-library',2);
+    const request=indexedDB.open('gmod-mini-addon-library',3);
    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
     const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
     let addon;
@@ -1399,7 +1399,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  async function spawnAddonNpc(item){
    try{
      setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
-     const request=indexedDB.open('gmod-mini-addon-library',2);
+     const request=indexedDB.open('gmod-mini-addon-library',3);
    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
      const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
      let addon;
