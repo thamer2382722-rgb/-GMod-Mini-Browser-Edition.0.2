@@ -457,7 +457,7 @@ workshopInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.
 workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';searchWorkshop();});
 
 const DB_NAME='gmod-mini-addon-library';
-const DB_VERSION=2;
+const DB_VERSION=3;
 function showPanel(show){if(!panel)return;panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
 function openAddonBrowser(){showPanel(true);if(!workshopLoaded)searchWorkshop();}
 openButton?.addEventListener('click',openAddonBrowser);
@@ -467,7 +467,29 @@ closeButton?.addEventListener('click',()=>showPanel(false));
 panel?.addEventListener('click',e=>{if(e.target===panel)showPanel(false);});
 tabs.forEach(tab=>tab.addEventListener('click',()=>{tabs.forEach(t=>t.classList.toggle('active',t===tab));const installed=tab.dataset.tab==='installed';browsePage.hidden=installed;installedPage.hidden=!installed;if(installed)refreshList();}));
 importButton?.addEventListener('click',()=>fileInput?.click());
-function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('addons'))req.result.createObjectStore('addons',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const openAtVersion=(version,repairing=false)=>{
+      const req=version===null?indexedDB.open(DB_NAME):indexedDB.open(DB_NAME,version);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        if(!db.objectStoreNames.contains('addons'))db.createObjectStore('addons',{keyPath:'id'});
+      };
+      req.onerror=()=>reject(req.error||new Error('Could not open addon database.'));
+      req.onblocked=()=>reject(new Error('Addon database upgrade is blocked. Close other game tabs and reload.'));
+      req.onsuccess=()=>{
+        const db=req.result;
+        db.onversionchange=()=>db.close();
+        if(db.objectStoreNames.contains('addons')){resolve(db);return;}
+        const nextVersion=db.version+1;
+        db.close();
+        if(repairing){reject(new Error('Addon database repair failed: the addons store is still missing.'));return;}
+        openAtVersion(nextVersion,true);
+      };
+    };
+    openAtVersion(null,false);
+  });
+}
 function transact(mode,fn){return openDB().then(db=>new Promise((resolve,reject)=>{const tx=db.transaction('addons',mode);const store=tx.objectStore('addons');let result;try{result=fn(store);}catch(e){reject(e);return;}tx.oncomplete=()=>{db.close();resolve(result?.result);};tx.onerror=()=>{db.close();reject(tx.error);};}));}
 async function parseExtractedZip(buffer){
   const bytes=new Uint8Array(buffer),view=new DataView(buffer);
