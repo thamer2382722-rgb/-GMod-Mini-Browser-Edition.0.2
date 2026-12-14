@@ -457,7 +457,7 @@ workshopInput?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.
 workshopHomeButton?.addEventListener('click',()=>{if(workshopInput)workshopInput.value='';searchWorkshop();});
 
 const DB_NAME='gmod-mini-addon-library';
-const DB_VERSION=1;
+const DB_VERSION=2;
 function showPanel(show){if(!panel)return;panel.classList.toggle('addons-hidden',!show);panel.setAttribute('aria-hidden',String(!show));}
 function openAddonBrowser(){showPanel(true);if(!workshopLoaded)searchWorkshop();}
 openButton?.addEventListener('click',openAddonBrowser);
