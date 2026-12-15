@@ -12,7 +12,7 @@ import {
   updateCameraMode
 } from './character-loader.js';
 
-import { loadFlatgrassMap } from './map-loader.js';
+import { loadFlatgrassMap, loadConstructMap } from './map-loader.js';
 let multiplayer = null;
 let multiplayerLoadPromise = null;
 
@@ -298,18 +298,19 @@ let ragdollWorld = null;
 let ragdollBody = null;
 const RAGDOLL_PIVOT_HEIGHT = 0.9;
 
-async function initializeRagdollPhysics() {
-  // Load the optional physics WASM only after the map is playable.
-  // A slow or blocked CDN must never hold up the main game module.
-  const rapierModule = await import('@dimforge/rapier3d-compat');
-  RAPIER = rapierModule.default;
-  await RAPIER.init();
-  ragdollWorld = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+const mapPhysicsBodies = [];
 
-  // Build fixed physics colliders from the map's invisible collision meshes.
+function rebuildMapPhysicsColliders() {
+  if (!ragdollWorld || !mapData) return;
+
+  for (const body of mapPhysicsBodies) {
+    try { ragdollWorld.removeRigidBody(body); } catch {}
+  }
+  mapPhysicsBodies.length = 0;
+
   for (const mesh of mapData.collisionMeshes) {
     const geometry = mesh.geometry;
-    const position = geometry.attributes.position;
+    const position = geometry?.attributes?.position;
     if (!position || position.count < 3) continue;
 
     mesh.updateWorldMatrix(true, false);
@@ -337,10 +338,20 @@ async function initializeRagdollPhysics() {
       const collider = RAPIER.ColliderDesc.trimesh(vertices, indices);
       collider.setFriction(0.9);
       ragdollWorld.createCollider(collider, fixed);
+      mapPhysicsBodies.push(fixed);
     } catch (error) {
-      console.warn('Skipped a ragdoll map collider:', error);
+      console.warn('Skipped a map physics collider:', error);
     }
   }
+}
+
+async function initializeRagdollPhysics() {
+  // Load optional physics in the background after the map is playable.
+  const rapierModule = await import('@dimforge/rapier3d-compat');
+  RAPIER = rapierModule.default;
+  await RAPIER.init();
+  ragdollWorld = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  rebuildMapPhysicsColliders();
 }
 
 function startPlayerRagdoll() {
@@ -1483,7 +1494,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      {name:'Headcrab',desc:'Small creature dummy',icon:'🕷️',kind:'npc-small',color:0x9caa57}
    ],
    maps:[
-     {name:'gm_flatgrass',desc:'Currently loaded map',icon:'🌱',kind:'map',color:0x4d9b52}
+     {name:'gm_flatgrass',desc:'Classic Flatgrass sandbox map',icon:'🌱',kind:'map',mapId:'flatgrass',color:0x4d9b52},
+     {name:'gm_construct',desc:'Construct sandbox map (converted GLB)',icon:'🏙️',kind:'map',mapId:'construct',color:0x6d9bc4}
    ],
    props:[
      {name:'Wooden Crate',desc:'Spawn a physics cube',icon:'📦',kind:'prop-cube',color:0x9b713e},
@@ -1611,7 +1623,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  function spawnMenuItem(item){
    if(item.kind==='npc'||item.kind==='npc-small'){spawnNpc(item);return;}
    if(item.kind.startsWith('prop-')){spawnMenuProp(item.kind,item.color);return;}
-   if(item.kind==='map'){setSpawnStatus('gm_flatgrass is already loaded. Additional map loading needs converted map assets and a map-switch loader.');return;}
+   if(item.kind==='map'){switchSandboxMap(item.mapId || 'flatgrass');return;}
    if(item.kind==='weapon'){setSpawnStatus('The Physics Gun is already equipped. More weapon models and weapon behaviour are not installed yet.');return;}
    if(item.kind==='tool'){setSpawnStatus('Use the Physics Gun for grabbing and freezing props.');return;}
    if(item.kind==='cleanup'){for(const prop of [...physgunProps]){scene.remove(prop.mesh);try{ragdollWorld.removeRigidBody(prop.body);}catch{}}physgunProps.length=0;for(let i=spawnUndoStack.length-1;i>=0;i--)if(spawnUndoStack[i].kind==='prop')spawnUndoStack.splice(i,1);setSpawnStatus('Cleaned up spawned physics props.');return;}
@@ -1778,10 +1790,51 @@ addEventListener('wheel', (event) => {
   cycleWeapon(event.deltaY);
 }, { passive: true });
 
+async function switchSandboxMap(mapId) {
+  if (mapId !== 'flatgrass' && mapId !== 'construct') return;
+  if (mapData?.id === mapId) {
+    setSpawnStatus('' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + ' is already loaded.');
+    return;
+  }
+
+  setSpawnStatus('Loading ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '…');
+  const previousMap = mapData;
+  try {
+    const nextMap = mapId === 'construct'
+      ? await loadConstructMap(scene, { renderer })
+      : await loadFlatgrassMap(scene, { renderer });
+
+    if (previousMap?.visual) scene.remove(previousMap.visual);
+    mapData = nextMap;
+    mapData.id = mapId;
+
+    if (ragdollBody && ragdollWorld) {
+      try { ragdollWorld.removeRigidBody(ragdollBody); } catch {}
+      ragdollBody = null;
+    }
+    player.position.copy(mapData.spawn.position);
+    yaw = mapData.spawn.yaw || 0;
+    cameraYaw = yaw;
+    cameraPitch = pitch;
+    player.rotation.set(0, yaw, 0);
+    verticalVelocity = 0;
+    grounded = true;
+    airborneStartY = null;
+
+    rebuildMapPhysicsColliders();
+    setSpawnStatus('Loaded ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '!');
+    console.info('Map switched:', mapId, 'spawn:', mapData.spawn.position);
+  } catch (error) {
+    console.error('Map switch failed:', error);
+    setSpawnStatus('MAP LOAD FAILED: ' + (error?.message || String(error)));
+  }
+}
+
 setStartupStatus('LOADING MAP FILES…');
 loadFlatgrassMap(scene, { renderer })
   .then((result) => {
     mapData = result;
+    mapData.id = 'flatgrass';
 
     player.position.copy(mapData.spawn.position);
 
