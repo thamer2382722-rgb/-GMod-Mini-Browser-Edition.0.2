@@ -227,27 +227,79 @@ export async function loadConstructMap(
     throw new Error('Could not calculate gm_construct map bounds.');
   }
 
-  // The converted Construct map uses its map origin as the initial spawn
-  // area. Start just above the map's lowest floor level.
-  const spawnX = THREE.MathUtils.clamp(0, bounds.min.x + 1, bounds.max.x - 1);
-  const spawnZ = THREE.MathUtils.clamp(0, bounds.min.z + 1, bounds.max.z - 1);
-  const spawnY = bounds.min.y + 0.15;
-
+  // Find a real walkable surface near the center of the converted map.
+  // The lowest vertex may belong to an underside or decorative object, so
+  // never use bounds.min.y as the player spawn height.
+  const centerX = (bounds.min.x + bounds.max.x) * 0.5;
+  const centerZ = (bounds.min.z + bounds.max.z) * 0.5;
   const ray = new THREE.Raycaster();
   const down = new THREE.Vector3(0, -1, 0);
   const origin = new THREE.Vector3();
   const direction = new THREE.Vector3();
   const normal = new THREE.Vector3();
+  const normalMatrix = new THREE.Matrix3();
   const RAY_HEIGHTS = [0.35, 1.0, 1.6];
   const RADIUS = 0.35;
+
+  function isWalkableHit(hit) {
+    if (!hit.face) return false;
+    normal.copy(hit.face.normal);
+    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+    normal.applyMatrix3(normalMatrix).normalize();
+    return normal.y > 0.55;
+  }
+
+  function findTopSurface(x, z) {
+    origin.set(x, bounds.max.y + Math.max(100, bounds.max.y - bounds.min.y), z);
+    ray.set(origin, down);
+    ray.near = 0;
+    ray.far = Math.max(4000, (bounds.max.y - bounds.min.y) * 3 + 200);
+    const hits = ray.intersectObjects(collisionMeshes, false);
+    return hits.find(isWalkableHit) || null;
+  }
+
+  // Try the map center first, then nearby points in case the center is
+  // occupied by a hole, a building, or a non-walkable surface.
+  let spawnHit = null;
+  let spawnX = centerX;
+  let spawnZ = centerZ;
+  for (let ring = 0; ring <= 8 && !spawnHit; ring++) {
+    const radius = ring * 4;
+    const samples = ring === 0 ? [[0, 0]] : [];
+    if (ring > 0) {
+      for (let step = 0; step < 16; step++) {
+        const angle = (step / 16) * Math.PI * 2;
+        samples.push([Math.cos(angle) * radius, Math.sin(angle) * radius]);
+      }
+    }
+    for (const [offsetX, offsetZ] of samples) {
+      const x = THREE.MathUtils.clamp(centerX + offsetX, bounds.min.x + 0.5, bounds.max.x - 0.5);
+      const z = THREE.MathUtils.clamp(centerZ + offsetZ, bounds.min.z + 0.5, bounds.max.z - 0.5);
+      const hit = findTopSurface(x, z);
+      if (hit) {
+        spawnHit = hit;
+        spawnX = x;
+        spawnZ = z;
+        break;
+      }
+    }
+  }
+
+  if (!spawnHit) {
+    scene.remove(visual);
+    throw new Error('Could not find a walkable floor in gm_construct.glb.');
+  }
+
+  const spawnY = spawnHit.point.y + 0.12;
 
   function groundHeight(x, y, z, stepUp = 0.6) {
     origin.set(x, y + stepUp, z);
     ray.set(origin, down);
     ray.near = 0;
-    ray.far = Math.max(2000, bounds.max.y - bounds.min.y + 100);
+    ray.far = Math.max(4000, (bounds.max.y - bounds.min.y) * 3 + 200);
     const hits = ray.intersectObjects(collisionMeshes, false);
-    return hits.length ? hits[0].point.y : null;
+    const hit = hits.find(isWalkableHit);
+    return hit ? hit.point.y : null;
   }
 
   function slide(position, dx, dz) {
