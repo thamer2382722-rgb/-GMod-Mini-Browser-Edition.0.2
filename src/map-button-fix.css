@@ -1,0 +1,25 @@
+/* MAPS button mobile fix
+   style.css hides every toolbar button on touch devices with:
+     @media(pointer:coarse){ #toolbar button:not(#camera-toggle):not(#spawn-menu-open)... { display:none!important } }
+   That selector is more specific than #map-select-open, so MAPS stayed hidden.
+   This file loads last and uses a selector that is more specific than those hide rules. */
+@media (pointer: coarse), (max-width: 900px) {
+  #toolbar button#map-select-open:not(#camera-toggle):not(#spawn-menu-open):not(#weapon-select-open):not(#addons-open) {
+    display: grid !important;
+    place-items: center;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    min-width: 58px !important;
+    height: 42px !important;
+    padding: 0 8px !important;
+    border: 2px solid #62ff91 !important;
+    border-radius: 12px !important;
+    color: #caffd9 !important;
+    background: linear-gradient(145deg, #145c35, #071f16) !important;
+    box-shadow: 0 0 8px #39ff78, 0 0 18px #20ff6577 !important;
+    font-size: 11px !important;
+    font-weight: 900 !important;
+    white-space: nowrap;
+  }
+}
