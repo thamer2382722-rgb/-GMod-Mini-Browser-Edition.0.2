@@ -1822,7 +1822,8 @@ async function switchSandboxMap(mapId) {
     cameraPitch = pitch;
     player.rotation.set(0, yaw, 0);
     verticalVelocity = 0;
-    grounded = true;
+    // Let gravity settle the player onto the detected Construct surface.
+    grounded = false;
     airborneStartY = null;
 
     rebuildMapPhysicsColliders();
