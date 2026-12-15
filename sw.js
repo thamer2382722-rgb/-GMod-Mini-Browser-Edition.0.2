@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v96';
+const VERSION = 'gmm-v97';
 
 const SHELL = [
   './',
@@ -10,6 +10,7 @@ const SHELL = [
   './src/style.css',
   './src/addons.css',
   './src/startup-menu.css',
+  './src/map-button-fix.css',
   './src/main.js',
   './src/multiplayer.js',
   './src/addon-manager.js',
