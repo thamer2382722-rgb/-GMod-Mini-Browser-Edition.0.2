@@ -1311,3 +1311,28 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
 #spawn-menu .spawn-window,
 #spawn-menu .spawn-items,
 #spawn-menu .spawn-item{pointer-events:auto!important;}
+
+
+/* Mobile flight toggle */
+#fly-toggle {
+  position: absolute;
+  right: 110px;
+  bottom: 125px;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 2px solid #72e8ff;
+  color: #d8faff;
+  background: linear-gradient(145deg, #155b78dd, #09283dcc);
+  box-shadow: 0 0 10px #37cfff88, inset 0 0 12px #5bdfff33;
+  font-size: 30px;
+  font-weight: 900;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#fly-toggle.is-active {
+  border-color: #62ff91;
+  color: #baffce;
+  background: linear-gradient(145deg, #145c35, #071f16);
+  box-shadow: 0 0 12px #39ff78, 0 0 25px #20ff6577, inset 0 0 12px #43ff8844;
+}
