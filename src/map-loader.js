@@ -290,7 +290,10 @@ export async function loadConstructMap(
     throw new Error('Could not find a walkable floor in gm_construct.glb.');
   }
 
-  const spawnY = spawnHit.point.y + 0.12;
+  // Start safely above the detected surface so the normal gravity/landing code
+  // settles the player onto the top of the map instead of placing the feet
+  // directly into a thin or double-sided floor mesh.
+  const spawnY = spawnHit.point.y + 2.0;
 
   function groundHeight(x, y, z, stepUp = 0.6) {
     origin.set(x, y + stepUp, z);
