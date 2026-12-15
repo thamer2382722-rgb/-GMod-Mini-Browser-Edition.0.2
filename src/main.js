@@ -1464,6 +1464,17 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
 
  let activeSpawnCategory='props';
  const spawnedNpcs=[];
+ const spawnUndoStack=[];
+ function recordSpawnUndo(label,undo,kind='entity'){
+   spawnUndoStack.push({label,undo,kind});
+   if(spawnUndoStack.length>100)spawnUndoStack.shift();
+ }
+ function undoLastSpawn(){
+   const entry=spawnUndoStack.pop();
+   if(!entry){setSpawnStatus('Nothing to undo yet. Spawn a prop first.');return;}
+   try{entry.undo();setSpawnStatus('Undid: '+entry.label+'.');}
+   catch(error){setSpawnStatus('UNDO ERROR: '+(error?.message||String(error)));}
+ }
  const spawnCatalog={
    npcs:[
      {name:'Citizen',desc:'Friendly civilian dummy',icon:'🧍',kind:'npc',color:0x4b83bd},
@@ -1494,7 +1505,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
      {name:'Smoke Puff',desc:'Create a short visual effect',icon:'💨',kind:'smoke',color:0x9caab5}
    ],
    tools:[{name:'Physics Gun',desc:'Grab, move and freeze physics props',icon:'🔫',kind:'tool',color:0x258bff},{name:'Tool Gun',desc:'Tool modes are not implemented yet',icon:'🛠️',kind:'unavailable',color:0x62a6c9}],
-   utilities:[{name:'Cleanup Props',desc:'Remove spawned physics props',icon:'🧹',kind:'cleanup',color:0x8bb8d8},{name:'Undo Last Spawn',desc:'Undo support is coming next',icon:'↶',kind:'unavailable',color:0x8bb8d8}],
+   utilities:[{name:'Cleanup Props',desc:'Remove spawned physics props',icon:'🧹',kind:'cleanup',color:0x8bb8d8},{name:'Undo Last Spawn',desc:'Remove the most recently spawned prop or dummy',icon:'↶',kind:'undo',color:0x8bb8d8}],
    postprocess:[{name:'Color Correction',desc:'Post-processing controls coming soon',icon:'🎨',kind:'unavailable',color:0xb48cff},{name:'Bloom',desc:'Post-processing controls coming soon',icon:'✨',kind:'unavailable',color:0xb48cff},{name:'Motion Blur',desc:'Post-processing controls coming soon',icon:'💨',kind:'unavailable',color:0xb48cff}],
    dupes:[{name:'Duplication Tool',desc:'Paste and save contraptions coming soon',icon:'📋',kind:'unavailable',color:0x9aa8b5}],
    saves:[{name:'Saved Games',desc:'Save and load support coming soon',icon:'💾',kind:'unavailable',color:0x9aa8b5}]
@@ -1576,6 +1587,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    group.position.y=Math.max(.1,group.position.y);
    group.rotation.y=yaw;
    scene.add(group);spawnedNpcs.push(group);
+   recordSpawnUndo(item.name,()=>{scene.remove(group);const index=spawnedNpcs.indexOf(group);if(index>=0)spawnedNpcs.splice(index,1);},'npc');
    setSpawnStatus('Spawned '+item.name+'. NPCs are visual dummies for now; AI behaviour is not enabled.');
  }
  function spawnMenuProp(kind,color){
@@ -1591,7 +1603,9 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    mesh.castShadow=true;mesh.receiveShadow=true;mesh.position.copy(position);scene.add(mesh);
    const body=ragdollWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x,position.y,position.z).setCanSleep(false).setLinearDamping(.08).setAngularDamping(.18));
    ragdollWorld.createCollider(collider.setDensity(1.2).setFriction(.75).setRestitution(.08),body);
-   physgunProps.push({mesh,body,frozen:false});
+   const propRecord={mesh,body,frozen:false};
+   physgunProps.push(propRecord);
+   recordSpawnUndo(kind.replace('prop-',' ') .trim(),()=>{scene.remove(mesh);try{ragdollWorld.removeRigidBody(body);}catch{}const index=physgunProps.indexOf(propRecord);if(index>=0)physgunProps.splice(index,1);},'prop');
    setSpawnStatus('Spawned '+kind.replace('prop-','')+'. Use the Physics Gun to grab it.');
  }
  function spawnMenuItem(item){
@@ -1600,7 +1614,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(item.kind==='map'){setSpawnStatus('gm_flatgrass is already loaded. Additional map loading needs converted map assets and a map-switch loader.');return;}
    if(item.kind==='weapon'){setSpawnStatus('The Physics Gun is already equipped. More weapon models and weapon behaviour are not installed yet.');return;}
    if(item.kind==='tool'){setSpawnStatus('Use the Physics Gun for grabbing and freezing props.');return;}
-   if(item.kind==='cleanup'){for(const prop of physgunProps){scene.remove(prop.mesh);try{ragdollWorld.removeRigidBody(prop.body);}catch{}}physgunProps.length=0;setSpawnStatus('Cleaned up spawned physics props.');return;}
+   if(item.kind==='cleanup'){for(const prop of [...physgunProps]){scene.remove(prop.mesh);try{ragdollWorld.removeRigidBody(prop.body);}catch{}}physgunProps.length=0;for(let i=spawnUndoStack.length-1;i>=0;i--)if(spawnUndoStack[i].kind==='prop')spawnUndoStack.splice(i,1);setSpawnStatus('Cleaned up spawned physics props.');return;}
+   if(item.kind==='undo'){undoLastSpawn();return;}
    if(item.kind==='unavailable'){setSpawnStatus(item.desc);return;}
    if(item.kind==='vehicle'){
      const group=new THREE.Group(),body=new THREE.Mesh(new THREE.BoxGeometry(1.8,.55,2.8),new THREE.MeshStandardMaterial({color:item.color,metalness:.35,roughness:.5}));
