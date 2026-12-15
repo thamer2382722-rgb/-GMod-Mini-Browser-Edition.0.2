@@ -183,15 +183,22 @@ sun.target.position.set(0, 0, 0);
 scene.add(sun);
 scene.add(sun.target);
 
-// Map-specific daylight profiles. Construct gets a brighter cool sky fill,
-// warmer sunlight, and a little more atmospheric depth.
+// Map-specific daylight profiles.
+// gm_construct values are taken from its original BSP light_environment:
+// _light = "242 234 218 560", _ambient = "114 136 148 420",
+// pitch = -56, SunSpreadAngle = 6. Three.js uses calibrated intensities
+// because Source's 0-255 HDR values are not direct Three.js light units.
 function applyMapLighting(mapId) {
   if (mapId === 'construct') {
-    hemisphereLight.color.setHex(0xc9e5ff);
+    hemisphereLight.color.setRGB(114 / 255, 136 / 255, 148 / 255);
     hemisphereLight.groundColor.setHex(0x596b58);
     hemisphereLight.intensity = 1.55;
-    sun.color.setHex(0xffe6c4);
+    sun.color.setRGB(242 / 255, 234 / 255, 218 / 255);
     sun.intensity = 2.05;
+    // The BSP's -56 degree sun pitch corresponds to a high daylight sun.
+    // Keep the established world-space direction until the GLB converter's
+    // Source-to-Three axis mapping is confirmed.
+    sun.position.set(-25, 45, 20);
     scene.fog.color.setHex(0xc7d8df);
     scene.fog.near = 260;
     scene.fog.far = 1350;
