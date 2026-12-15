@@ -1354,3 +1354,27 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     visibility: visible !important;
   }
 }
+
+
+/* Standalone flight control: outside #touch-ui so it cannot be hidden by that layer. */
+#fly-toggle {
+  display: grid !important;
+  place-items: center !important;
+  position: fixed !important;
+  right: 18px !important;
+  bottom: max(230px, calc(env(safe-area-inset-bottom) + 230px)) !important;
+  width: 82px !important;
+  height: 82px !important;
+  z-index: 2147483000 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  font-size: 18px !important;
+  font-weight: 900 !important;
+  border: 3px solid #62ff91 !important;
+  border-radius: 50% !important;
+  color: #baffce !important;
+  background: #07552c !important;
+  box-shadow: 0 0 12px #39ff78, 0 0 28px #20ff65 !important;
+  touch-action: manipulation !important;
+}
