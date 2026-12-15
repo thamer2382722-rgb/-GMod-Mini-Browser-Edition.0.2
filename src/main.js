@@ -260,6 +260,8 @@ const LOOK_SMOOTHING = 7.5;
 
 let verticalVelocity = 0;
 let grounded = false;
+let flyMode = false;
+let flyAscend = false;
 let health = 100;
 let isDead = false;
 const FALL_DAMAGE = 10;
@@ -668,6 +670,8 @@ let landingPlaying = false;
 function triggerPlayerDeath() {
   if (isDead) return;
   isDead = true;
+  flyMode = false;
+  flyAscend = false;
   verticalVelocity = 0;
   moveX = 0;
   moveY = 0;
@@ -2122,6 +2126,8 @@ function respawnPlayer() {
 
   verticalVelocity = 0;
   grounded = true;
+  flyMode = false;
+  flyAscend = false;
   airborneStartY = null;
   moveX = 0;
   moveY = 0;
@@ -2158,10 +2164,40 @@ function jump() {
   }
 }
 
+const flyToggleButton = document.getElementById('fly-toggle');
+const jumpButton = document.getElementById('jump');
+
+function updateFlyButton() {
+  if (!flyToggleButton) return;
+  flyToggleButton.classList.toggle('is-active', flyMode);
+  flyToggleButton.setAttribute('aria-pressed', String(flyMode));
+  flyToggleButton.setAttribute('aria-label', flyMode
+    ? 'Disable flying'
+    : 'Enable flying');
+  flyToggleButton.title = flyMode
+    ? 'Flying enabled — hold JUMP to rise, use Ctrl to descend'
+    : 'Enable flying';
+}
+
+flyToggleButton?.addEventListener('click', () => {
+  if (isDead || !mapReady) return;
+  flyMode = !flyMode;
+  verticalVelocity = 0;
+  airborneStartY = null;
+  grounded = false;
+  updateFlyButton();
+});
+updateFlyButton();
+
+jumpButton?.addEventListener('pointerup', () => { flyAscend = false; });
+jumpButton?.addEventListener('pointercancel', () => { flyAscend = false; });
+jumpButton?.addEventListener('lostpointercapture', () => { flyAscend = false; });
+
 document.getElementById('jump')?.addEventListener(
   'pointerdown',
   (event) => {
     event.preventDefault();
+    if (flyMode) { flyAscend = true; return; }
     jump();
   }
 );
@@ -2281,53 +2317,63 @@ function animate() {
       jump();
     }
 
-    // Gravity.
-    verticalVelocity -= GRAVITY * dt;
-
-    player.position.y += verticalVelocity * dt;
-
-    const floorY = mapData.groundHeight(
-      player.position.x,
-      previousFeetY,
-      player.position.z,
-      1.0
-    );
-
-    if (floorY !== null && verticalVelocity <= 0) {
-      const crossedFloor =
-        previousFeetY >= floorY - 0.1 &&
-        player.position.y <= floorY + 0.1;
-
-      const smallGroundChange =
-        wasGrounded &&
-        Math.abs(floorY - previousFeetY) <= MAX_STEP_HEIGHT;
-
-      if (crossedFloor || smallGroundChange) {
-        player.position.y = floorY;
-
-        verticalVelocity = 0;
-
-        if (!wasGrounded) {
-          landedThisFrame = true;
-          const fallDistance = airborneStartY === null
-            ? 0
-            : Math.max(0, airborneStartY - floorY);
-          applyFallDamage(fallDistance);
-          airborneStartY = null;
+    if (flyMode) {
+      const verticalInput =
+        ((flyAscend || keys.has('Space')) ? 1 : 0) -
+        ((keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC')) ? 1 : 0);
+      verticalVelocity = verticalInput * 8;
+      player.position.y += verticalVelocity * dt;
+      grounded = false;
+      airborneStartY = null;
+    } else {
+      // Gravity.
+      verticalVelocity -= GRAVITY * dt;
+  
+      player.position.y += verticalVelocity * dt;
+  
+      const floorY = mapData.groundHeight(
+        player.position.x,
+        previousFeetY,
+        player.position.z,
+        1.0
+      );
+  
+      if (floorY !== null && verticalVelocity <= 0) {
+        const crossedFloor =
+          previousFeetY >= floorY - 0.1 &&
+          player.position.y <= floorY + 0.1;
+  
+        const smallGroundChange =
+          wasGrounded &&
+          Math.abs(floorY - previousFeetY) <= MAX_STEP_HEIGHT;
+  
+        if (crossedFloor || smallGroundChange) {
+          player.position.y = floorY;
+  
+          verticalVelocity = 0;
+  
+          if (!wasGrounded) {
+            landedThisFrame = true;
+            const fallDistance = airborneStartY === null
+              ? 0
+              : Math.max(0, airborneStartY - floorY);
+            applyFallDamage(fallDistance);
+            airborneStartY = null;
+          }
+  
+          grounded = true;
+        } else {
+          if (wasGrounded && airborneStartY === null) {
+            airborneStartY = previousFeetY;
+          }
+          grounded = false;
         }
-
-        grounded = true;
       } else {
         if (wasGrounded && airborneStartY === null) {
           airborneStartY = previousFeetY;
         }
         grounded = false;
       }
-    } else {
-      if (wasGrounded && airborneStartY === null) {
-        airborneStartY = previousFeetY;
-      }
-      grounded = false;
     }
   }
 
