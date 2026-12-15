@@ -2191,7 +2191,7 @@ function animate() {
     keys.has('ShiftLeft') ||
     keys.has('ShiftRight');
 
-  const speed = isRunning ? 8 : 5.5;
+  const speed = isRunning ? 10.15 : 5.5; // 22.7 mph sprint if 1 game unit = 1 meter
 
   // =====================================
   // MOVEMENT AND COLLISION
