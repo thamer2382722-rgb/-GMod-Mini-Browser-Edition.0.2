@@ -383,15 +383,26 @@ function renderWorkshopResults(items){
   if(!items.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No downloadable GMA files were found. Try another search.';workshopResults.append(p);return;}
   for(const item of items){
     const card=document.createElement('article');card.className='workshop-result';
-    if(item.previewUrl){const image=document.createElement('img');image.className='workshop-preview';image.src=item.previewUrl;image.alt='Preview for '+(item.title||'Workshop addon');image.loading='lazy';image.referrerPolicy='no-referrer';card.append(image);}
+    const preview=item.previewUrl||item.preview||item.image||'';
+    if(preview){const image=document.createElement('img');image.className='workshop-preview';image.src=preview;image.alt='Preview for '+(item.title||'Workshop addon');image.loading='lazy';image.referrerPolicy='no-referrer';image.onerror=()=>{image.hidden=true;};card.append(image);}
     const details=document.createElement('div');details.className='workshop-result-details';
     const title=document.createElement('strong');title.textContent=item.title||('Workshop item '+item.id);
-    const meta=document.createElement('small');meta.textContent='ID: '+item.id+(item.fileSize?' · '+(Number(item.fileSize)/1024/1024).toFixed(1)+' MB':'');
+    const bytes=Number(item.fileSize??item.size??0);
+    const meta=document.createElement('small');meta.textContent='ID: '+(item.id||'unknown')+(bytes?' · '+(bytes/1024/1024).toFixed(2)+' MB':'')+(item.type?' · '+String(item.type).toUpperCase():'')+(item.format?' · '+String(item.format).toUpperCase():'');
     details.append(title,meta);
+    const author=item.author||item.creator||'';
+    if(author){const by=document.createElement('small');by.textContent='By '+author;details.append(by);}
+    const description=item.description||'';
+    if(description){const desc=document.createElement('p');desc.className='workshop-description';desc.textContent=description;details.append(desc);}
+    const tags=Array.isArray(item.tags)?item.tags.filter(Boolean):[];
+    if(tags.length){const tagLine=document.createElement('small');tagLine.className='workshop-tags';tagLine.textContent=tags.join(' · ');details.append(tagLine);}
+    const required=Array.isArray(item.required)?item.required.filter(Boolean):[];
+    if(required.length){const req=document.createElement('small');req.textContent='Requires: '+required.join(', ');details.append(req);}
     const actions=document.createElement('div');actions.className='workshop-result-actions';
-    const open=document.createElement('button');open.type='button';open.textContent='VIEW';open.addEventListener('click',()=>window.open(item.workshopUrl,'_blank','noopener'));
+    const workshopUrl=item.workshopUrl||('https://steamcommunity.com/sharedfiles/filedetails/?id='+encodeURIComponent(item.id||''));
+    const open=document.createElement('button');open.type='button';open.textContent='VIEW';open.addEventListener('click',()=>window.open(workshopUrl,'_blank','noopener'));
     actions.append(open);
-    if(item.downloadAvailable){
+    if(item.downloadAvailable&&item.downloadUrl){
       const download=document.createElement('button');download.type='button';download.className='workshop-download';download.textContent='DOWNLOAD';
       download.addEventListener('click',()=>downloadWorkshopItem(item,download));actions.append(download);
     }else{
@@ -441,7 +452,7 @@ async function downloadWorkshopItem(item,button){
     if(buffer.byteLength>250*1024*1024)throw new Error('Addon exceeds the 250 MB safety limit.');
     setWorkshopStatus('Checking GMA archive…');
     const parsed=parseGMA(buffer);
-    const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name||item.title,description:parsed.description,author:parsed.author,sourceName:'Steam Workshop · '+item.id,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,workshopId:String(item.id),required:parsed.required,total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};
+    const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name||item.title,description:parsed.description||item.description||'',author:parsed.author||item.author||'',sourceName:'Steam Workshop · '+item.id,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,workshopId:String(item.id),required:parsed.required?.length?parsed.required:(Array.isArray(item.required)?item.required:[]),workshopMetadata:{id:String(item.id),title:item.title||parsed.name||'',author:item.author||'',description:item.description||'',tags:Array.isArray(item.tags)?item.tags:[],time:item.time||null,gma_crc:item.gma_crc??null,type:item.type||'',size:item.size??item.fileSize??parsed.total,required:Array.isArray(item.required)?item.required:[],preview:item.preview||item.previewUrl||'',format:item.format||'gma'},total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};
     setWorkshopStatus('Saving '+record.name+' to your in-game addon library…');
     await transact('readwrite',s=>s.put(record));window.dispatchEvent(new CustomEvent('gmod-addon-imported',{detail:record}));
     await refreshList();
