@@ -1546,7 +1546,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#263e52"/><stop offset="1" stop-color="#0b1722"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="87" r="55" fill="'+hex+'" opacity=".2"/><circle cx="160" cy="87" r="43" fill="none" stroke="'+hex+'" stroke-width="3" opacity=".8"/><text x="160" y="112" font-size="76" text-anchor="middle">'+item.icon+'</text><path d="M18 154H302" stroke="'+hex+'" stroke-width="3" opacity=".65"/></svg>';
    return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
  }
- function setSpawnStatus(message){if(spawnStatus)spawnStatus.textContent=message;}
+ function setSpawnStatus(message){if(spawnStatus)spawnStatus.textContent=message;const mapStatus=document.getElementById('map-selector-status');if(mapStatus)mapStatus.textContent=message;}
  function openSpawnMenu(){
    if(!spawnMenu)return;
    spawnMenu.classList.remove('spawn-menu-hidden');
@@ -1834,6 +1834,39 @@ async function switchSandboxMap(mapId) {
     setSpawnStatus('MAP LOAD FAILED: ' + (error?.message || String(error)));
   }
 }
+
+
+const mapSelector = document.getElementById('map-selector');
+function openMapSelector() {
+  if (!mapSelector) return;
+  mapSelector.classList.remove('map-selector-hidden');
+  mapSelector.setAttribute('aria-hidden', 'false');
+  document.exitPointerLock?.();
+  const current = mapData?.id === 'construct' ? 'gm_construct' : 'gm_flatgrass';
+  const status = document.getElementById('map-selector-status');
+  if (status) status.textContent = 'Current map: ' + current;
+}
+function closeMapSelector() {
+  if (!mapSelector) return;
+  mapSelector.classList.add('map-selector-hidden');
+  mapSelector.setAttribute('aria-hidden', 'true');
+}
+document.getElementById('map-select-open')?.addEventListener('click', openMapSelector);
+document.getElementById('map-selector-close')?.addEventListener('click', closeMapSelector);
+mapSelector?.addEventListener('click', event => {
+  if (event.target === mapSelector) closeMapSelector();
+});
+document.querySelectorAll('[data-map-id]').forEach(button => {
+  button.addEventListener('click', () => {
+    const mapId = button.dataset.mapId;
+    const status = document.getElementById('map-selector-status');
+    if (status) status.textContent = 'Loading ' + (mapId === 'construct' ? 'gm_construct' : 'gm_flatgrass') + '…';
+    switchSandboxMap(mapId);
+  });
+});
+addEventListener('keydown', event => {
+  if (event.code === 'Escape' && mapSelector && !mapSelector.classList.contains('map-selector-hidden')) closeMapSelector();
+});
 
 setStartupStatus('LOADING MAP FILES…');
 loadFlatgrassMap(scene, { renderer })
