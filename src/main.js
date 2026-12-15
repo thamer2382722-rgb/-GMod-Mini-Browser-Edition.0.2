@@ -153,6 +153,9 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Slightly richer material response and more natural highlight roll-off.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 document.body.appendChild(renderer.domElement);
 
@@ -160,22 +163,49 @@ document.body.appendChild(renderer.domElement);
 // LIGHTING
 // =====================================
 
-scene.add(
-  new THREE.HemisphereLight(0xd9edff, 0x65744b, 1.35)
-);
+const hemisphereLight = new THREE.HemisphereLight(0xd9edff, 0x65744b, 1.35);
+scene.add(hemisphereLight);
 
 const sun = new THREE.DirectionalLight(0xfff4df, 1.75);
-
 sun.position.set(-25, 45, 20);
 sun.castShadow = true;
-
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left = -55;
 sun.shadow.camera.right = 55;
 sun.shadow.camera.top = 55;
 sun.shadow.camera.bottom = -55;
-
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 220;
+sun.shadow.bias = -0.00015;
+sun.shadow.normalBias = 0.025;
+sun.shadow.radius = 3;
+sun.target.position.set(0, 0, 0);
 scene.add(sun);
+scene.add(sun.target);
+
+// Map-specific daylight profiles. Construct gets a brighter cool sky fill,
+// warmer sunlight, and a little more atmospheric depth.
+function applyMapLighting(mapId) {
+  if (mapId === 'construct') {
+    hemisphereLight.color.setHex(0xc9e5ff);
+    hemisphereLight.groundColor.setHex(0x596b58);
+    hemisphereLight.intensity = 1.55;
+    sun.color.setHex(0xffe6c4);
+    sun.intensity = 2.05;
+    scene.fog.color.setHex(0xc7d8df);
+    scene.fog.near = 260;
+    scene.fog.far = 1350;
+  } else {
+    hemisphereLight.color.setHex(0xd9edff);
+    hemisphereLight.groundColor.setHex(0x65744b);
+    hemisphereLight.intensity = 1.35;
+    sun.color.setHex(0xfff4df);
+    sun.intensity = 1.75;
+    scene.fog.color.setHex(0xeaf1f3);
+    scene.fog.near = 180;
+    scene.fog.far = 900;
+  }
+}
 
 // =====================================
 // PLAYER
@@ -1811,6 +1841,7 @@ async function switchSandboxMap(mapId) {
     if (previousMap?.visual) scene.remove(previousMap.visual);
     mapData = nextMap;
     mapData.id = mapId;
+    applyMapLighting(mapId);
 
     if (ragdollBody && ragdollWorld) {
       try { ragdollWorld.removeRigidBody(ragdollBody); } catch {}
@@ -2513,6 +2544,17 @@ function animate() {
     distance: 3.2,
     body: characterBody
   });
+
+  // Keep the shadow camera centered around the player so Construct's
+  // shadows remain useful while exploring the large map.
+  sun.position.set(
+    player.position.x - 25,
+    player.position.y + 45,
+    player.position.z + 20
+  );
+  sun.target.position.copy(player.position);
+  sun.target.updateMatrixWorld();
+  sun.updateMatrixWorld();
 
   renderer.render(scene, camera);
 }
