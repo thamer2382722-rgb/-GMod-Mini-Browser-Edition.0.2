@@ -1588,6 +1588,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(!spawnMenu)return;
    spawnMenu.classList.remove('spawn-menu-hidden');
    spawnMenu.setAttribute('aria-hidden','false');
+   document.body.classList.add('spawn-menu-active');
    renderSpawnItems();
    document.exitPointerLock?.();
  }
@@ -1595,6 +1596,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    if(!spawnMenu)return;
    spawnMenu.classList.add('spawn-menu-hidden');
    spawnMenu.setAttribute('aria-hidden','true');
+   document.body.classList.remove('spawn-menu-active');
  }
  function renderSpawnItems(){
    if(!spawnItems)return;
