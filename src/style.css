@@ -1574,3 +1574,11 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #touch-ui #rotate { right: max(146px, calc(env(safe-area-inset-right) + 146px)) !important; }
   #fly-toggle { width: 58px !important; height: 58px !important; min-width: 58px !important; }
 }
+
+
+/* Hide gameplay touch controls while the spawn menu is open. */
+body.spawn-menu-active #touch-ui,
+body.spawn-menu-active #fly-toggle {
+  display: none !important;
+  pointer-events: none !important;
+}
