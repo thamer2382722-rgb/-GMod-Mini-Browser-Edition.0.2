@@ -221,14 +221,30 @@
   <div id="loading">Loading sandbox…</div>
   <script>
     // Catch module startup failures that happen before main.js can run.
-    window.addEventListener('error', function (event) {
+    (function () {
       var status = document.getElementById('menu-status');
-      if (status) status.textContent = 'SCRIPT ERROR: ' + (event.message || 'Could not load a game module.');
-    }, true);
-    window.addEventListener('unhandledrejection', function (event) {
-      var status = document.getElementById('menu-status');
-      if (status) status.textContent = 'STARTUP ERROR: ' + String(event.reason && (event.reason.message || event.reason) || 'Unknown error');
-    });
+      function showError(prefix, message) {
+        var text = prefix + ': ' + String(message || 'Unknown startup failure');
+        if (status) status.textContent = text.slice(0, 500);
+        console.error('[GMod startup guard]', text);
+      }
+      window.addEventListener('error', function (event) {
+        var target = event.target;
+        if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+          var failedUrl = target.src || target.href || 'unknown file';
+          showError('MODULE/ASSET LOAD FAILED', failedUrl);
+          return;
+        }
+        showError('SCRIPT ERROR', event.message || (event.filename ? event.filename + ':' + event.lineno : 'Runtime error; open browser console for details'));
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) {
+        var reason = event.reason;
+        showError('STARTUP ERROR', reason && (reason.stack || reason.message) || reason || 'Unknown rejected promise');
+      });
+      window.addEventListener('offline', function () {
+        showError('CONNECTION LOST', 'Reconnect to the internet, then reload the game.');
+      });
+    })();
   </script>
   <script type="module" src="./src/main.js?v=weapon-glows-fix-2"></script>
   <script type="module" src="./src/addon-manager.js"></script>
