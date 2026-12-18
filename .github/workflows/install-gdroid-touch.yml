@@ -45,7 +45,7 @@ jobs:
                   if name.endswith("/"):
                       continue
                   data = z.read(name)
-                  if name.endswith(".png") and not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                  if name.endswith(".png") and not data.startswith(b"\x89PNG\r\n\x1a\n"):
                       raise SystemExit(f"Invalid PNG file: {name}")
                   target = Path(name)
                   target.parent.mkdir(parents=True, exist_ok=True)
@@ -58,14 +58,14 @@ jobs:
               anchor = '  <link rel="stylesheet" href="./src/map-button-fix.css" />'
               if anchor not in html:
                   raise SystemExit("Could not find the map-button-fix.css link in index.html.")
-              html = html.replace(anchor, anchor + "\\n" + css_link, 1)
+              html = html.replace(anchor, anchor + "\n" + css_link, 1)
 
           js_tag = '  <script type="module" src="./src/gdroid-touch.js"></script>'
           if js_tag not in html:
               anchor = '  <script type="module" src="./src/addon-ai.js"></script>'
               if anchor not in html:
                   raise SystemExit("Could not find the addon-ai.js script in index.html.")
-              html = html.replace(anchor, anchor + "\\n" + js_tag, 1)
+              html = html.replace(anchor, anchor + "\n" + js_tag, 1)
           index.write_text(html, encoding="utf-8")
 
           sw = Path("sw.js")
@@ -81,7 +81,7 @@ jobs:
           if "./src/gdroid-touch.js" not in service_worker:
               if marker not in service_worker:
                   raise SystemExit("Could not find the service-worker SHELL insertion point.")
-              service_worker = service_worker.replace(marker, marker + "\\n" + "\\n".join(cache_entries), 1)
+              service_worker = service_worker.replace(marker, marker + "\n" + "\n".join(cache_entries), 1)
           sw.write_text(service_worker, encoding="utf-8")
           print(f"Installed {len(pngs)} original GDroid control images and connected the scripts.")
           PY
