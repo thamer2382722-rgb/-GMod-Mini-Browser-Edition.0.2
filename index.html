@@ -13,7 +13,7 @@
   <title>GMod Mini Browser Edition — Beta v0.1</title>
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/addons.css" />
-  <link rel="stylesheet" href="./src/startup-menu.css?v=live-menu-landscape-3" />
+  <link rel="stylesheet" href="./src/startup-menu.css?v=map-flow-1" />
   <link rel="stylesheet" href="./src/map-button-fix.css" />
   <script type="importmap">
     {
@@ -33,7 +33,7 @@
         <div class="menu-mark" aria-hidden="true">g</div>
         <div class="menu-brand-name">garry’s mod</div>
       </header>
-      <div class="menu-layout">
+      <div class="menu-layout" id="menu-layout">
         <nav class="menu-buttons" aria-label="Main menu options">
           <button id="menu-play" class="menu-button menu-play" type="button"><span>▣</span> START NEW GAME</button>
           <button id="menu-multiplayer" class="menu-button" type="button"><span>◉</span> FIND MULTIPLAYER GAME</button>
@@ -48,6 +48,30 @@
         </nav>
         <div class="menu-feature" aria-hidden="true"></div>
       </div>
+      <section id="menu-map-panel" class="menu-map-panel" hidden aria-label="Choose a map">
+        <header class="menu-map-heading">
+          <div><strong>SELECT MAP</strong><small>CHOOSE YOUR SANDBOX WORLD</small></div>
+          <span class="menu-map-tag">SANDBOX</span>
+        </header>
+        <p class="menu-map-description">Choose a map to start your game.</p>
+        <div class="menu-map-grid">
+          <button type="button" class="menu-map-card selected" data-menu-map="flatgrass" aria-pressed="true">
+            <img src="https://images.steamusercontent.com/ugc/531762287975367169/85B0B15634E1E1C626AF04189655B2AC662F1669/" alt="Flatgrass Ramped map showing its concrete ramp" loading="lazy">
+            <span class="menu-map-card-info"><strong>gm_flatgrass_ramped</strong><small>Flatgrass with a ramp</small></span>
+            <span class="menu-map-selected">SELECTED</span>
+          </button>
+          <button type="button" class="menu-map-card" data-menu-map="construct" aria-pressed="false">
+            <img src="https://media.cdn.community.lambdageneration.com/media-images/1707252529291CGD1BUDaBwCfLByj.jpg?retina=3x&amp;size=comment" alt="Garry's Mod gm_construct map courtyard" loading="lazy">
+            <span class="menu-map-card-info"><strong>gm_construct</strong><small>Classic Construct sandbox map</small></span>
+            <span class="menu-map-selected">SELECTED</span>
+          </button>
+        </div>
+        <p id="menu-map-status" role="status">Flatgrass Ramped selected.</p>
+        <div class="menu-map-actions">
+          <button id="menu-map-back" type="button">BACK</button>
+          <button id="menu-map-start" type="button">START GAME</button>
+        </div>
+      </section>
       <section id="menu-multiplayer-panel" class="multiplayer-panel" hidden aria-label="Multiplayer">
         <header class="multiplayer-panel-heading"><div><strong>MULTIPLAYER</strong><small>FIND YOUR NEXT SANDBOX</small></div><button id="menu-multiplayer-close" class="menu-small-button" type="button">BACK</button></header>
         <nav class="multiplayer-tabs" aria-label="Connection type">
@@ -123,7 +147,7 @@
     <div id="toolbar">
       <button id="camera-toggle" aria-label="Switch camera view">📷</button>
       <button id="spawn-menu-open" aria-label="Open spawn menu">SPAWN MENU</button>
-      <button id="map-select-open" aria-label="Select map">MAPS</button>
+      
       <button id="addons-open" aria-label="Open addons">ADDONS</button>
       <button id="weapon-select-open" aria-label="Select weapon">WEAPONS</button>
     </div>
@@ -198,16 +222,6 @@
       <p id="spawn-status" class="spawn-status" role="status">Choose an item to spawn it into your world.</p>
     </div>
   </section>
-  <section id="map-selector" class="map-selector-hidden" aria-hidden="true" aria-label="Map selection">
-    <div class="map-selector-window">
-      <header class="map-selector-header"><div><strong>SELECT MAP</strong><small>CHOOSE YOUR SANDBOX WORLD</small></div><button id="map-selector-close" type="button" aria-label="Close map selection">×</button></header>
-      <div class="map-selector-options">
-        <button type="button" class="map-choice" data-map-id="flatgrass"><span class="map-choice-icon">🌱</span><span><strong>gm_flatgrass</strong><small>Classic open sandbox map</small></span></button>
-        <button type="button" class="map-choice" data-map-id="construct"><span class="map-choice-icon">🏙️</span><span><strong>gm_construct</strong><small>Classic Construct sandbox map</small></span></button>
-      </div>
-      <p id="map-selector-status" role="status">Choose a map to load.</p>
-    </div>
-  </section>
   <section id="weapon-selector" aria-label="Weapon selection" aria-hidden="true">
     <div class="weapon-selector-heading"><strong>WEAPON SELECTION</strong><span>1–2 / MOUSE WHEEL</span></div>
     <div class="weapon-selector-slots">
@@ -246,7 +260,7 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=weapon-glows-fix-2"></script>
+  <script type="module" src="./src/main.js?v=map-flow-1"></script>
   <script type="module" src="./src/addon-manager.js"></script>
   <script type="module" src="./src/addon-ai.js"></script>
 </body>
