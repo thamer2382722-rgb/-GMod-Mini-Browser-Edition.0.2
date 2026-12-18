@@ -23,3 +23,25 @@
     white-space: nowrap;
   }
 }
+
+
+/* MAP SELECTOR MUST SIT ABOVE THE TOUCH HUD.
+   The mobile touch layer uses z-index:10000+, which previously covered
+   the map dialog's close button and could swallow taps on the X. */
+#map-selector {
+  z-index: 2147483001 !important;
+  pointer-events: auto !important;
+}
+#map-selector .map-selector-window,
+#map-selector .map-selector-header,
+#map-selector #map-selector-close,
+#map-selector .map-selector-options,
+#map-selector .map-choice {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto !important;
+}
+#map-selector #map-selector-close {
+  touch-action: manipulation !important;
+  cursor: pointer;
+}
