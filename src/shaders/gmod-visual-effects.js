@@ -22,7 +22,7 @@ function addWaterShader(material) {
     shader.uniforms.uGModWaterTime = uniforms.uGModWaterTime;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGModWaterWorldPos;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGModWaterWorldPos = worldPosition.xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvGModWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uGModWaterTime;\nvarying vec3 vGModWaterWorldPos;')
       .replace('#include <color_fragment>', `#include <color_fragment>
