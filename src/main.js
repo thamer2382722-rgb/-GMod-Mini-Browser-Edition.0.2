@@ -1902,19 +1902,21 @@ function closeMapSelector() {
 
 document.getElementById('map-select-open')?.addEventListener('click', openMapSelector);
 
-// Touch-first close: capture pointerdown before the game look-pad can consume it.
-mapSelectorClose?.addEventListener('pointerdown', event => {
+// Delegate close handling at document capture level so it still works if
+// another game/touch layer intercepts events on the button itself.
+function handleMapSelectorClose(event) {
+  const target = event.target;
+  if (!target || !mapSelector || mapSelector.hidden) return;
+  if (!target.closest?.('#map-selector-close')) return;
   event.preventDefault();
   event.stopPropagation();
+  event.stopImmediatePropagation?.();
   closeMapSelector();
-}, true);
+}
 
-// Keep click support for mouse, keyboard activation, and browsers without Pointer Events.
-mapSelectorClose?.addEventListener('click', event => {
-  event.preventDefault();
-  event.stopPropagation();
-  closeMapSelector();
-}, true);
+document.addEventListener('pointerdown', handleMapSelectorClose, true);
+document.addEventListener('pointerup', handleMapSelectorClose, true);
+document.addEventListener('click', handleMapSelectorClose, true);
 
 mapSelector?.addEventListener('click', event => {
   if (event.target === mapSelector) closeMapSelector();
