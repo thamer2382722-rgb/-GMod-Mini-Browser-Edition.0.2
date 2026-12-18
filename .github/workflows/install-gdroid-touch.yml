@@ -3,7 +3,7 @@ name: Install GDroid touch controls
 on:
   push:
     paths:
-      - 'gdroid-touch-integration.zip'
+      - 'public/controls/gdroid-touch-integration.zip'
   workflow_dispatch:
 
 permissions:
@@ -26,9 +26,9 @@ jobs:
           from pathlib import Path
           import zipfile
 
-          archive = Path("gdroid-touch-integration.zip")
+          archive = Path("public/controls/gdroid-touch-integration.zip")
           if not archive.is_file():
-              raise SystemExit("Upload gdroid-touch-integration.zip to the repository root first.")
+              raise SystemExit("Could not find public/controls/gdroid-touch-integration.zip.")
 
           with zipfile.ZipFile(archive) as z:
               names = z.namelist()
