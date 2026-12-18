@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v101';
+const VERSION = 'gmm-v102';
 
 const SHELL = [
   './',
@@ -27,6 +27,7 @@ const SHELL = [
   './src/map-loader.js',
   './src/character-loader.js',
   './src/gravgun-animation.js',
+  './src/shaders/gmod-visual-effects.js',
   './gravgun-preview.html'
 ];
 
