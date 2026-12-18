@@ -10,7 +10,7 @@ if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED â€
   const menuSelectors = [
     '#startup-menu:not(.menu-hidden)',
     '#spawn-menu:not(.spawn-menu-hidden)',
-    '#menu-map-panel:not([hidden])',
+    '#startup-menu:not(.menu-hidden) #menu-map-panel:not([hidden])',
     '#addons-panel:not(.addons-hidden)',
     '#weapon-selector.open',
     '#rotate-overlay:not([hidden])'
