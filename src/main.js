@@ -1917,7 +1917,9 @@ async function switchSandboxMap(mapId) {
     return true;
   }
 
-  setSpawnStatus('Loading ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '…');
+  const requestedMapName = mapId === 'flatgrass' ? 'gm_flatgrass_ramped' : 'gm_construct';
+  setSpawnStatus('Loading ' + requestedMapName + '…');
+  if (menuMapStatus) menuMapStatus.textContent = 'Loading ' + requestedMapName + '…';
   const previousMap = mapData;
   try {
     const nextMap = mapId === 'construct'
@@ -1945,12 +1947,15 @@ async function switchSandboxMap(mapId) {
     airborneStartY = null;
 
     rebuildMapPhysicsColliders();
-    setSpawnStatus('Loaded ' + (mapId === 'flatgrass' ? 'gm_flatgrass_ramped' : 'gm_construct') + '!');
+    setSpawnStatus('Loaded ' + requestedMapName + '!');
+    if (menuMapStatus) menuMapStatus.textContent = requestedMapName + ' loaded successfully.';
     console.info('Map switched:', mapId, 'spawn:', mapData.spawn.position);
     return true;
   } catch (error) {
     console.error('Map switch failed:', error);
-    setSpawnStatus('MAP LOAD FAILED: ' + (error?.message || String(error)));
+    const failureMessage = 'MAP LOAD FAILED: ' + (error?.message || String(error));
+    setSpawnStatus(failureMessage);
+    if (menuMapStatus) menuMapStatus.textContent = failureMessage;
     return false;
   }
 }
