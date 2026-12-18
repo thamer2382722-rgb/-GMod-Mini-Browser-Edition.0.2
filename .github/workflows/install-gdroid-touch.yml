@@ -1,0 +1,99 @@
+name: Install GDroid touch controls
+
+on:
+  push:
+    paths:
+      - 'gdroid-touch-integration.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  install-controls:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract and connect GDroid controls
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          archive = Path("gdroid-touch-integration.zip")
+          if not archive.is_file():
+              raise SystemExit("Upload gdroid-touch-integration.zip to the repository root first.")
+
+          with zipfile.ZipFile(archive) as z:
+              names = z.namelist()
+              pngs = [n for n in names if n.startswith("public/controls/") and n.endswith(".png")]
+              required = {"src/gdroid-touch.js", "src/gdroid-touch.css"}
+              if len(pngs) != 65:
+                  raise SystemExit(f"Expected 65 control PNGs; found {len(pngs)}.")
+              if not required.issubset(set(names)):
+                  raise SystemExit("The ZIP is missing gdroid-touch.js or gdroid-touch.css.")
+
+              for name in names:
+                  if not (name.startswith("public/controls/") or name in required):
+                      continue
+                  if name.endswith("/"):
+                      continue
+                  data = z.read(name)
+                  if name.endswith(".png") and not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                      raise SystemExit(f"Invalid PNG file: {name}")
+                  target = Path(name)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(data)
+
+          index = Path("index.html")
+          html = index.read_text(encoding="utf-8")
+          css_link = '  <link rel="stylesheet" href="./src/gdroid-touch.css" />'
+          if css_link not in html:
+              anchor = '  <link rel="stylesheet" href="./src/map-button-fix.css" />'
+              if anchor not in html:
+                  raise SystemExit("Could not find the map-button-fix.css link in index.html.")
+              html = html.replace(anchor, anchor + "\\n" + css_link, 1)
+
+          js_tag = '  <script type="module" src="./src/gdroid-touch.js"></script>'
+          if js_tag not in html:
+              anchor = '  <script type="module" src="./src/addon-ai.js"></script>'
+              if anchor not in html:
+                  raise SystemExit("Could not find the addon-ai.js script in index.html.")
+              html = html.replace(anchor, anchor + "\\n" + js_tag, 1)
+          index.write_text(html, encoding="utf-8")
+
+          sw = Path("sw.js")
+          service_worker = sw.read_text(encoding="utf-8")
+          if "const VERSION = 'gmm-v101';" in service_worker:
+              service_worker = service_worker.replace("const VERSION = 'gmm-v101';", "const VERSION = 'gmm-v102';", 1)
+          elif "const VERSION = 'gmm-v102';" not in service_worker:
+              raise SystemExit("Could not identify the current service-worker cache version.")
+
+          cache_entries = ["  './src/gdroid-touch.css',", "  './src/gdroid-touch.js',"]
+          cache_entries.extend("  './" + name + "'," for name in sorted(pngs))
+          marker = "  './src/map-button-fix.css',"
+          if "./src/gdroid-touch.js" not in service_worker:
+              if marker not in service_worker:
+                  raise SystemExit("Could not find the service-worker SHELL insertion point.")
+              service_worker = service_worker.replace(marker, marker + "\\n" + "\\n".join(cache_entries), 1)
+          sw.write_text(service_worker, encoding="utf-8")
+          print(f"Installed {len(pngs)} original GDroid control images and connected the scripts.")
+          PY
+
+      - name: Commit installed controls
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/controls src/gdroid-touch.js src/gdroid-touch.css index.html sw.js
+          if git diff --cached --quiet; then
+            echo "No integration changes to commit."
+          else
+            git commit -m "Install GDroid mobile touch controls"
+            git push
+          fi
