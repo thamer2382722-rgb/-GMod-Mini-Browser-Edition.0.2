@@ -75,3 +75,102 @@
 @media(orientation:portrait) and (max-width:900px){body.game-active #rotate-overlay{display:flex}}
 @media(max-width:650px){#startup-menu .menu-content{padding:18px 14px 22px}#startup-menu .menu-brand{gap:9px;margin-bottom:18px}#startup-menu .menu-mark{flex-basis:54px;width:54px;height:54px;font-size:48px}#startup-menu .menu-brand-name{padding:9px 11px;font-size:clamp(23px,7vw,31px)}#startup-menu .menu-layout{width:min(360px,100%)}#startup-menu .menu-button{min-height:44px;font-size:13px}#startup-menu .menu-play{min-height:47px}}
 @media(prefers-reduced-motion:reduce){#startup-menu .menu-mark{animation:none!important}}
+
+
+/* Start New Game -> map selection page. */
+#startup-menu .menu-map-panel {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  margin: 4px 0 0;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 1px solid rgba(205,218,225,.48);
+  background: linear-gradient(145deg, rgba(8,15,20,.96), rgba(19,29,36,.94));
+  box-shadow: 0 12px 34px #000a;
+}
+#startup-menu .menu-map-panel[hidden] { display: none !important; }
+#startup-menu .menu-layout[hidden] { display: none !important; }
+#startup-menu .menu-map-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  color:#f4f6f7;
+}
+#startup-menu .menu-map-heading strong { display:block; font-size:clamp(19px,3vw,26px); letter-spacing:1.4px; }
+#startup-menu .menu-map-heading small { display:block; margin-top:5px; color:#b8c5cb; font-size:10px; letter-spacing:.8px; }
+#startup-menu .menu-map-tag {
+  padding:6px 9px;
+  border:1px solid #62ff91;
+  border-radius:3px;
+  color:#baffcf;
+  background:#123523;
+  font-size:9px;
+  font-weight:900;
+  letter-spacing:1px;
+}
+#startup-menu .menu-map-description { margin:12px 0; color:#c4d0d5; font-size:12px; }
+#startup-menu .menu-map-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#startup-menu .menu-map-card {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  overflow:hidden;
+  padding:0;
+  border:2px solid #697b84;
+  border-radius:5px;
+  color:#f5f7f8;
+  background:#101b22;
+  text-align:left;
+  cursor:pointer;
+}
+#startup-menu .menu-map-card.selected {
+  border-color:#62ff91;
+  box-shadow:0 0 0 1px #62ff91,0 0 16px #39ff7855;
+}
+#startup-menu .menu-map-card img {
+  display:block;
+  width:100%;
+  aspect-ratio:16/9;
+  object-fit:cover;
+  background:linear-gradient(135deg,#45634a,#172b36);
+}
+#startup-menu .menu-map-card-info { display:block; padding:11px 11px 8px; }
+#startup-menu .menu-map-card-info strong { display:block; font-size:13px; letter-spacing:.3px; }
+#startup-menu .menu-map-card-info small { display:block; margin-top:5px; color:#b9c6cc; font-size:10px; }
+#startup-menu .menu-map-selected {
+  display:none;
+  margin:0 11px 10px;
+  color:#aaffc2;
+  font-size:9px;
+  font-weight:900;
+  letter-spacing:1px;
+}
+#startup-menu .menu-map-card.selected .menu-map-selected { display:block; }
+#startup-menu #menu-map-status { min-height:16px; margin:12px 0; color:#c6d2d7; font-size:11px; }
+#startup-menu .menu-map-actions { display:flex; justify-content:space-between; gap:10px; }
+#startup-menu .menu-map-actions button {
+  min-height:42px;
+  padding:0 18px;
+  border:1px solid #9baab0;
+  border-radius:3px;
+  color:#f4f6f7;
+  background:linear-gradient(#65747c,#35434b);
+  font:800 11px Tahoma,Verdana,Arial,sans-serif;
+  letter-spacing:.7px;
+}
+#startup-menu .menu-map-actions #menu-map-start {
+  flex:1;
+  border-color:#62ff91;
+  color:#071b10;
+  background:linear-gradient(#9bffb8,#45d978);
+  text-shadow:none;
+}
+#startup-menu .menu-map-actions button:disabled { opacity:.55; }
+@media(max-width:520px) {
+  #startup-menu .menu-map-grid { grid-template-columns:1fr; }
+  #startup-menu .menu-map-card { display:grid; grid-template-columns:42% minmax(0,1fr); align-items:center; }
+  #startup-menu .menu-map-card img { grid-row:1 / span 2; width:100%; height:100%; min-height:104px; aspect-ratio:auto; }
+  #startup-menu .menu-map-card-info { padding:10px; }
+  #startup-menu .menu-map-selected { margin:0 10px 10px; }
+}
