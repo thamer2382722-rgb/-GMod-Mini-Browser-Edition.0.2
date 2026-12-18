@@ -6,6 +6,7 @@ const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
+import { applyGModVisualEffects } from './shaders/gmod-visual-effects.js';
 
 import {
   integrateCharacter,
@@ -327,6 +328,7 @@ let moveY = 0;
 
 let cameraMode = 'third';
 
+let activeMapEffects = null;
 let mapData = null;
 let mapReady = false;
 let mapError = null;
@@ -1850,6 +1852,7 @@ async function switchSandboxMap(mapId) {
     if (previousMap?.visual) scene.remove(previousMap.visual);
     mapData = nextMap;
     mapData.id = mapId;
+    activeMapEffects = applyGModVisualEffects(mapData.visual);
     applyMapLighting(mapId);
 
     if (ragdollBody && ragdollWorld) {
@@ -1913,6 +1916,7 @@ loadFlatgrassMap(scene, { renderer })
   .then((result) => {
     mapData = result;
     mapData.id = 'flatgrass';
+    activeMapEffects = applyGModVisualEffects(mapData.visual);
 
     player.position.copy(mapData.spawn.position);
 
@@ -2321,6 +2325,7 @@ function animate() {
   requestAnimationFrame(animate);
 
   const dt = Math.min(clock.getDelta(), 0.033);
+  activeMapEffects?.update(clock.elapsedTime);
 
   let landedThisFrame = false;
 
