@@ -45,3 +45,7 @@
   touch-action: manipulation !important;
   cursor: pointer;
 }
+
+
+/* Explicit hidden state for the map selector; overrides its grid display. */
+#map-selector[hidden] { display: none !important; }
