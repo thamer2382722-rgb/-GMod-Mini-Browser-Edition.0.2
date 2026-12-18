@@ -1880,8 +1880,11 @@ async function switchSandboxMap(mapId) {
 
 
 const mapSelector = document.getElementById('map-selector');
+const mapSelectorClose = document.getElementById('map-selector-close');
+
 function openMapSelector() {
   if (!mapSelector) return;
+  mapSelector.hidden = false;
   mapSelector.classList.remove('map-selector-hidden');
   mapSelector.setAttribute('aria-hidden', 'false');
   document.exitPointerLock?.();
@@ -1889,26 +1892,46 @@ function openMapSelector() {
   const status = document.getElementById('map-selector-status');
   if (status) status.textContent = 'Current map: ' + current;
 }
+
 function closeMapSelector() {
   if (!mapSelector) return;
+  mapSelector.hidden = true;
   mapSelector.classList.add('map-selector-hidden');
   mapSelector.setAttribute('aria-hidden', 'true');
 }
+
 document.getElementById('map-select-open')?.addEventListener('click', openMapSelector);
-document.getElementById('map-selector-close')?.addEventListener('click', closeMapSelector);
+
+// Touch-first close: capture pointerdown before the game look-pad can consume it.
+mapSelectorClose?.addEventListener('pointerdown', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  closeMapSelector();
+}, true);
+
+// Keep click support for mouse, keyboard activation, and browsers without Pointer Events.
+mapSelectorClose?.addEventListener('click', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  closeMapSelector();
+}, true);
+
 mapSelector?.addEventListener('click', event => {
   if (event.target === mapSelector) closeMapSelector();
 });
-document.querySelectorAll('[data-map-id]').forEach(button => {
+
+document.querySelectorAll('#map-selector [data-map-id]').forEach(button => {
   button.addEventListener('click', () => {
     const mapId = button.dataset.mapId;
+    closeMapSelector();
     const status = document.getElementById('map-selector-status');
     if (status) status.textContent = 'Loading ' + (mapId === 'construct' ? 'gm_construct' : 'gm_flatgrass') + '…';
     switchSandboxMap(mapId);
   });
 });
+
 addEventListener('keydown', event => {
-  if (event.code === 'Escape' && mapSelector && !mapSelector.classList.contains('map-selector-hidden')) closeMapSelector();
+  if (event.code === 'Escape' && mapSelector && !mapSelector.hidden) closeMapSelector();
 });
 
 setStartupStatus('LOADING MAP FILES…');
