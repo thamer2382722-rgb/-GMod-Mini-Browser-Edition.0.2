@@ -4,6 +4,32 @@ import * as THREE from 'three';
 // Visible startup checkpoint: proves the module graph loaded successfully.
 const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
+
+// Hide mobile touch controls whenever any full-screen game menu is open.
+(function installMenuTouchVisibility() {
+  const menuSelectors = [
+    '#startup-menu:not(.menu-hidden)',
+    '#spawn-menu:not(.spawn-menu-hidden)',
+    '#map-selector:not(.map-selector-hidden):not([hidden])',
+    '#addons-panel:not(.addons-hidden)',
+    '#weapon-selector.open',
+    '#rotate-overlay:not([hidden])'
+  ];
+  const update = () => {
+    const menuOpen = menuSelectors.some(selector => document.querySelector(selector));
+    document.body.classList.toggle('gmod-menu-open', Boolean(menuOpen));
+  };
+  const observer = new MutationObserver(update);
+  observer.observe(document.documentElement, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['class', 'hidden', 'aria-hidden', 'style']
+  });
+  update();
+  document.addEventListener('DOMContentLoaded', update, { once: true });
+})();
+
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
 import { applyGModVisualEffects } from './shaders/gmod-visual-effects.js';
