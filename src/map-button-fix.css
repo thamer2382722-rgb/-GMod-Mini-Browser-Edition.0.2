@@ -49,3 +49,14 @@
 
 /* Explicit hidden state for the map selector; overrides its grid display. */
 #map-selector[hidden] { display: none !important; }
+
+
+/* Hide all mobile touch controls while a game menu is visible.
+   visibility keeps layout stable; pointer-events prevents invisible controls
+   from intercepting menu taps. Controls return when the last menu closes. */
+body.gmod-menu-open #touch-ui,
+body.gmod-menu-open #fly-toggle {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
