@@ -65,6 +65,42 @@ export async function loadFlatgrassMap(
 
   scene.add(visual.scene);
 
+  // Add a shallow water ring beyond the converted Flatgrass map boundary.
+  // The inner cut-out keeps water off the playable grass and ramp surfaces.
+  const waterShape = new THREE.Shape();
+  waterShape.moveTo(-560, -560);
+  waterShape.lineTo(560, -560);
+  waterShape.lineTo(560, 560);
+  waterShape.lineTo(-560, 560);
+  waterShape.closePath();
+
+  const landCutout = new THREE.Path();
+  landCutout.moveTo(-390, -390);
+  landCutout.lineTo(-390, 390);
+  landCutout.lineTo(390, 390);
+  landCutout.lineTo(390, -390);
+  landCutout.closePath();
+  waterShape.holes.push(landCutout);
+
+  const waterMaterial = new THREE.MeshStandardMaterial({
+    name: 'gmod_water_surface',
+    color: 0x287f9c,
+    roughness: 0.24,
+    metalness: 0.12,
+    emissive: 0x063044,
+    emissiveIntensity: 0.22,
+    side: THREE.DoubleSide
+  });
+  const waterSurface = new THREE.Mesh(
+    new THREE.ShapeGeometry(waterShape),
+    waterMaterial
+  );
+  waterSurface.name = 'gmod_water_surface';
+  waterSurface.rotation.x = -Math.PI / 2;
+  waterSurface.position.y = 12.55;
+  waterSurface.receiveShadow = true;
+  visual.scene.add(waterSurface);
+
   // ---- COLLISION MAP ----
   // Invisible collision geometry.
 
