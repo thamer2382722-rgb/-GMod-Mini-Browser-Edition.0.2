@@ -224,11 +224,55 @@
     // Catch module startup failures that happen before main.js can run.
     (function () {
       var status = document.getElementById('menu-status');
+      var errorPanel = document.getElementById('gmod-persistent-error');
+      if (!errorPanel) {
+        errorPanel = document.createElement('pre');
+        errorPanel.id = 'gmod-persistent-error';
+        errorPanel.style.cssText = 'position:fixed;z-index:2147483647;left:8px;right:8px;top:8px;max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#260d0d;color:#fff;border:2px solid #ff6565;border-radius:8px;padding:12px;font:12px/1.45 monospace;display:none;box-shadow:0 4px 20px #0009';
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = 'DISMISS';
+        close.style.cssText = 'display:block;margin-top:10px;padding:8px 14px;background:#555;color:white;border:0;border-radius:5px;font-weight:bold';
+        close.addEventListener('click', function () {
+          errorPanel.style.display = 'none';
+          try { localStorage.removeItem('gmod-last-startup-error'); } catch (_) {}
+        });
+        errorPanel.appendChild(close);
+        document.body.appendChild(errorPanel);
+      }
       function showError(prefix, message) {
         var text = prefix + ': ' + String(message || 'Unknown startup failure');
         if (status) status.textContent = text.slice(0, 500);
+        errorPanel.textContent = text.slice(0, 4000);
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = 'DISMISS';
+        close.style.cssText = 'display:block;margin-top:10px;padding:8px 14px;background:#555;color:white;border:0;border-radius:5px;font-weight:bold';
+        close.addEventListener('click', function () {
+          errorPanel.style.display = 'none';
+          try { localStorage.removeItem('gmod-last-startup-error'); } catch (_) {}
+        });
+        errorPanel.appendChild(close);
+        errorPanel.style.display = 'block';
+        try { localStorage.setItem('gmod-last-startup-error', text.slice(0, 4000)); } catch (_) {}
         console.error('[GMod startup guard]', text);
       }
+      try {
+        var previousError = localStorage.getItem('gmod-last-startup-error');
+        if (previousError) {
+          errorPanel.textContent = 'PREVIOUS ERROR (saved): ' + previousError;
+          errorPanel.style.display = 'block';
+          var previousClose = document.createElement('button');
+          previousClose.type = 'button';
+          previousClose.textContent = 'DISMISS';
+          previousClose.style.cssText = 'display:block;margin-top:10px;padding:8px 14px;background:#555;color:white;border:0;border-radius:5px;font-weight:bold';
+          previousClose.addEventListener('click', function () {
+            errorPanel.style.display = 'none';
+            localStorage.removeItem('gmod-last-startup-error');
+          });
+          errorPanel.appendChild(previousClose);
+        }
+      } catch (_) {}
       window.addEventListener('error', function (event) {
         var target = event.target;
         if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
