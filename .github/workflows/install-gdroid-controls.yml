@@ -1,0 +1,70 @@
+name: Install GDroid touch controls
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gdroid-touch-controls-fixed.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract and install controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f gdroid-touch-controls-fixed.zip
+          rm -rf /tmp/gdroid-touch-controls
+          mkdir -p /tmp/gdroid-touch-controls
+          unzip -q gdroid-touch-controls-fixed.zip -d /tmp/gdroid-touch-controls
+
+          test -f /tmp/gdroid-touch-controls/index.html
+          test -f /tmp/gdroid-touch-controls/src/main.js
+          test -f /tmp/gdroid-touch-controls/src/touch-controls.css
+          test -f /tmp/gdroid-touch-controls/src/touch-controls.js
+          test -f /tmp/gdroid-touch-controls/sw.js
+          test "$(find /tmp/gdroid-touch-controls/public/controls -maxdepth 1 -type f -name '*.png' | wc -l)" -ge 65
+
+          mkdir -p public/controls src
+          cp -f /tmp/gdroid-touch-controls/index.html index.html
+          cp -f /tmp/gdroid-touch-controls/src/main.js src/main.js
+          cp -f /tmp/gdroid-touch-controls/src/touch-controls.css src/touch-controls.css
+          cp -f /tmp/gdroid-touch-controls/src/touch-controls.js src/touch-controls.js
+          cp -f /tmp/gdroid-touch-controls/sw.js sw.js
+          cp -f /tmp/gdroid-touch-controls/public/controls/*.png public/controls/
+
+          # Keep the cache newer than the currently deployed gmm-v102-r6.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("sw.js")
+          s = p.read_text()
+          old = "const VERSION = 'gmm-v102';"
+          if old not in s:
+              raise SystemExit("Expected ZIP service-worker version was not found; refusing to overwrite it.")
+          p.write_text(s.replace(old, "const VERSION = 'gmm-v102-r7';", 1))
+          PY
+
+          node --check src/main.js
+          node --check src/touch-controls.js
+          rm -f gdroid-touch-controls-fixed.zip
+
+      - name: Commit installed controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "Install GDroid touch controls"
+          git push
