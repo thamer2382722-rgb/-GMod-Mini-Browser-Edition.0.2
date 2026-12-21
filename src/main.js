@@ -4,35 +4,8 @@ import * as THREE from 'three';
 // Visible startup checkpoint: proves the module graph loaded successfully.
 const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
-
-// Hide mobile touch controls whenever any full-screen game menu is open.
-(function installMenuTouchVisibility() {
-  const menuSelectors = [
-    '#startup-menu:not(.menu-hidden)',
-    '#spawn-menu:not(.spawn-menu-hidden)',
-    '#startup-menu:not(.menu-hidden) #menu-map-panel:not([hidden])',
-    '#addons-panel:not(.addons-hidden)',
-    '#weapon-selector.open',
-    '#rotate-overlay:not([hidden])'
-  ];
-  const update = () => {
-    const menuOpen = menuSelectors.some(selector => document.querySelector(selector));
-    document.body.classList.toggle('gmod-menu-open', Boolean(menuOpen));
-  };
-  const observer = new MutationObserver(update);
-  observer.observe(document.documentElement, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['class', 'hidden', 'aria-hidden', 'style']
-  });
-  update();
-  document.addEventListener('DOMContentLoaded', update, { once: true });
-})();
-
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
-import { applyGModVisualEffects } from './shaders/gmod-visual-effects.js';
 
 import {
   integrateCharacter,
@@ -354,7 +327,6 @@ let moveY = 0;
 
 let cameraMode = 'third';
 
-let activeMapEffects = null;
 let mapData = null;
 let mapReady = false;
 let mapError = null;
@@ -509,61 +481,11 @@ function isGameStarted() {
   return !startupMenu || startupMenu.classList.contains('menu-hidden');
 }
 
-const menuLayout = document.getElementById('menu-layout');
-const menuMapPanel = document.getElementById('menu-map-panel');
-const menuMapStatus = document.getElementById('menu-map-status');
-const menuMapStart = document.getElementById('menu-map-start');
-let selectedNewGameMap = 'flatgrass';
-
-function setNewGameMap(mapId) {
-  if (mapId !== 'flatgrass' && mapId !== 'construct') return;
-  selectedNewGameMap = mapId;
-  document.querySelectorAll('[data-menu-map]').forEach(card => {
-    const selected = card.dataset.menuMap === mapId;
-    card.classList.toggle('selected', selected);
-    card.setAttribute('aria-pressed', String(selected));
-  });
-  if (menuMapStatus) {
-    menuMapStatus.textContent = mapId === 'flatgrass'
-      ? 'Flatgrass Ramped selected.'
-      : 'gm_construct selected.';
-  }
-}
-
 menuPlayButton?.addEventListener('click', () => {
   if (!mapReady) {
     setStartupStatus(mapError ? 'WORLD FAILED TO LOAD — REFRESH TO RETRY' : 'LOADING SANDBOX…');
     return;
   }
-  selectedNewGameMap = mapData?.id === 'construct' ? 'construct' : 'flatgrass';
-  setNewGameMap(selectedNewGameMap);
-  if (menuLayout) menuLayout.hidden = true;
-  if (menuMapPanel) menuMapPanel.hidden = false;
-  document.exitPointerLock?.();
-});
-
-document.querySelectorAll('[data-menu-map]').forEach(card => {
-  card.addEventListener('click', () => setNewGameMap(card.dataset.menuMap));
-});
-
-document.getElementById('menu-map-back')?.addEventListener('click', () => {
-  if (menuMapPanel) menuMapPanel.hidden = true;
-  if (menuLayout) menuLayout.hidden = false;
-  if (menuStatus) menuStatus.textContent = 'Choose an option.';
-});
-
-menuMapStart?.addEventListener('click', async () => {
-  if (!mapReady) {
-    if (menuMapStatus) menuMapStatus.textContent = 'The world is still loading. Please wait…';
-    return;
-  }
-  menuMapStart.disabled = true;
-  if (menuMapStatus) menuMapStatus.textContent = 'Loading ' +
-    (selectedNewGameMap === 'flatgrass' ? 'gm_flatgrass_ramped' : 'gm_construct') + '…';
-  const loaded = await switchSandboxMap(selectedNewGameMap);
-  menuMapStart.disabled = false;
-  if (!loaded) return;
-
   // Orientation locking is only permitted by some browsers after a user gesture.
   try {
     const lockPromise = screen.orientation?.lock?.('landscape');
@@ -571,6 +493,7 @@ menuMapStart?.addEventListener('click', async () => {
   } catch (error) { /* Optional browser feature; use the rotate prompt instead. */ }
   document.body.classList.add('game-active');
   startupMenu?.classList.add('menu-hidden');
+  document.getElementById('addons-open')?.blur();
   keys.clear();
 });
 
@@ -1786,6 +1709,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  spawnAddonRefresh?.addEventListener('click',refreshAddonNpcItems);
  addEventListener('keydown',event=>{if(event.code==='Escape'&&!spawnMenu?.classList.contains('spawn-menu-hidden'))closeSpawnMenu();});
  renderSpawnItems();
+ // Bridge for src/touch-controls.js: exposes existing spawn-menu actions only (no new behaviour).
+ window.gmodTouchApi=Object.freeze({openSpawnMenu,closeSpawnMenu,undoLastSpawn});
 
 // =====================================
 // GMod weapon selection: keyboard, mouse wheel and touch UI
@@ -1913,13 +1838,11 @@ addEventListener('wheel', (event) => {
 async function switchSandboxMap(mapId) {
   if (mapId !== 'flatgrass' && mapId !== 'construct') return;
   if (mapData?.id === mapId) {
-    setSpawnStatus('' + (mapId === 'flatgrass' ? 'gm_flatgrass_ramped' : 'gm_construct') + ' is already loaded.');
-    return true;
+    setSpawnStatus('' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + ' is already loaded.');
+    return;
   }
 
-  const requestedMapName = mapId === 'flatgrass' ? 'gm_flatgrass_ramped' : 'gm_construct';
-  setSpawnStatus('Loading ' + requestedMapName + '…');
-  if (menuMapStatus) menuMapStatus.textContent = 'Loading ' + requestedMapName + '…';
+  setSpawnStatus('Loading ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '…');
   const previousMap = mapData;
   try {
     const nextMap = mapId === 'construct'
@@ -1929,7 +1852,6 @@ async function switchSandboxMap(mapId) {
     if (previousMap?.visual) scene.remove(previousMap.visual);
     mapData = nextMap;
     mapData.id = mapId;
-    activeMapEffects = applyGModVisualEffects(mapData.visual);
     applyMapLighting(mapId);
 
     if (ragdollBody && ragdollWorld) {
@@ -1947,25 +1869,52 @@ async function switchSandboxMap(mapId) {
     airborneStartY = null;
 
     rebuildMapPhysicsColliders();
-    setSpawnStatus('Loaded ' + requestedMapName + '!');
-    if (menuMapStatus) menuMapStatus.textContent = requestedMapName + ' loaded successfully.';
+    setSpawnStatus('Loaded ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '!');
     console.info('Map switched:', mapId, 'spawn:', mapData.spawn.position);
-    return true;
   } catch (error) {
     console.error('Map switch failed:', error);
-    const failureMessage = 'MAP LOAD FAILED: ' + (error?.message || String(error));
-    setSpawnStatus(failureMessage);
-    if (menuMapStatus) menuMapStatus.textContent = failureMessage;
-    return false;
+    setSpawnStatus('MAP LOAD FAILED: ' + (error?.message || String(error)));
   }
 }
+
+
+const mapSelector = document.getElementById('map-selector');
+function openMapSelector() {
+  if (!mapSelector) return;
+  mapSelector.classList.remove('map-selector-hidden');
+  mapSelector.setAttribute('aria-hidden', 'false');
+  document.exitPointerLock?.();
+  const current = mapData?.id === 'construct' ? 'gm_construct' : 'gm_flatgrass';
+  const status = document.getElementById('map-selector-status');
+  if (status) status.textContent = 'Current map: ' + current;
+}
+function closeMapSelector() {
+  if (!mapSelector) return;
+  mapSelector.classList.add('map-selector-hidden');
+  mapSelector.setAttribute('aria-hidden', 'true');
+}
+document.getElementById('map-select-open')?.addEventListener('click', openMapSelector);
+document.getElementById('map-selector-close')?.addEventListener('click', closeMapSelector);
+mapSelector?.addEventListener('click', event => {
+  if (event.target === mapSelector) closeMapSelector();
+});
+document.querySelectorAll('[data-map-id]').forEach(button => {
+  button.addEventListener('click', () => {
+    const mapId = button.dataset.mapId;
+    const status = document.getElementById('map-selector-status');
+    if (status) status.textContent = 'Loading ' + (mapId === 'construct' ? 'gm_construct' : 'gm_flatgrass') + '…';
+    switchSandboxMap(mapId);
+  });
+});
+addEventListener('keydown', event => {
+  if (event.code === 'Escape' && mapSelector && !mapSelector.classList.contains('map-selector-hidden')) closeMapSelector();
+});
 
 setStartupStatus('LOADING MAP FILES…');
 loadFlatgrassMap(scene, { renderer })
   .then((result) => {
     mapData = result;
     mapData.id = 'flatgrass';
-    activeMapEffects = applyGModVisualEffects(mapData.visual);
 
     player.position.copy(mapData.spawn.position);
 
@@ -2374,7 +2323,6 @@ function animate() {
   requestAnimationFrame(animate);
 
   const dt = Math.min(clock.getDelta(), 0.033);
-  activeMapEffects?.update(clock.elapsedTime);
 
   let landedThisFrame = false;
 

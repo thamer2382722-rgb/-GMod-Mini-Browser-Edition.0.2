@@ -11,6 +11,8 @@ const SHELL = [
   './src/addons.css',
   './src/startup-menu.css',
   './src/map-button-fix.css',
+  './src/touch-controls.css',
+  './src/touch-controls.js',
   './src/main.js',
   './src/multiplayer.js',
   './src/addon-manager.js',
@@ -27,7 +29,6 @@ const SHELL = [
   './src/map-loader.js',
   './src/character-loader.js',
   './src/gravgun-animation.js',
-  './src/shaders/gmod-visual-effects.js',
   './gravgun-preview.html'
 ];
 
