@@ -7,7 +7,7 @@ const mounted = new Map();
 const objectUrls = new Set();
 
 function normalizePath(value) {
-  const path = String(value || '').replace(/\\\\/g, '/').replace(/^\\/+/, '');
+  const path = String(value || '').replace(/\\/g, '/').replace(/^\\/+/, '');
   if (!path || path.split('/').some(part => !part || part === '.' || part === '..') || /^[a-z]:/i.test(path)) {
     throw new Error('Invalid virtual addon path.');
   }
@@ -107,7 +107,7 @@ export function listMountedAddons() {
 }
 
 export function listMountedFiles(prefix = '') {
-  const normalizedPrefix = String(prefix || '').replace(/\\\\/g, '/').replace(/^\\/+/, '').toLowerCase();
+  const normalizedPrefix = String(prefix || '').replace(/\\/g, '/').replace(/^\\/+/, '').toLowerCase();
   const result = new Map();
   // Later-mounted addons take precedence when two addons provide the same path.
   for (const addon of mounted.values()) {
