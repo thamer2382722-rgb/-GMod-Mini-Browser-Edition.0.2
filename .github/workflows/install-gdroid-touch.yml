@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'public/controls/gdroid-touch-integration.zip'
+      - '.github/workflows/install-gdroid-touch.yml'
   workflow_dispatch:
 
 permissions:
@@ -70,10 +71,17 @@ jobs:
 
           sw = Path("sw.js")
           service_worker = sw.read_text(encoding="utf-8")
-          if "const VERSION = 'gmm-v101';" in service_worker:
-              service_worker = service_worker.replace("const VERSION = 'gmm-v101';", "const VERSION = 'gmm-v102';", 1)
-          elif "const VERSION = 'gmm-v102';" not in service_worker:
+          import re
+          match = re.search(r"const VERSION = '([^']+)';", service_worker)
+          if not match:
               raise SystemExit("Could not identify the current service-worker cache version.")
+          current_version = match.group(1)
+          if "gdroid" not in current_version:
+              service_worker = service_worker.replace(
+                  match.group(0),
+                  "const VERSION = '" + current_version + "-gdroid1';",
+                  1
+              )
 
           cache_entries = ["  './src/gdroid-touch.css',", "  './src/gdroid-touch.js',"]
           cache_entries.extend("  './" + name + "'," for name in sorted(pngs))
