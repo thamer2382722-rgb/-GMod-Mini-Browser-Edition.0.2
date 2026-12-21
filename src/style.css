@@ -1582,3 +1582,50 @@ body.spawn-menu-active #fly-toggle {
   display: none !important;
   pointer-events: none !important;
 }
+
+
+/* FINAL CLASSIC GARRY'S MOD GREY JOYSTICK — visual-only override.
+   Keeps #move-pad pointer handling, joystick transforms, and movement code unchanged. */
+@media (max-width: 900px), (pointer: coarse) {
+  #touch-ui #move-pad {
+    border: 2px solid #aeb5bc !important;
+    background:
+      radial-gradient(circle at 35% 27%, #727a82 0%, #535b63 42%, #343b42 73%, #20262c 100%) !important;
+    box-shadow:
+      0 0 0 4px #111820c9,
+      0 4px 12px #000b,
+      inset 0 2px 6px #ffffff55,
+      inset 0 -8px 15px #0a0e12cc !important;
+  }
+  #touch-ui #joystick-ring {
+    border: 1px solid #d8dde277 !important;
+    background: radial-gradient(circle, transparent 58%, #10151a55 59%, transparent 62%) !important;
+    box-shadow: inset 0 0 0 3px #151b2166, inset 0 0 14px #080b0f88 !important;
+  }
+  #touch-ui #stick {
+    left: 29% !important;
+    top: 29% !important;
+    width: 42% !important;
+    height: 42% !important;
+    border: 2px solid #e0e4e8 !important;
+    background: radial-gradient(circle at 34% 25%, #f1f3f5 0%, #cbd0d5 25%, #9ba3aa 61%, #59616a 100%) !important;
+    box-shadow:
+      0 2px 7px #000c,
+      inset 0 3px 7px #ffffffc9,
+      inset 0 -6px 10px #343b42bb !important;
+  }
+  #touch-ui .joycon-grip {
+    width: 16px !important;
+    height: 16px !important;
+    border: 1px solid #e6e9ec !important;
+    background: radial-gradient(circle at 35% 28%, #f1f3f5, #9ca4ab 72%, #59616a) !important;
+    box-shadow: inset 0 1px 3px #fff9, 0 1px 3px #171c21aa !important;
+  }
+  #touch-ui #run-button,
+  #touch-ui #run-button img {
+    filter: grayscale(1) brightness(1.2) !important;
+  }
+  #touch-ui #run-button.is-held {
+    filter: grayscale(1) brightness(1.65) !important;
+  }
+}
