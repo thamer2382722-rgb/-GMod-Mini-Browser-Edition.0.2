@@ -6,11 +6,15 @@ on:
     paths:
       - 'scenery-bundle/**'
       - 'scripts/validate-scenery-bundle.mjs'
+      - 'tools/sourceio_prop_to_glb.py'
+      - 'docs/source-prop-model-conversion.md'
       - '.github/workflows/validate-scenery.yml'
   pull_request:
     paths:
       - 'scenery-bundle/**'
       - 'scripts/validate-scenery-bundle.mjs'
+      - 'tools/sourceio_prop_to_glb.py'
+      - 'docs/source-prop-model-conversion.md'
       - '.github/workflows/validate-scenery.yml'
   workflow_dispatch:
 
@@ -19,7 +23,7 @@ permissions:
 
 jobs:
   validate:
-    name: Check browser-ready scenery package
+    name: Check converter and browser-ready scenery package
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -29,6 +33,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check converter Python syntax
+        run: python -m py_compile tools/sourceio_prop_to_glb.py
 
       - name: Validate scenery assets
         run: node scripts/validate-scenery-bundle.mjs scenery-bundle
