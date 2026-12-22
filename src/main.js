@@ -110,6 +110,8 @@ function createClassicSkyTexture() {
   ctx.restore();
 
   const texture = new THREE.CanvasTexture(canvas);
+  // Horizontal repetition lets the subtle cloud layer drift without a visible edge.
+  texture.wrapS = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -741,17 +743,18 @@ function playCharacterAnimation(name) {
     return;
   }
 
-  if (currentCharacterAction) {
-    currentCharacterAction.fadeOut(0.2);
-  }
-
+  const previousAction = currentCharacterAction;
   currentCharacterAction = nextAction;
 
   nextAction.reset();
   nextAction.setEffectiveTimeScale(1);
   nextAction.setEffectiveWeight(1);
-  nextAction.fadeIn(0.2);
   nextAction.play();
+
+  // Cross-fade the old and new poses together to avoid a brief animation pop.
+  if (previousAction) {
+    previousAction.crossFadeTo(nextAction, 0.22, false);
+  }
 }
 
 // =====================================
@@ -2566,6 +2569,10 @@ function animate() {
   sun.target.position.copy(player.position);
   sun.target.updateMatrixWorld();
   sun.updateMatrixWorld();
+
+  // Keep the sky centered on the camera and let its cloud layer drift slowly.
+  classicSky.position.copy(camera.position);
+  classicSkyTexture.offset.x = (classicSkyTexture.offset.x + dt * 0.0007) % 1;
 
   renderer.render(scene, camera);
 }
