@@ -7,11 +7,14 @@ const mounted = new Map();
 const objectUrls = new Set();
 
 function normalizePath(value) {
-  const path = String(value || '').replace(/\\/g, '/').replace(/^\/+/, '');
-  if (!path || path.split('/').some(part => !part || part === '.' || part === '..') || /^[a-z]:/i.test(path)) {
+  const raw = String(value || '').replace(/\\/g, '/');
+  if (!raw || raw.startsWith('/') || /^[a-z]:/i.test(raw) || raw.split('/').some(part => part === '..')) {
     throw new Error('Invalid virtual addon path.');
   }
-  return path.toLowerCase();
+  // GMA packages can contain harmless ./ prefixes or repeated separators.
+  const path = raw.split('/').filter(part => part && part !== '.').join('/').toLowerCase();
+  if (!path) throw new Error('Invalid virtual addon path.');
+  return path;
 }
 
 function openDatabase() {
