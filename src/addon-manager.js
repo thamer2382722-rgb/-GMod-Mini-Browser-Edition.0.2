@@ -502,7 +502,7 @@ function openDB(){
     openAtVersion(null,false);
   });
 }
-function transact(mode,fn){return openDB().then(db=>new Promise((resolve,reject)=>{const tx=db.transaction('addons',mode);const store=tx.objectStore('addons');let result;try{result=fn(store);}catch(e){reject(e);return;}tx.oncomplete=()=>{db.close();resolve(result?.result);};tx.onerror=()=>{db.close();reject(tx.error);};}));}
+function transact(mode,fn){return openDB().then(db=>new Promise((resolve,reject)=>{let tx;try{tx=db.transaction('addons',mode);const store=tx.objectStore('addons');const request=fn(store);tx.oncomplete=()=>{db.close();resolve(request?.result);};tx.onabort=()=>{db.close();reject(tx.error||new Error('Addon database transaction was aborted.'));};tx.onerror=()=>{db.close();reject(tx.error||new Error('Addon database transaction failed.'));};}catch(error){try{tx?.abort();}catch{}db.close();reject(error);}}));}
 async function parseExtractedZip(buffer){
   const bytes=new Uint8Array(buffer),view=new DataView(buffer);
   const u16=(p)=>{if(p<0||p+2>bytes.length)throw new Error('ZIP archive is truncated.');return view.getUint16(p,true);};
@@ -578,10 +578,13 @@ function parseGMA(inputBuffer){
   const table=[];let total=0,terminated=false;
   for(let i=0;i<100000;i++){
     const number=u32();if(number===0){terminated=true;break;}
-    const path=readCString(bytes,state).replace(/\\/g,'/'),sizeBig=u64(),crc=u32();
+    const rawPath=readCString(bytes,state).replace(/\\/g,'/'),sizeBig=u64(),crc=u32();
     if(sizeBig>BigInt(Number.MAX_SAFE_INTEGER))throw new Error('A file inside this GMA is too large for this browser.');
     const size=Number(sizeBig);
-    if(!path||path.startsWith('/')||path.split('/').some(part=>part==='..')||/^[a-zA-Z]:/.test(path))throw new Error('Unsafe path found in GMA: '+path);
+    if(!rawPath||rawPath.startsWith('/')||/^[a-zA-Z]:/.test(rawPath)||rawPath.split('/').some(part=>part==='..'))throw new Error('Unsafe path found in GMA: '+rawPath);
+    // Some valid packages prefix paths with ./ or contain repeated separators.
+    const path=rawPath.split('/').filter(part=>part&&part!=='.').join('/');
+    if(!path)throw new Error('GMA contains an empty file path.');
     total+=size;if(!Number.isSafeInteger(total)||total>250*1024*1024)throw new Error('GMA exceeds the 250 MB import safety limit.');
     table.push({path,size,crc});
   }
