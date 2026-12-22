@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101923">
+<title>Source Prop Test Bench</title>
+<style>
+:root{color-scheme:dark;--bg:#101923;--panel:#192633;--line:#304454;--muted:#9fb0bd;--accent:#79c8ee;--good:#8cdbad;--warn:#f2c879}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#101923,#172635);color:#edf4f8;font:15px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+header{padding:26px 18px 18px;max-width:1050px;margin:auto}h1{font-size:clamp(25px,5vw,38px);margin:0 0 7px}p{color:var(--muted);line-height:1.55;margin:7px 0}.tag{display:inline-block;color:var(--accent);font-size:12px;letter-spacing:.12em;font-weight:800;margin-bottom:8px}
+main{max-width:1050px;margin:auto;padding:0 14px 36px;display:grid;gap:14px}.panel{background:#192633eF;border:1px solid var(--line);border-radius:15px;padding:17px;min-width:0}h2{font-size:17px;margin:0 0 8px}.hint{font-size:13px}
+label.file{display:flex;align-items:center;justify-content:center;text-align:center;min-height:76px;padding:14px;border:1px dashed #668298;border-radius:11px;background:#12202b;color:#dceaf2;font-weight:650;cursor:pointer;margin-top:12px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+button{background:#24465b;border:1px solid #47718b;border-radius:9px;color:#fff;padding:10px 14px;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.status{padding:11px;border-radius:9px;background:#111e28;color:var(--muted);font-size:13px;margin-top:12px;overflow-wrap:anywhere}.status.good{color:var(--good)}.status.warn{color:var(--warn)}
+#viewer{height:340px;min-height:250px;background:#0b1219;border:1px solid var(--line);border-radius:11px;overflow:hidden;position:relative;margin-top:12px}#viewer canvas{display:block;width:100%;height:100%}.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#8da2b1;padding:20px;pointer-events:none}
+ul{padding-left:20px;color:var(--muted);font-size:13px;line-height:1.7}footer{max-width:1050px;margin:0 auto;padding:0 18px 28px;color:#8194a2;font-size:12px}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}#viewer{height:440px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header><div class="tag">GMod MINI BROWSER · DEVELOPER TOOL</div><h1>Source Prop Test Bench</h1><p>Check a non-weapon scenery model package, then preview its converted GLB, materials and animation clips.</p></header>
+<main>
+<section class="panel">
+<h2>1 · Check Source model files</h2>
+<p class="hint">Choose the matching files from one ordinary environment prop package. This page checks filenames only; it does not convert Source files.</p>
+<label class="file" for="sourceFiles">Choose .mdl, .vvd and .vtx files</label><input id="sourceFiles" type="file" multiple accept=".mdl,.vvd,.vtx,.dx90.vtx,.dx80.vtx,.sw.vtx,.dx11.vtx,.vmt,.vtf">
+<div id="sourceStatus" class="status">Waiting for a Source prop package.</div>
+<ul><li>Required: one .mdl, its matching .vvd, and a compatible .vtx.</li><li>Materials may need matching .vmt and .vtf files.</li><li>Use only environment scenery props in this test bench.</li></ul>
+</section>
+<section class="panel">
+<h2>2 · Load converted GLB</h2>
+<p class="hint">After conversion on a machine running Blender + SourceIO, select the resulting .glb here.</p>
+<label class="file" for="glbFile">Choose converted .glb</label><input id="glbFile" type="file" accept=".glb,model/gltf-binary">
+<div class="row"><button id="play" disabled>Play animation</button><button id="pause" disabled>Pause</button><button id="reset" disabled>Reset view</button></div>
+<div id="glbStatus" class="status">No GLB loaded yet.</div>
+</section>
+<section class="panel wide">
+<h2>3 · Model preview</h2>
+<div id="viewer"><div class="empty" id="empty">Your converted model will appear here.</div></div>
+<p class="hint" id="details">Mesh, material, skeleton and animation information will appear after loading a GLB.</p>
+</section>
+</main>
+<footer>Local test page: selected files are read in your browser and are not uploaded. Source-to-GLB conversion is not performed by this page. Keep source packages from trusted sources and test only ordinary scenery props.</footer>
+<script type="module">
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+const $=id=>document.getElementById(id);
+const sourceInput=$("sourceFiles"),glbInput=$("glbFile");
+const sourceStatus=$("sourceStatus"),glbStatus=$("glbStatus"),details=$("details");
+let scene,camera,renderer,mixer,model,clock,clips=[],frameId=0;
+function setStatus(el,msg,type=""){el.textContent=msg;el.className="status "+type}
+sourceInput.addEventListener("change",()=>{
+ const files=[...sourceInput.files],names=files.map(f=>f.name.toLowerCase());
+ const mdl=names.filter(n=>n.endsWith(".mdl")),vvd=names.filter(n=>n.endsWith(".vvd")),vtx=names.filter(n=>/(.vtx|.dx90.vtx|.dx80.vtx|.sw.vtx|.dx11.vtx)$/.test(n));
+ if(!files.length){setStatus(sourceStatus,"Waiting for a Source prop package.");return}
+ const issues=[];
+ if(mdl.length!==1)issues.push("Choose exactly one .mdl file.");
+ if(!vvd.length)issues.push("Missing .vvd companion.");
+ if(!vtx.length)issues.push("Missing compatible .vtx companion.");
+ if(mdl.length===1&&vvd.length&& !vvd.some(n=>n.replace(/\.vvd$/,"")===mdl[0].replace(/\.mdl$/,"")))issues.push("The .vvd filename does not match the .mdl.");
+ if(mdl.length===1&&vtx.length&& !vtx.some(n=>n.replace(/(\.dx90|\.dx80|\.sw|\.dx11)?\.vtx$/,"")===mdl[0].replace(/\.mdl$/,"")))issues.push("No .vtx filename matches the .mdl.");
+ if(issues.length)setStatus(sourceStatus,"Package check needs attention: "+issues.join(" "), "warn");
+ else setStatus(sourceStatus,"Package looks complete: "+files.length+" files selected. This is a filename check only; run the Blender + SourceIO converter separately.","good");
+});
+function initViewer(){
+ const host=$("viewer");scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1219);
+ camera=new THREE.PerspectiveCamera(45,host.clientWidth/host.clientHeight,.01,10000);camera.position.set(3,2,4);
+ renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(host.clientWidth,host.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;host.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xdceeff,0x35404a,2));
+ const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(4,7,5);scene.add(key);
+ const grid=new THREE.GridHelper(10,20,0x365064,0x263b4b);scene.add(grid);
+ clock=new THREE.Clock();
+ const resize=()=>{if(!renderer)return;const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)};
+ new ResizeObserver(resize).observe(host);
+ const animate=()=>{frameId=requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);if(mixer)mixer.update(dt);renderer.render(scene,camera)};animate();
+}
+function fitObject(obj){
+ const box=new THREE.Box3().setFromObject(obj),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+ obj.position.sub(center);
+ const max=Math.max(size.x,size.y,size.z)||1;const dist=max*1.8;
+ camera.position.set(dist*.9,dist*.65,dist*1.2);camera.near=Math.max(max/1000,.001);camera.far=max*100;camera.updateProjectionMatrix();camera.lookAt(0,0,0);
+}
+initViewer();
+glbInput.addEventListener("change",async()=>{
+ const file=glbInput.files?.[0];if(!file)return;
+ if(model){scene.remove(model);model=null}mixer=null;clips=[];$("play").disabled=$("pause").disabled=$("reset").disabled=true;
+ setStatus(glbStatus,"Loading "+file.name+"…");
+ try{
+  const data=await file.arrayBuffer(),loader=new GLTFLoader();
+  loader.parse(data,"",gltf=>{
+   model=gltf.scene;scene.add(model);fitObject(model);clips=gltf.animations||[];
+   let meshes=0,materials=0,skinned=0;
+   model.traverse(o=>{if(o.isMesh){meshes++;if(o.material)materials+=Array.isArray(o.material)?o.material.length:1;if(o.isSkinnedMesh)skinned++}});
+   if(clips.length)mixer=new THREE.AnimationMixer(model);
+   $("play").disabled=!clips.length;$("pause").disabled=!clips.length;$("reset").disabled=false;$("empty").style.display="none";
+   const clipText=clips.length?clips.map(c=>c.name||"unnamed").join(", "):"none";
+   details.textContent="Meshes: "+meshes+" · Materials: "+materials+" · Skinned meshes: "+skinned+" · Animation clips: "+clips.length+" ("+clipText+")";
+   setStatus(glbStatus,"GLB loaded successfully · "+(file.size/1048576).toFixed(2)+" MB","good");
+  },err=>{console.error(err);setStatus(glbStatus,"Could not parse this GLB. Check the file and try again.","warn")});
+ }catch(err){console.error(err);setStatus(glbStatus,"Could not read this file: "+err.message,"warn")}
+});
+$("play").addEventListener("click",()=>{if(!mixer||!clips.length)return;mixer.stopAllAction();clips.forEach(c=>mixer.clipAction(c).reset().play())});
+$("pause").addEventListener("click",()=>{if(mixer)mixer.timeScale=mixer.timeScale===0?1:0});
+$("reset").addEventListener("click",()=>{if(model)fitObject(model)});
+</script>
+</body></html>
