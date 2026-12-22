@@ -1,47 +1,74 @@
-# Source prop model conversion plan
+# Source prop model conversion
 
 ## Scope
 
-This pipeline is for ordinary environment assets only: furniture, tools used as scenery, buildings, foliage, and other non-weapon props. It is not an addon installer and does not execute Lua.
+This converter is for ordinary environment props only, stored under `models/props/`. Examples include furniture, foliage, scenery pieces, and buildings. It is not an addon installer and does not execute Lua.
 
-## Source inputs
+## Converter added
 
-A Source model is not a single self-contained file. A supported model package may include:
+The repository now includes `tools/sourceio_prop_to_glb.py`. It runs inside Blender and:
 
-- `.mdl` — model metadata and skeleton/animation references.
-- `.vvd` — vertex data.
-- `.dx90.vtx` or another matching `.vtx` variant — mesh/index data for the selected hardware format.
-- `.vtx` companion variants — use only the variant compatible with the model and conversion environment.
-- Referenced material and texture files — needed to reconstruct appearance.
-- Any animation data referenced by the model, when present.
+1. Requires exactly one `.mdl` under the input package's `models/props/` folder.
+2. Checks for the matching `.vvd` and at least one `.vtx` companion before importing.
+3. Calls SourceIO's MDL importer with material and animation import enabled.
+4. Exports the imported Blender scene as a binary glTF `.glb`.
+5. Reports mesh, armature, action, and output-size counts.
 
-The converter must match companion files by model name and validate their headers/versions before importing. It must report missing or mismatched files rather than creating a misleading partial result.
+The script intentionally rejects MDL files outside `models/props/`. It does not rename Source files or treat an unconverted model as GLB.
 
-## GLB output
+## Required tools
 
-For supported non-weapon props, export a glTF 2.0 binary (`.glb`) containing:
+- Blender 4.6 or newer.
+- The SourceIO Blender add-on, installed and enabled.
+- Blender's glTF 2.0 exporter (`io_scene_gltf2`).
 
-- Mesh geometry and UV coordinates.
-- Materials and embedded textures where conversion is supported.
-- Skeleton/skin data when the source model is rigged.
-- Animation clips when valid source animation data is available.
+SourceIO upstream: https://github.com/REDxEYE/SourceIO
 
-A static prop may correctly produce a GLB with no animation clips. Do not invent animations when none exist.
+The upstream SourceIO revision checked for this integration is pinned here for reproducibility:
+`dad96226bf44c610986c9dafa3e0422ec47a8680`
 
-## Runtime contract
+SourceIO is MIT-licensed. It is a Blender add-on, not a browser-side JavaScript library. Blender and SourceIO must be installed on the machine running the conversion.
 
-The game should load the resulting GLB with Three.js GLTFLoader. If animation clips exist, create an AnimationMixer for the loaded scene and expose the clip names to the model preview/player. If there are no clips, display the model as static.
+## Run it
 
-## Validation requirements
+Arrange one model package like this:
 
-Before a converted bundle is accepted:
+```text
+input/
+  models/
+    props/
+      example_prop/
+        example_prop.mdl
+        example_prop.vvd
+        example_prop.dx90.vtx
+        materials/
+          ...
+```
 
-1. Confirm the GLB magic, version, and declared byte length.
-2. Parse the glTF JSON chunk and verify buffer/image references.
-3. Confirm all expected textures are embedded or included as safe relative dependencies.
-4. Check that animation accessors, skins, and inverse-bind matrices are structurally valid when present.
-5. Run a browser smoke test that loads the GLB and reports its mesh, material, skeleton, and animation-clip counts.
+Then run Blender from a desktop environment where SourceIO is installed:
 
-## Implementation status
+```sh
+blender --background --python tools/sourceio_prop_to_glb.py -- \
+  --input-root /path/to/input \
+  --output /path/to/output/example_prop.glb
+```
 
-This document defines the target contract only. The repository still needs a separately hosted, licensed Source-format importer/exporter worker and a real sample-based end-to-end test. The existing addon importer and IndexedDB storage should remain unchanged until that test passes.
+Keep the model's matching companion files and referenced material/texture content together so SourceIO can discover them. The exact supported companion variant depends on the model.
+
+## Animation and materials
+
+The script requests SourceIO animation import and exports Blender animations, skins, morph targets, and materials. The result depends on the particular model and its companion files. Static models legitimately produce no animation actions. Unsupported shaders or missing textures may need manual material repair; the converter reports counts but does not claim every Source material can be reproduced perfectly.
+
+## Validation and runtime
+
+Run the existing package validator on the resulting bundle:
+
+```sh
+node scripts/validate-scenery-bundle.mjs scenery-bundle
+```
+
+The game should load validated GLB output with Three.js GLTFLoader. If clips exist, the runtime can use AnimationMixer; if there are no clips, display the model as static.
+
+## Current implementation status
+
+The Blender-side conversion script is committed, but it has **not yet been run against a real Garry's Mod prop package** in this environment. Therefore, end-to-end import, animation fidelity, and texture fidelity are not yet verified. The existing addon importer and IndexedDB storage have not been changed. A real sample conversion and browser load test are still required before calling the pipeline production-ready.
