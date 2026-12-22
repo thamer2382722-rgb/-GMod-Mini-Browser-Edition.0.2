@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Validate browser-ready scenery assets before they are added to the game.
+ * Validate browser-ready environment assets before they are added to the game.
  * This is a validation gate, not a Source-engine model converter.
  *
  * Accepted package roots:
  *   maps/                 converted map GLB/GLTF and dependencies
- *   models/props/         non-weapon scenery props only
+ *   models/props/         ordinary non-weapon environment props only
  *   materials/            texture dependencies
  */
 import fs from 'node:fs';
@@ -32,10 +32,6 @@ function insideAllowedRoot(rel) {
 }
 
 function walk(dir) {
-  if (!fs.existsSync(dir)) {
-    fail(`Input directory does not exist: ${dir}`);
-    return [];
-  }
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -50,16 +46,30 @@ function walk(dir) {
   return files;
 }
 
-if (!fs.existsSync(root)) {\n  console.log('No scenery bundle is committed yet; validator is ready for the first converted package.');\n  process.exit(0);\n}\n\nconst files = walk(root);
+// A missing bundle is expected until the first scenery conversion is produced.
+if (!fs.existsSync(root)) {
+  console.log('No scenery bundle is committed yet; validator is ready for the first converted package.');
+  process.exit(0);
+}
+
+if (!fs.statSync(root).isDirectory()) {
+  console.error('::error::Scenery bundle path must be a directory.');
+  process.exit(1);
+}
+
+const files = walk(root);
 const known = new Set(files.map(file => safeRelative(file)).filter(Boolean));
 
 for (const file of files) {
   const rel = safeRelative(file);
-  if (!rel) { fail('A file resolves outside the package root.'); continue; }
+  if (!rel) {
+    fail('A file resolves outside the package root.');
+    continue;
+  }
   checked++;
 
   if (!insideAllowedRoot(rel)) {
-    fail(`File is outside approved scenery folders: ${rel}`);
+    fail(`File is outside approved environment-asset folders: ${rel}`);
     continue;
   }
 
@@ -84,8 +94,12 @@ for (const file of files) {
 
   if (ext === '.gltf') {
     let json;
-    try { json = JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch { fail(`Invalid glTF JSON: ${rel}`); continue; }
+    try {
+      json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      fail(`Invalid glTF JSON: ${rel}`);
+      continue;
+    }
 
     const base = path.posix.dirname(rel);
     const refs = [
@@ -95,8 +109,12 @@ for (const file of files) {
 
     for (const uri of refs) {
       let decoded;
-      try { decoded = decodeURIComponent(uri); }
-      catch { fail(`Malformed dependency URI in ${rel}: ${uri}`); continue; }
+      try {
+        decoded = decodeURIComponent(uri);
+      } catch {
+        fail(`Malformed dependency URI in ${rel}: ${uri}`);
+        continue;
+      }
       const resolved = path.posix.normalize(path.posix.join(base, decoded));
       if (resolved.startsWith('../') || path.posix.isAbsolute(resolved) || !known.has(resolved)) {
         fail(`Missing or unsafe glTF dependency in ${rel}: ${uri}`);
