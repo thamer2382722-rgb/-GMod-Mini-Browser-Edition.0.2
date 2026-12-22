@@ -22,7 +22,7 @@ footer{max-width:950px;margin:0 auto;padding:0 17px 28px;color:#8194a2;font-size
 </style>
 </head>
 <body>
-<header><div class="tag" id="secretTrigger" title="A little easter egg">GMod MINI BROWSER · FILE TOOL</div><h1>ZIP File Finder</h1><p>Open a ZIP archive, search through its folders, filter by file type, and extract individual files or a group of matches.</p></header>
+<header><div class="tag">GMod MINI BROWSER · FILE TOOL</div><h1>ZIP File Finder</h1><p>Open a ZIP archive, search through its folders, filter by file type, and extract individual files or a group of matches.</p></header>
 <main>
 <section class="panel">
 <h2>1 · Open a ZIP archive</h2>
@@ -43,25 +43,9 @@ footer{max-width:950px;margin:0 auto;padding:0 17px 28px;color:#8194a2;font-size
 <div class="row"><span id="count" class="hint">0 matching files</span><button id="downloadAll" disabled>Extract all matches as ZIP</button></div>
 <div id="results"><div class="empty">Open a ZIP to list its files.</div></div>
 </section>
-
-<section class="panel" id="secretLab" hidden>
-<h2>✦ SourceIO Conversion Lab</h2>
-<p class="hint">Secret preview: scans scenery prop packages only. Files stay on this device.</p>
-<label class="upload" for="propZip">＋ &nbsp; Choose scenery ZIP for conversion check</label>
-<input id="propZip" type="file" accept=".zip,application/zip">
-<div id="propStatus" class="status">No scenery package selected.</div>
-<p class="hint">Conversion is not connected yet. This panel identifies candidate files but will not claim to convert them until a Blender + SourceIO backend is deployed.</p>
-</section>
 </main>
-<footer>Privacy: archive contents are processed on this device. Large ZIP files may use significant phone memory. Search checks file and folder names, not the contents inside files. Tap the small header label seven times to reveal an experimental scenery panel. Tap the small header label seven times to reveal an experimental scenery conversion panel. The page uses JSZip from a CDN, so an internet connection is needed to load the ZIP library.</footer>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js">
-(()=> {
- const trigger=document.getElementById("secretTrigger"),lab=document.getElementById("secretLab"),input=document.getElementById("propZip"),out=document.getElementById("propStatus");
- let taps=0,last=0;
- trigger.addEventListener("click",()=>{const now=Date.now();taps=now-last<1800?taps+1:1;last=now;if(taps>=7){lab.hidden=false;taps=0;lab.scrollIntoView({behavior:"smooth",block:"start"});out.textContent="Experimental panel revealed. Select a scenery ZIP to inspect it."; }});
- input.addEventListener("change",async()=>{const file=input.files&&input.files[0];if(!file)return;if(!window.JSZip){out.textContent="ZIP library unavailable. Reload with internet.";return;}out.textContent="Checking scenery files…";try{const zip=await JSZip.loadAsync(file);const paths=Object.keys(zip.files).filter(p=>!zip.files[p].dir);const props=paths.filter(p=>/(^|\/)models\/props\//i.test(p));const mdl=props.filter(p=>/\.mdl$/i.test(p)),vvd=props.filter(p=>/\.vvd$/i.test(p)),vtx=props.filter(p=>/\.vtx$/i.test(p));out.textContent=props.length?"Scenery files: "+props.length+" · MDL: "+mdl.length+" · VVD: "+vvd.length+" · VTX: "+vtx.length+". No GLB created: conversion backend is not connected.":"No models/props/ scenery files found."; }catch(e){out.textContent="Could not inspect ZIP: "+e.message;}});
-})();
-</script>
+<footer>Privacy: archive contents are processed on this device. Large ZIP files may use significant phone memory. Search checks file and folder names, not the contents inside files. The page uses JSZip from a CDN, so an internet connection is needed to load the ZIP library.</footer>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
