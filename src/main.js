@@ -100,11 +100,11 @@ function createClassicSkyTexture() {
       x + length * 0.18, y + bend,
       x + length * 0.5, y + (random() - 0.5) * 10
     );
-    ctx.strokeStyle = 'rgba(255,255,255,' + (0.025 + random() * 0.045) + ')';
-    ctx.lineWidth = 5 + random() * 13;
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.07 + random() * 0.075) + ')';
+    ctx.lineWidth = 9 + random() * 17;
     ctx.lineCap = 'round';
     ctx.shadowColor = 'rgba(255,255,255,0.16)';
-    ctx.shadowBlur = 22;
+    ctx.shadowBlur = 30;
     ctx.stroke();
   }
   ctx.restore();
@@ -2572,7 +2572,7 @@ function animate() {
 
   // Keep the sky centered on the camera and let its cloud layer drift slowly.
   classicSky.position.copy(camera.position);
-  classicSkyTexture.offset.x = (classicSkyTexture.offset.x + dt * 0.0007) % 1;
+  classicSkyTexture.offset.x = (classicSkyTexture.offset.x + dt * 0.012) % 1;
 
   renderer.render(scene, camera);
 }
