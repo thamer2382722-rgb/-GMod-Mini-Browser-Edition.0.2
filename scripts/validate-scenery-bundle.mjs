@@ -50,7 +50,7 @@ function walk(dir) {
   return files;
 }
 
-const files = walk(root);
+if (!fs.existsSync(root)) {\n  console.log('No scenery bundle is committed yet; validator is ready for the first converted package.');\n  process.exit(0);\n}\n\nconst files = walk(root);
 const known = new Set(files.map(file => safeRelative(file)).filter(Boolean));
 
 for (const file of files) {
