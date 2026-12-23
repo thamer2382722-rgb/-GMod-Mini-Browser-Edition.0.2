@@ -736,10 +736,14 @@ function findAnimation(clips, keywords, exclude = []) {
 }
 
 
-function playCharacterAnimation(name) {
+function playCharacterAnimation(name, playbackRate = 1) {
   const nextAction = characterActions[name] || null;
 
-  if (!nextAction || nextAction === currentCharacterAction) {
+  if (!nextAction) return;
+
+  // Keep the active clip's playback rate in sync with the requested movement.
+  if (nextAction === currentCharacterAction) {
+    nextAction.setEffectiveTimeScale(playbackRate);
     return;
   }
 
@@ -747,13 +751,17 @@ function playCharacterAnimation(name) {
   currentCharacterAction = nextAction;
 
   nextAction.reset();
-  nextAction.setEffectiveTimeScale(1);
+  nextAction.setEffectiveTimeScale(playbackRate);
   nextAction.setEffectiveWeight(1);
   nextAction.play();
 
-  // Cross-fade the old and new poses together to avoid a brief animation pop.
+  // Shorter blends make jump/landing responses feel immediate; locomotion
+  // transitions stay slightly softer to avoid snapping between poses.
+  const blendDuration =
+    name === 'jump' || name === 'land' ? 0.14 : 0.18;
+
   if (previousAction) {
-    previousAction.crossFadeTo(nextAction, 0.22, false);
+    previousAction.crossFadeTo(nextAction, blendDuration, false);
   }
 }
 
@@ -2512,11 +2520,14 @@ function animate() {
     if (!grounded) {
       playCharacterAnimation('jump');
     } else if (isMoving && isRunning) {
+      // Slightly increase the cycle rate for sprinting so the legs do not
+      // look like they are moving at ordinary walking cadence.
       playCharacterAnimation(
-        characterActions.run ? 'run' : 'walk'
+        characterActions.run ? 'run' : 'walk',
+        1.3
       );
     } else if (isMoving) {
-      playCharacterAnimation('walk');
+      playCharacterAnimation('walk', 1);
     } else {
       playCharacterAnimation('idle');
     }
