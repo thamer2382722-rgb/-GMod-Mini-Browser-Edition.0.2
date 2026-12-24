@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r14-touch-menu-overlay-fix';
+const VERSION = 'gmm-v102-r15-shared-source-animations';
 
 const SHELL = [
   './',
@@ -16,6 +16,8 @@ const SHELL = [
   './src/touch-controls.css',
   './src/touch-controls.js',
   './src/main.js',
+  './src/source-anim-retarget.js',
+  './public/animations/source_male.json',
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-vfs.js',

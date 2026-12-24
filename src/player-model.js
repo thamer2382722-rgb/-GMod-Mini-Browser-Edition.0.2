@@ -1,12 +1,23 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { retargetSharedAnimations, hasEmbeddedLocomotion } from './source-anim-retarget.js';
 
 const DB_NAME = 'gmod-player-models';
 const STORE = 'models';
 const SELECTED_KEY = 'gmod-selected-player-model';
 const DEFAULT_ID = 'default-character';
 const DEFAULT_URL = './public/models/character_rigged.glb';
+const BUILT_IN = [
+  { id: DEFAULT_ID, name: 'Default Player Model', source: DEFAULT_URL },
+  { id: 'male-07', name: 'Male 07', source: './public/models/male_07.glb' }
+];
+const PREVIEW_LABELS = {
+  idle: 'Idle', walk: 'Walk', run: 'Run', crouchIdle: 'Crouch',
+  crouchWalk: 'Crouch walk', jump: 'Jump', land: 'Land'
+};
+let previewAction = null;
+let loadToken = 0;
 let dbPromise;
 let renderer, scene, camera, controls, mixer, currentRoot, frameId;
 let currentSelection = DEFAULT_ID;
@@ -52,7 +63,8 @@ async function getRecords() {
 }
 export async function getSelectedPlayerModelUrl() {
   const id = localStorage.getItem(SELECTED_KEY) || DEFAULT_ID;
-  if (id === DEFAULT_ID) return DEFAULT_URL;
+  const builtIn = BUILT_IN.find((entry) => entry.id === id);
+  if (builtIn) return builtIn.source;
   const record = await getRecord(id);
   if (!record?.blob) {
     localStorage.setItem(SELECTED_KEY, DEFAULT_ID);
@@ -65,7 +77,36 @@ function status(message) {
   const el = document.getElementById('player-model-status');
   if (el) el.textContent = message;
 }
+function showAnimationButtons(clips) {
+  let bar = document.getElementById('player-model-anims');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'player-model-anims';
+    bar.className = 'player-model-anims';
+    document.getElementById('player-model-status')?.before(bar);
+  }
+  bar.replaceChildren();
+  if (!clips) return;
+  const play = (key) => {
+    const next = mixer.clipAction(clips[key]);
+    next.reset().play();
+    if (previewAction && previewAction !== next) previewAction.crossFadeTo(next, 0.2, false);
+    previewAction = next;
+    for (const button of bar.children) button.classList.toggle('active', button.dataset.anim === key);
+  };
+  for (const [key, label] of Object.entries(PREVIEW_LABELS)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.anim = key;
+    button.textContent = label;
+    button.addEventListener('click', () => play(key));
+    bar.appendChild(button);
+  }
+  play('idle');
+}
 function disposeCurrent() {
+  previewAction = null;
+  showAnimationButtons(null);
   if (mixer) { mixer.stopAllAction(); mixer = null; }
   if (currentRoot) {
     scene.remove(currentRoot);
@@ -100,32 +141,55 @@ function frameModel(root) {
 async function loadPreview(url, name) {
   status('LOADING ' + name.toUpperCase() + '…');
   disposeCurrent();
+  const token = ++loadToken;
   return new Promise((resolve, reject) => {
     new GLTFLoader().load(url, (gltf) => {
       try {
+        if (token !== loadToken) return resolve(); // a newer selection replaced this one
         currentRoot = gltf.scene;
         currentRoot.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         scene.add(currentRoot);
         frameModel(currentRoot);
-        if (gltf.animations?.length) {
-          mixer = new THREE.AnimationMixer(currentRoot);
-          const clips = gltf.animations;
-          const idle = clips.find((clip) => /idle|stand/i.test(clip.name)) || clips[0];
-          mixer.clipAction(idle).play();
-          status(name + ' · PREVIEWING ' + idle.name);
-        } else {
-          status(name + ' · NO EMBEDDED ANIMATION');
+        if (!hasEmbeddedLocomotion(gltf.animations)) {
+          const root = currentRoot;
+          retargetSharedAnimations(root).then((shared) => {
+            if (token !== loadToken) return;
+            if (!shared) {
+              playEmbedded(root, gltf.animations, name);
+            } else {
+              mixer = new THREE.AnimationMixer(root);
+              showAnimationButtons(shared);
+              status(name + ' · SHARED SOURCE ANIMATIONS');
+            }
+            resolve();
+          }).catch((error) => {
+            if (token === loadToken) playEmbedded(root, gltf.animations, name);
+            console.warn(error);
+            resolve();
+          });
+          return;
         }
+        playEmbedded(currentRoot, gltf.animations, name);
         resolve();
       } catch (error) { reject(error); }
     }, undefined, reject);
   });
 }
+function playEmbedded(root, animations, name) {
+        if (animations?.length) {
+          mixer = new THREE.AnimationMixer(root);
+          const idle = animations.find((clip) => /idle|stand/i.test(clip.name)) || animations[0];
+          mixer.clipAction(idle).play();
+          status(name + ' · PREVIEWING ' + idle.name);
+        } else {
+          status(name + ' · NO EMBEDDED ANIMATION');
+        }
+}
 function renderList(records) {
   const list = document.getElementById('player-model-list');
   if (!list) return;
   list.replaceChildren();
-  const entries = [{ id: DEFAULT_ID, name: 'Default Player Model', source: DEFAULT_URL }, ...records.map((r) => ({ id: r.id, name: r.name, source: 'stored' }))];
+  const entries = [...BUILT_IN, ...records.map((r) => ({ id: r.id, name: r.name, source: 'stored' }))];
   for (const entry of entries) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -134,13 +198,13 @@ function renderList(records) {
     const label = document.createElement('span');
     label.textContent = entry.name;
     const small = document.createElement('small');
-    small.textContent = entry.id === DEFAULT_ID ? 'Included model' : 'Imported GLB';
+    small.textContent = entry.source === 'stored' ? 'Imported GLB' : 'Included model';
     label.appendChild(small);
     button.replaceChildren(label);
     button.addEventListener('click', async () => {
       currentSelection = entry.id;
       localStorage.setItem(SELECTED_KEY, entry.id);
-      currentModelUrl = entry.source === 'stored' ? await getSelectedPlayerModelUrl() : DEFAULT_URL;
+      currentModelUrl = entry.source === 'stored' ? await getSelectedPlayerModelUrl() : entry.source;
       renderList(records);
       try { await loadPreview(currentModelUrl, entry.name); }
       catch (error) { status(error.message || 'Could not preview this model.'); }
@@ -196,7 +260,7 @@ async function initializeViewer() {
     try { records = await getRecords(); } catch (error) { status(error.message); }
     renderList(records);
     currentModelUrl = await getSelectedPlayerModelUrl();
-    const chosen = records.find((r) => r.id === selected);
+    const chosen = [...BUILT_IN, ...records].find((r) => r.id === selected);
     await loadPreview(currentModelUrl, chosen?.name || 'Default Player Model');
   } catch (error) {
     status('3D PREVIEW ERROR: ' + (error.message || error));

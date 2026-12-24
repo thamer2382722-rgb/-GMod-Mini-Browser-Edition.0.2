@@ -22,3 +22,7 @@
 #player-model-status{min-height:32px;margin:0;padding:8px;border-left:3px solid #91afbd;color:#c9d6dc;background:#0b151b;font-size:10px;line-height:1.45}
 #player-model-apply{margin-top:auto;min-height:42px}
 @media(max-width:650px){.player-model-workspace{grid-template-columns:1fr}.player-model-viewer-wrap{order:0}#player-model-viewer{height:clamp(270px,66vw,390px)}.player-model-sidebar{order:1}.player-model-list{max-height:145px}.player-model-panel{padding:12px!important}}
+
+.player-model-anims { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; flex-shrink: 0; }
+.player-model-anims button { flex: 1 0 auto; padding: 6px 8px; font: inherit; font-size: 11px; color: #e8f0f3; background: #344a55; border: 1px solid #53666f; border-radius: 4px; cursor: pointer; }
+.player-model-anims button.active { background: #2f7fb5; border-color: #8cc8ee; }

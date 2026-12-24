@@ -6,6 +6,7 @@ const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
+import { retargetSharedAnimations, hasEmbeddedLocomotion } from './source-anim-retarget.js';
 import { getSelectedPlayerModelUrl } from './player-model.js';
 
 import {
@@ -1048,6 +1049,29 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
         characterActions.death.clampWhenFinished = true;
       }
 
+      // Models without their own walk/run clips use the shared Source library.
+      if (!hasEmbeddedLocomotion(clips)) {
+        retargetSharedAnimations(gltf.scene).then((shared) => {
+          if (!shared || !characterMixer) return useGravgunIdle();
+          characterMixer.stopAllAction();
+          currentCharacterAction = null;
+          landingPlaying = false;
+          for (const [name, clip] of Object.entries(shared)) {
+            characterActions[name] = characterMixer.clipAction(clip);
+          }
+          characterActions.land.setLoop(THREE.LoopOnce, 1);
+          characterActions.land.clampWhenFinished = true;
+          playCharacterAnimation('idle');
+          console.info('Shared Source animations applied.');
+        }).catch((error) => {
+          console.warn('Shared Source animations unavailable:', error);
+          useGravgunIdle();
+        });
+      } else {
+        useGravgunIdle();
+      }
+
+      function useGravgunIdle() {
       // Load the separate Half-Life 2 Gravity Gun idle pose.
       // Existing GLB idle remains as a fallback if the SMD cannot be matched.
       loadGravgunIdleAnimation(gltf.scene).then((gravgunIdleClip) => {
@@ -1074,6 +1098,7 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
 
         console.info('Gravity Gun idle animation is ready and assigned.');
       });
+      }
 
       // Normal animations loop continuously.
       for (const [name, action] of Object.entries(characterActions)) {
@@ -2514,23 +2539,33 @@ function animate() {
 
   if (isDead) {
     if (characterActions.death) playCharacterAnimation('death');
-  } else if (landedThisFrame && characterActions.land) {
+  } else if (landedThisFrame && characterActions.land && !flyMode) {
     landingPlaying = true;
     playCharacterAnimation('land');
   }
 
+  // Crouch is visual only: movement speed, collision and camera are unchanged.
+  // While flying, the same keys mean "descend".
+  const isCrouching = !flyMode &&
+    (keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight'));
+  // Moving or crouching cuts a landing short so the legs never slide.
+  if (landingPlaying && (isMoving || isCrouching || !grounded)) landingPlaying = false;
+
   if (!isDead && !landingPlaying) {
+    const backwards = forward < -0.1 && characterActions.crouchIdle ? -1 : 1;
     if (!grounded) {
       playCharacterAnimation('jump');
+    } else if (isCrouching && characterActions.crouchIdle) {
+      playCharacterAnimation(isMoving ? 'crouchWalk' : 'crouchIdle', isMoving ? backwards : 1);
     } else if (isMoving && isRunning) {
       // Slightly increase the cycle rate for sprinting so the legs do not
       // look like they are moving at ordinary walking cadence.
       playCharacterAnimation(
         characterActions.run ? 'run' : 'walk',
-        1.3
+        1.3 * backwards
       );
     } else if (isMoving) {
-      playCharacterAnimation('walk', 1);
+      playCharacterAnimation('walk', backwards);
     } else {
       playCharacterAnimation('idle');
     }
