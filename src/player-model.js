@@ -203,16 +203,9 @@ async function initializeViewer() {
   }
 }
 const panel = document.getElementById('player-model-panel');
-document.getElementById('menu-player-model')?.addEventListener('click', async () => {
-  document.getElementById('menu-multiplayer-panel').hidden = true;
-  document.getElementById('menu-settings-panel').hidden = true;
-  document.querySelector('.menu-layout')?.setAttribute('hidden', '');
+window.addEventListener('gmod-open-player-model', async () => {
   if (panel) panel.hidden = false;
   await initializeViewer();
-});
-document.getElementById('player-model-back')?.addEventListener('click', () => {
-  if (panel) panel.hidden = true;
-  document.querySelector('.menu-layout')?.removeAttribute('hidden');
 });
 document.getElementById('player-model-file')?.addEventListener('change', async (event) => {
   const file = event.target.files?.[0];
