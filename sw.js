@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r12-player-model-menu-fix';
+const VERSION = 'gmm-v102-r13-player-model-menu-fix2';
 
 const SHELL = [
   './',
