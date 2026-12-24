@@ -254,19 +254,35 @@ body.gdroid-controls #touch-ui #gd-crouch.is-toggled {
   filter: brightness(1.55) drop-shadow(0 0 7px #8fff3a);
 }
 
-/* Hide gameplay controls whenever an overlay/menu is open, then restore them
-   automatically when it closes. This includes the startup map chooser,
-   standalone map selector, spawn menu, addons and weapon selector. */
+/* Hide the complete gameplay-control layer whenever a menu is open.
+   IMPORTANT: older rules force visibility:visible on individual touch controls.
+   Hiding only #touch-ui is not enough: visible descendants can still sit above
+   the startup menu and steal taps. Hide every descendant as well. */
 body.gdroid-controls:has(#startup-menu:not(.menu-hidden)) #touch-ui,
+body.gdroid-controls:has(#startup-menu:not(.menu-hidden)) #touch-ui *,
 body.gdroid-controls:has(#startup-menu:not(.menu-hidden)) #toolbar,
+body.gdroid-controls:has(#startup-menu:not(.menu-hidden)) #toolbar *,
+body.gdroid-controls:has(#startup-menu:not(.menu-hidden)) #fly-toggle,
 body.gdroid-controls:has(#map-selector:not(.map-selector-hidden)) #touch-ui,
+body.gdroid-controls:has(#map-selector:not(.map-selector-hidden)) #touch-ui *,
 body.gdroid-controls:has(#map-selector:not(.map-selector-hidden)) #toolbar,
+body.gdroid-controls:has(#map-selector:not(.map-selector-hidden)) #toolbar *,
+body.gdroid-controls:has(#map-selector:not(.map-selector-hidden)) #fly-toggle,
 body.gdroid-controls:has(#addons-panel:not(.addons-hidden)) #touch-ui,
+body.gdroid-controls:has(#addons-panel:not(.addons-hidden)) #touch-ui *,
 body.gdroid-controls:has(#addons-panel:not(.addons-hidden)) #toolbar,
+body.gdroid-controls:has(#addons-panel:not(.addons-hidden)) #toolbar *,
+body.gdroid-controls:has(#addons-panel:not(.addons-hidden)) #fly-toggle,
 body.gdroid-controls:has(#weapon-selector.open) #touch-ui,
+body.gdroid-controls:has(#weapon-selector.open) #touch-ui *,
 body.gdroid-controls:has(#weapon-selector.open) #toolbar,
+body.gdroid-controls:has(#weapon-selector.open) #toolbar *,
+body.gdroid-controls:has(#weapon-selector.open) #fly-toggle,
 body.gdroid-controls:has(#weapon-selector[aria-hidden="false"]) #touch-ui,
-body.gdroid-controls:has(#weapon-selector[aria-hidden="false"]) #toolbar {
+body.gdroid-controls:has(#weapon-selector[aria-hidden="false"]) #touch-ui *,
+body.gdroid-controls:has(#weapon-selector[aria-hidden="false"]) #toolbar,
+body.gdroid-controls:has(#weapon-selector[aria-hidden="false"]) #toolbar *,
+body.gdroid-controls:has(#weapon-selector[aria-hidden="false"]) #fly-toggle {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
