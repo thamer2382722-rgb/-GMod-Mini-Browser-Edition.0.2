@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="./src/style.css" />
   <link rel="stylesheet" href="./src/addons.css" />
   <link rel="stylesheet" href="./src/startup-menu.css?v=live-menu-landscape-3" />
+  <link rel="stylesheet" href="./src/player-model.css?v=player-model-1" />
   <link rel="stylesheet" href="./src/map-button-fix.css" />
   <link rel="stylesheet" href="./src/touch-controls.css?v=gdroid-1" />
   <script type="importmap">
@@ -37,6 +38,7 @@
       <div class="menu-layout">
         <nav class="menu-buttons" aria-label="Main menu options">
           <button id="menu-play" class="menu-button menu-play" type="button"><span>▣</span> START NEW GAME</button>
+          <button id="menu-player-model" class="menu-button" type="button"><span>◈</span> PLAYER MODEL</button>
           <button id="menu-multiplayer" class="menu-button" type="button"><span>◉</span> FIND MULTIPLAYER GAME</button>
           <button id="menu-addons" class="menu-button" type="button"><span>✚</span> ADDONS</button>
           <button class="menu-button source-menu-inactive" type="button" disabled><span>▤</span> DEMOS</button>
@@ -105,6 +107,28 @@
         <p>Touch controls are enabled automatically on phones. Use the camera button in-game to switch between first-person and third-person view.</p>
         <button id="menu-settings-close" class="menu-small-button" type="button">BACK</button>
       </div>
+      <section id="player-model-panel" class="player-model-panel" hidden aria-label="Player model selection">
+        <header class="player-model-header">
+          <div><strong>PLAYER MODEL</strong><small>SELECT YOUR SANDBOX CHARACTER</small></div>
+          <button id="player-model-back" class="menu-small-button" type="button">BACK</button>
+        </header>
+        <div class="player-model-workspace">
+          <div class="player-model-viewer-wrap">
+            <div id="player-model-viewer" aria-label="Interactive 3D player model preview">
+              <div class="player-model-viewer-loading">LOADING 3D PREVIEW…</div>
+            </div>
+            <div class="player-model-viewer-hint">DRAG TO ROTATE · PINCH OR SCROLL TO ZOOM</div>
+          </div>
+          <aside class="player-model-sidebar">
+            <div class="player-model-section-title">AVAILABLE MODELS</div>
+            <div id="player-model-list" class="player-model-list"></div>
+            <label class="player-model-import" for="player-model-file">＋ IMPORT PLAYER MODEL (.GLB)</label>
+            <input id="player-model-file" type="file" accept=".glb,model/gltf-binary" hidden />
+            <p id="player-model-status" role="status">Choose a model to preview it.</p>
+            <button id="player-model-apply" class="mp-action" type="button">USE THIS PLAYER MODEL</button>
+          </aside>
+        </div>
+      </section>
       <footer class="menu-footer source-menu-footer">
         <div class="source-menu-selectors">
           <label><span>🎮</span><select aria-label="Game mode" disabled><option>SANDBOX</option></select></label>
@@ -291,6 +315,7 @@
       });
     })();
   </script>
+  <script type="module" src="./src/player-model.js?v=player-model-1"></script>
   <script type="module" src="./src/main.js?v=character-animation-3"></script>
   <script type="module" src="./src/addon-manager.js"></script>
   <script type="module" src="./src/addon-ai.js"></script>
