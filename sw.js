@@ -10,6 +10,8 @@ const SHELL = [
   './src/style.css',
   './src/addons.css',
   './src/startup-menu.css',
+  './src/player-model.css',
+  './src/player-model.js',
   './src/map-button-fix.css',
   './src/touch-controls.css',
   './src/touch-controls.js',
