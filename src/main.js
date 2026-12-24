@@ -2552,20 +2552,25 @@ function animate() {
   if (landingPlaying && (isMoving || isCrouching || !grounded)) landingPlaying = false;
 
   if (!isDead && !landingPlaying) {
-    const backwards = forward < -0.1 && characterActions.crouchIdle ? -1 : 1;
+    // Shared animations have one cycle per 45 degrees; models with their own
+    // clips only have the plain walk/run.
+    const direction = ['', '_fr', '_r', '_br', '_b', '_bl', '_l', '_fl'][
+      (Math.round(Math.atan2(strafe, forward) / (Math.PI / 4)) + 8) % 8
+    ];
+    const directional = (name) => characterActions[name + direction] ? name + direction : name;
     if (!grounded) {
       playCharacterAnimation('jump');
     } else if (isCrouching && characterActions.crouchIdle) {
-      playCharacterAnimation(isMoving ? 'crouchWalk' : 'crouchIdle', isMoving ? backwards : 1);
+      playCharacterAnimation(isMoving ? directional('crouchWalk') : 'crouchIdle');
     } else if (isMoving && isRunning) {
       // Slightly increase the cycle rate for sprinting so the legs do not
       // look like they are moving at ordinary walking cadence.
       playCharacterAnimation(
-        characterActions.run ? 'run' : 'walk',
-        1.3 * backwards
+        directional(characterActions.run ? 'run' : 'walk'),
+        1.3
       );
     } else if (isMoving) {
-      playCharacterAnimation('walk', backwards);
+      playCharacterAnimation(directional('walk'), 1);
     } else {
       playCharacterAnimation('idle');
     }

@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r15-shared-source-animations';
+const VERSION = 'gmm-v102-r16-directional-animations';
 
 const SHELL = [
   './',
