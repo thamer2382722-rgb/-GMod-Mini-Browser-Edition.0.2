@@ -6,6 +6,7 @@ const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
+import { getSelectedPlayerModelUrl } from './player-model.js';
 
 import {
   integrateCharacter,
@@ -938,8 +939,8 @@ function animateGravityGun(dt) {
 
 loadGravityGunModels();
 
-gltfLoader.load(
-  './public/models/character_rigged.glb',
+getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
+  selectedModelUrl,
 
   (gltf) => {
     try {
@@ -1117,7 +1118,9 @@ gltfLoader.load(
   (error) => {
     console.error('Could not load character:', error);
   }
-);
+)).catch((error) => {
+  console.error('Could not resolve selected player model:', error);
+});
 
 // =====================================
 // LOAD FLATGRASS MAP
