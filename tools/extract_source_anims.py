@@ -12,6 +12,10 @@ CLIPS = {
     'idle': ('idle_all_01', True), 'walk': ('walk_all', True), 'run': ('run_all_01', True),
     'crouchIdle': ('cidle_all', True), 'crouchWalk': ('cwalk_all', True),
     'jump': ('jump_slam', True), 'land': ('jump_land', False),
+    # Two-handed set used while the gravity gun is equipped.
+    'gunIdle': ('idle_physgun', True), 'gunWalk': ('walk_physgun', True), 'gunRun': ('run_physgun', True),
+    'gunCrouchIdle': ('cidle_physgun', True), 'gunCrouchWalk': ('cwalk_physgun', True),
+    'gunJump': ('jump_physgun', True), 'gunLand': ('jump_land', False),
 }
 STUDIO_DELTA, STUDIO_POST = 0x4, 0x10
 
@@ -148,12 +152,30 @@ def align(frames):
     return [[(rotate(unturn, p), qmul(unturn, q)) if b['parent'] < 0 else (p, q)
              for b, (p, q) in zip(bones, f)] for f in frames]
 
+def square_hips(frames):
+    """The holding stance is side-on. Turn hips and legs to face forward and
+    counter-turn the spine, so the arms keep aiming where they were authored to."""
+    yaw = heading(frames[0]) - heading(rest)
+    turn_back = np.array([0, 0, math.sin(-yaw / 2), math.cos(-yaw / 2)])
+    pelvis, spine = index['Pelvis'], index['Spine']
+    out = []
+    for frame in frames:
+        frame = list(frame)
+        (pp, pq), (sp, sq) = frame[pelvis], frame[spine]
+        new = qmul(turn_back, pq)
+        frame[pelvis] = (pp, new)
+        frame[spine] = (sp, qmul(new * [-1, -1, -1, 1], qmul(pq, sq)))
+        out.append(frame)
+    return out
+
 # Cell of the 3x3 move_x (right) / move_y (forward) blend grid -> clip suffix.
 DIRECTIONS = {(0, 0): '_bl', (1, 0): '_b', (2, 0): '_br', (0, 1): '_l',
               (2, 1): '_r', (0, 2): '_fl', (1, 2): '', (2, 2): '_fr'}
 
+gun_base = frame_pose(anim_desc('idle_physgun')[1], 0)
 clips = {}
 def add(clip, seq_name, loop, cell=None):
+    pose = gun_base if clip.startswith('gun') else base  # what an additive layer sits on
     o, d, anim_name = anim_desc(seq_name, cell)
     frames = [frame_pose(d, f) for f in range(i(d + 16))]
     if i(d + 12) & STUDIO_DELTA:  # additive layer: bake on top of the idle pose
@@ -161,13 +183,15 @@ def add(clip, seq_name, loop, cell=None):
         post = i(o + 12) & STUDIO_POST
         def bake(frame):
             out = []
-            for (bp, bq), (dp, dq), w in zip(base, frame, weights):
+            for (bp, bq), (dp, dq), w in zip(pose, frame, weights):
                 dq = dq * (1 if dq[3] >= 0 else -1) * w + np.array([0, 0, 0, 1 - w])
                 dq /= np.linalg.norm(dq)
                 out.append((bp + dp * w, qmul(bq, dq) if post else qmul(dq, bq)))
             return out
         frames = [bake(f) for f in frames]
     frames = align(frames)
+    if clip in ('gunIdle', 'gunCrouchIdle', 'gunLand'):
+        frames = square_hips(frames)
     if cell:
         clip += DIRECTIONS[cell]
     fps = u('f', mdl, d + 8)[0]

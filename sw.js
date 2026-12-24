@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r16-directional-animations';
+const VERSION = 'gmm-v102-r17-gravity-gun-animations';
 
 const SHELL = [
   './',
@@ -11,13 +11,13 @@ const SHELL = [
   './src/addons.css',
   './src/startup-menu.css',
   './src/player-model.css',
-  './src/player-model.js',
+  './src/player-model.js?v=3',
   './src/map-button-fix.css',
   './src/touch-controls.css',
   './src/touch-controls.js',
   './src/main.js',
-  './src/source-anim-retarget.js',
-  './public/animations/source_male.json',
+  './src/source-anim-retarget.js?v=3',
+  './public/animations/source_male.json?v=3',
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-vfs.js',

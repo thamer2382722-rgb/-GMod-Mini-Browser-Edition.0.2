@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { retargetSharedAnimations, hasEmbeddedLocomotion } from './source-anim-retarget.js';
+import { retargetSharedAnimations, hasEmbeddedLocomotion } from './source-anim-retarget.js?v=3';
 
 const DB_NAME = 'gmod-player-models';
 const STORE = 'models';
@@ -14,7 +14,8 @@ const BUILT_IN = [
 ];
 const PREVIEW_LABELS = {
   idle: 'Idle', walk: 'Walk', run: 'Run', crouchIdle: 'Crouch',
-  crouchWalk: 'Crouch walk', jump: 'Jump', land: 'Land'
+  crouchWalk: 'Crouch walk', jump: 'Jump', land: 'Land',
+  gunIdle: 'Gun idle', gunWalk: 'Gun walk', gunRun: 'Gun run'
 };
 let previewAction = null;
 let loadToken = 0;

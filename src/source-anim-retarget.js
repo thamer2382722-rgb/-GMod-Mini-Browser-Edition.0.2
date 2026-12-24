@@ -3,7 +3,7 @@
 // tools/extract_source_anims.py from a Source player animation .mdl/.ani pair.
 import * as THREE from 'three';
 
-const LIBRARY_URL = './public/animations/source_male.json?v=2';
+const LIBRARY_URL = './public/animations/source_male.json?v=3';
 
 // ---------------------------------------------------------------- bone naming
 

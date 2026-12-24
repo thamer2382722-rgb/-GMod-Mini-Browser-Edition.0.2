@@ -6,8 +6,8 @@ const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
-import { retargetSharedAnimations, hasEmbeddedLocomotion } from './source-anim-retarget.js';
-import { getSelectedPlayerModelUrl } from './player-model.js';
+import { retargetSharedAnimations, hasEmbeddedLocomotion, canonicalBoneName } from './source-anim-retarget.js?v=3';
+import { getSelectedPlayerModelUrl } from './player-model.js?v=3';
 
 import {
   integrateCharacter,
@@ -707,6 +707,7 @@ let characterMixer = null;
 let characterActions = {};
 let currentCharacterAction = null;
 let landingPlaying = false;
+let gunHold = null; // gravity gun placement in the right hand, for shared animations
 
 function triggerPlayerDeath() {
   if (isDead) return;
@@ -760,7 +761,7 @@ function playCharacterAnimation(name, playbackRate = 1) {
   // Shorter blends make jump/landing responses feel immediate; locomotion
   // transitions stay slightly softer to avoid snapping between poses.
   const blendDuration =
-    name === 'jump' || name === 'land' ? 0.14 : 0.18;
+    /jump|land/i.test(name) ? 0.14 : 0.18;
 
   if (previousAction) {
     previousAction.crossFadeTo(nextAction, blendDuration, false);
@@ -796,6 +797,40 @@ function prepareWeaponModel(model, targetLength) {
   });
 }
 
+// Measures, in the two-handed idle pose, where the gun must sit relative to the
+// right hand so that it points forward. It then follows the hand in every clip.
+function measureGunHold(gunIdleClip) {
+  const bones = {};
+  characterBody.traverse((object) => {
+    const slot = object.isBone && canonicalBoneName(object.userData?.name || object.name);
+    if (slot && !bones[slot]) bones[slot] = object;
+  });
+  const hand = bones.R_hand;
+  if (!hand || !bones.L_thigh || !bones.R_thigh) return;
+
+  const action = characterMixer.clipAction(gunIdleClip);
+  characterMixer.stopAllAction();
+  action.play();
+  characterMixer.update(0);
+  characterBody.updateWorldMatrix(true, true);
+  const at = (bone) => bone.getWorldPosition(new THREE.Vector3());
+
+  const forward = at(bones.L_thigh).sub(at(bones.R_thigh))
+    .cross(new THREE.Vector3(0, 1, 0)).normalize();
+  const palm = bones.R_finger2_0 ? at(hand).lerp(at(bones.R_finger2_0), 0.7) : at(hand);
+  // Gun model: barrel +X, up +Y, rear grip at GRIP.
+  const GRIP = new THREE.Vector3(-0.31, -0.09, 0);
+  const up = new THREE.Vector3(0, 1, 0);
+  const rotation = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(forward, up, new THREE.Vector3().crossVectors(forward, up))
+  );
+  const position = palm.sub(GRIP.applyQuaternion(rotation));
+  const world = new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(1, 1, 1));
+  gunHold = new THREE.Matrix4().copy(hand.matrixWorld).invert().multiply(world);
+  rightHandBone = hand;
+  action.stop();
+}
+
 function attachThirdPersonGunToHand() {
   if (!thirdPersonGun) return;
 
@@ -806,6 +841,12 @@ function attachThirdPersonGunToHand() {
 
   thirdPersonGun.removeFromParent();
   attachment.add(thirdPersonGun);
+
+  if (gunHold) {
+    gunHold.decompose(thirdPersonGun.position, thirdPersonGun.quaternion, thirdPersonGun.scale);
+    thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
+    return;
+  }
 
   if (rightHandBone) {
     // Cancel the character GLB's inherited scale on the hand-bone path.
@@ -923,9 +964,9 @@ function animateGravityGun(dt) {
   }
 
   if (thirdPersonGun) {
-    thirdPersonGun.visible = cameraMode === 'third';
+    thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
     // Subtle idle sway follows the hand bone and its character animation.
-    thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
+    if (!gunHold) thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
   }
 
   // Original gentle blue pulse, active only on the visible Gravity Gun.
@@ -1059,8 +1100,12 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
           for (const [name, clip] of Object.entries(shared)) {
             characterActions[name] = characterMixer.clipAction(clip);
           }
-          characterActions.land.setLoop(THREE.LoopOnce, 1);
-          characterActions.land.clampWhenFinished = true;
+          for (const name of ['land', 'gunLand']) {
+            characterActions[name].setLoop(THREE.LoopOnce, 1);
+            characterActions[name].clampWhenFinished = true;
+          }
+          measureGunHold(shared.gunIdle);
+          attachThirdPersonGunToHand();
           playCharacterAnimation('idle');
           console.info('Shared Source animations applied.');
         }).catch((error) => {
@@ -1111,7 +1156,7 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
 
       // Landing animation completion.
       characterMixer.addEventListener('finished', (event) => {
-        if (event.action === characterActions.land) {
+        if (event.action === characterActions.land || event.action === characterActions.gunLand) {
           landingPlaying = false;
         }
       });
@@ -2541,7 +2586,7 @@ function animate() {
     if (characterActions.death) playCharacterAnimation('death');
   } else if (landedThisFrame && characterActions.land && !flyMode) {
     landingPlaying = true;
-    playCharacterAnimation('land');
+    playCharacterAnimation(activeWeapon === 'physgun' && characterActions.gunLand ? 'gunLand' : 'land');
   }
 
   // Crouch is visual only: movement speed, collision and camera are unchanged.
@@ -2551,17 +2596,24 @@ function animate() {
   // Moving or crouching cuts a landing short so the legs never slide.
   if (landingPlaying && (isMoving || isCrouching || !grounded)) landingPlaying = false;
 
+  // Two-handed set while the gravity gun is out, the normal set otherwise.
+  const holdingGun = activeWeapon === 'physgun' && Boolean(characterActions.gunIdle);
+  const held = (name) => holdingGun ? 'gun' + name[0].toUpperCase() + name.slice(1) : name;
+
   if (!isDead && !landingPlaying) {
     // Shared animations have one cycle per 45 degrees; models with their own
     // clips only have the plain walk/run.
     const direction = ['', '_fr', '_r', '_br', '_b', '_bl', '_l', '_fl'][
       (Math.round(Math.atan2(strafe, forward) / (Math.PI / 4)) + 8) % 8
     ];
-    const directional = (name) => characterActions[name + direction] ? name + direction : name;
+    const directional = (name) => {
+      const base = held(name);
+      return characterActions[base + direction] ? base + direction : base;
+    };
     if (!grounded) {
-      playCharacterAnimation('jump');
+      playCharacterAnimation(held('jump'));
     } else if (isCrouching && characterActions.crouchIdle) {
-      playCharacterAnimation(isMoving ? directional('crouchWalk') : 'crouchIdle');
+      playCharacterAnimation(isMoving ? directional('crouchWalk') : held('crouchIdle'));
     } else if (isMoving && isRunning) {
       // Slightly increase the cycle rate for sprinting so the legs do not
       // look like they are moving at ordinary walking cadence.
@@ -2572,7 +2624,7 @@ function animate() {
     } else if (isMoving) {
       playCharacterAnimation(directional('walk'), 1);
     } else {
-      playCharacterAnimation('idle');
+      playCharacterAnimation(held('idle'));
     }
   }
 
