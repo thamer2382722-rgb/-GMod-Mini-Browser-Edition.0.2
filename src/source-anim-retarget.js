@@ -32,6 +32,8 @@ export function canonicalBoneName(rawName) {
     if (spine) return 'spine' + (spine[1] || '0');
     if (/^neck\d?$/.test(n)) return 'neck';
     if (/^head\d?$/.test(n)) return 'head';
+    if (n === 'chest') return 'spine1';
+    if (n === 'upperchest') return 'spine2';
     return null;
   }
 
