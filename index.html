@@ -315,7 +315,34 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=player-model-menu-fix-1"></script>
+  <script>
+    // Immediate menu fallback: show the panel even if the 3D module is still loading.
+    (function () {
+      var button = document.getElementById('menu-player-model');
+      var panel = document.getElementById('player-model-panel');
+      var layout = document.querySelector('.menu-layout');
+      if (!button || !panel) return;
+      button.addEventListener('click', function () {
+        var mp = document.getElementById('menu-multiplayer-panel');
+        var settings = document.getElementById('menu-settings-panel');
+        if (mp) mp.hidden = true;
+        if (settings) settings.hidden = true;
+        if (layout) layout.hidden = true;
+        panel.hidden = false;
+        var status = document.getElementById('player-model-status');
+        if (status && status.textContent.trim() === 'Choose a model to preview it.') {
+          status.textContent = 'Opening 3D player model viewer…';
+        }
+        window.dispatchEvent(new Event('gmod-open-player-model'));
+      });
+      var back = document.getElementById('player-model-back');
+      if (back) back.addEventListener('click', function () {
+        panel.hidden = true;
+        if (layout) layout.hidden = false;
+      });
+    })();
+  </script>
+  <script type="module" src="./src/main.js?v=player-model-menu-fix-2"></script>
   <script type="module" src="./src/addon-manager.js"></script>
   <script type="module" src="./src/addon-ai.js"></script>
   <script type="module" src="./src/touch-controls.js?v=gdroid-1"></script>
