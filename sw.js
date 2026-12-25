@@ -2,12 +2,12 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r17-gravity-gun-animations';
+const VERSION = 'gmm-v102-r18-gmod-health-hud';
 
 const SHELL = [
   './',
   './index.html',
-  './src/style.css',
+  './src/style.css?v=gmod-health-1',
   './src/addons.css',
   './src/startup-menu.css',
   './src/player-model.css',

@@ -342,144 +342,6 @@ canvas {
   }
   
 
-
-/* Compact classic Sandbox health HUD — muted green panel and yellow readout */
-#health-hud {
-  position: fixed;
-  z-index: 7;
-  left: max(10px, env(safe-area-inset-left));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 25px;
-  padding: 4px 8px;
-  color: #ffe66b;
-  background: rgba(66, 91, 58, 0.92);
-  border: 1px solid rgba(190, 211, 126, 0.55);
-  border-radius: 2px;
-  font-family: Arial, sans-serif;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.25px;
-  line-height: 1;
-  text-shadow: 0 1px 2px #26351d;
-  box-shadow: 0 0 5px rgba(150, 205, 93, 0.45);
-  pointer-events: none;
-  animation: gmodHealthGlow 2.2s ease-in-out infinite;
-}
-#health-value {
-  color: #fff078;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-#health-hud.is-low {
-  color: #ffe078;
-  animation: gmodHealthLowGlow 0.9s ease-in-out infinite;
-}
-#health-hud.is-low #health-value { color: #fff; }
-@keyframes gmodHealthGlow {
-  0%, 100% {
-    box-shadow: 0 0 4px rgba(150, 205, 93, 0.28), inset 0 0 3px rgba(220, 255, 160, 0.08);
-  }
-  50% {
-    box-shadow: 0 0 10px rgba(164, 230, 102, 0.7), 0 0 16px rgba(126, 205, 72, 0.25), inset 0 0 5px rgba(220, 255, 160, 0.16);
-  }
-}
-@keyframes gmodHealthLowGlow {
-  0%, 100% { box-shadow: 0 0 4px rgba(255, 190, 70, 0.35); }
-  50% { box-shadow: 0 0 12px rgba(255, 190, 70, 0.9), 0 0 18px rgba(255, 140, 45, 0.35); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #health-hud, #health-hud.is-low { animation: none; }
-}
-
-
-/* Garry's Mod-inspired health number glow */
-#health-hud {
-  font-family: "Trebuchet MS", Arial, sans-serif;
-  font-weight: 900;
-  letter-spacing: 0.35px;
-  text-shadow:
-    0 0 3px rgba(255, 239, 125, 0.9),
-    0 0 7px rgba(255, 220, 75, 0.75),
-    0 1px 2px #26351d;
-}
-
-#health-value {
-  color: #fff078;
-  font-family: "Trebuchet MS", Arial, sans-serif;
-  font-size: 17px;
-  font-weight: 900;
-  letter-spacing: -0.7px;
-  text-shadow:
-    0 0 3px #fff39a,
-    0 0 7px rgba(255, 222, 74, 0.95),
-    0 0 13px rgba(255, 195, 40, 0.65);
-  animation: gmodHealthNumberGlow 1.8s ease-in-out infinite;
-}
-
-@keyframes gmodHealthNumberGlow {
-  0%, 100% {
-    text-shadow: 0 0 3px #fff39a, 0 0 7px rgba(255, 222, 74, 0.85);
-  }
-  50% {
-    text-shadow: 0 0 5px #fff8bf, 0 0 11px #ffdf55, 0 0 17px rgba(255, 195, 40, 0.85);
-  }
-}
-
-/* Critical health: fast double-beat red pulse */
-#health-hud.is-low {
-  color: #ff7777;
-  border-color: rgba(255, 75, 75, 0.85);
-  animation: gmodHealthHeartbeat 0.72s ease-in-out infinite;
-}
-
-#health-hud.is-low #health-value {
-  color: #ff3030;
-  animation: gmodHealthNumberHeartbeat 0.72s ease-in-out infinite;
-  text-shadow:
-    0 0 3px #ffaaaa,
-    0 0 8px #ff2929,
-    0 0 15px rgba(255, 0, 0, 0.95);
-}
-
-@keyframes gmodHealthHeartbeat {
-  0%, 100% {
-    box-shadow: 0 0 4px rgba(255, 35, 35, 0.45), inset 0 0 3px rgba(255, 70, 70, 0.08);
-  }
-  14% {
-    box-shadow: 0 0 12px rgba(255, 40, 40, 0.95), 0 0 21px rgba(255, 0, 0, 0.55);
-  }
-  28% {
-    box-shadow: 0 0 5px rgba(255, 35, 35, 0.55);
-  }
-  42% {
-    box-shadow: 0 0 15px rgba(255, 45, 45, 1), 0 0 27px rgba(255, 0, 0, 0.7);
-  }
-  58% {
-    box-shadow: 0 0 5px rgba(255, 35, 35, 0.5);
-  }
-}
-
-@keyframes gmodHealthNumberHeartbeat {
-  0%, 100% { transform: scale(1); }
-  14% { transform: scale(1.12); }
-  28% { transform: scale(1); }
-  42% { transform: scale(1.16); }
-  58% { transform: scale(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #health-hud,
-  #health-hud.is-low,
-  #health-value,
-  #health-hud.is-low #health-value {
-    animation: none;
-  }
-}
-
-
 /* Mobile Physics Gun secondary controls */
 #freeze,
 #rotate {
@@ -506,7 +368,6 @@ canvas {
   background: #087dff;
   box-shadow: 0 0 10px #168cff, 0 0 22px #168cff99;
 }
-
 
 /* Addons browser and GMA importer */
 #addons-open {
@@ -563,7 +424,6 @@ canvas {
 @media(max-width:600px){#spawn-menu{padding:7px}.spawn-window{max-height:86vh;border-radius:12px}.spawn-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px}.spawn-item img{height:86px}.spawn-categories{padding:8px}.spawn-categories button{padding:9px 10px}}
 @media(pointer:coarse){#toolbar button:not(#camera-toggle):not(#spawn-menu-open){display:none!important}#spawn-menu-open{display:block!important;min-width:90px!important;height:44px!important;font-size:11px!important}}
 
-
 /* Installed addon NPC browser controls */
 .spawn-addon-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px 2px;background:#101c28}
 .spawn-addon-tools[hidden]{display:none}
@@ -573,7 +433,6 @@ canvas {
 .spawn-addon-tools small{grid-column:1/-1;color:#8faabd;font-size:10px;line-height:1.4}
 .spawn-item .spawn-addon-tag{display:block;padding:0 9px 8px;color:#72ff9b;font-size:9px;font-weight:900;letter-spacing:.6px}
 @media(max-width:600px){.spawn-addon-tools{grid-template-columns:1fr}.spawn-addon-tools label,.spawn-addon-tools small{grid-column:auto}}
-
 
 /* Classic Garry's Mod / Source VGUI spawn menu skin */
 #spawn-menu{
@@ -837,7 +696,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
 #run-button:focus-visible{outline:3px solid #62ff91;outline-offset:4px}
 @media(max-width:420px){#run-button{width:148px;height:148px}}
 
-
 /* Spawn menu refinement: classic GMod Q-menu tab strip and content browser. */
 .spawn-window{
   grid-template-columns:minmax(0,1fr);
@@ -916,7 +774,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   .spawn-item img{height:82px}
 }
 
-
 /* Keep the visible green joystick knob in front of the run artwork. */
 #move-pad { isolation: isolate; }
 #run-button { z-index: 1 !important; }
@@ -928,7 +785,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   opacity: 1 !important;
 }
 
-
 /* FORCE-VISIBLE MOBILE JOYSTICK: visible even before the first touch. */
 @media (max-width: 900px), (pointer: coarse) {
   #touch-ui { display:block !important; visibility:visible !important; opacity:1 !important; z-index:1000 !important; pointer-events:none !important; }
@@ -936,7 +792,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #stick { display:block !important; visibility:visible !important; opacity:1 !important; position:absolute !important; left:52px !important; top:52px !important; width:74px !important; height:74px !important; border-radius:50% !important; z-index:1003 !important; pointer-events:none !important; background:radial-gradient(circle at 32% 25%,#f2fff5 0%,#a4ffbd 18%,#55f58a 48%,#07933f 78%,#034b24 100%) !important; border:3px solid #eaffef !important; box-shadow:0 0 10px #62ff91,0 0 26px #32ff7a,inset 0 3px 9px #ffffffcc,inset 0 -6px 12px #003d20cc !important; }
   #run-button { z-index:1002 !important; width:100px !important; height:100px !important; }
 }
-
 
 /* NEW JOYCON DESIGN — recessed metal ring, neon green thumb control. */
 @media (max-width: 900px), (pointer: coarse) {
@@ -978,7 +833,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     box-shadow:inset 0 2px 4px #fff9,0 1px 4px #00451f99 !important;
   }
 }
-
 
 /* REPLACEMENT JOYSTICK — graphite grey, brushed-metal GMod controller. */
 @media (max-width: 900px), (pointer: coarse) {
@@ -1028,8 +882,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   }
 }
 
-
-/* FINAL MOBILE SIZING — compact joystick, clearly enlarged health HUD. */
 @media (max-width: 900px), (pointer: coarse) {
   #touch-ui #move-pad {
     width:132px !important;
@@ -1045,42 +897,15 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     width:72px !important;
     height:72px !important;
   }
-  #hud #health-hud {
-    position:fixed !important;
-    left:auto !important;
-    top:auto !important;
-    right:0 !important;
-    bottom:0 !important;
-    width:300px !important;
-    min-width:300px !important;
-    max-width:calc(100vw - 12px) !important;
-    height:78px !important;
-    min-height:78px !important;
-    padding:14px 22px !important;
-    gap:16px !important;
-    justify-content:center !important;
-    border-radius:14px 0 0 0 !important;
-    font-size:22px !important;
-    letter-spacing:1.2px !important;
-  }
-  #hud #health-value {
-    font-size:36px !important;
-    font-weight:900 !important;
-  }
+  
+  
 }
 @media (max-width:420px) and (pointer:coarse) {
   #touch-ui #move-pad { width:124px !important; height:124px !important; }
   #touch-ui #stick { left:35px !important; top:35px !important; }
-  #hud #health-hud {
-    width:260px !important;
-    min-width:260px !important;
-    height:68px !important;
-    min-height:68px !important;
-    padding:10px 16px !important;
-  }
-  #hud #health-value { font-size:32px !important; }
+  
+  
 }
-
 
 /* CLASSIC GREY JOYSTICK — simple gamepad-style base and thumb cap. */
 @media (max-width: 900px), (pointer: coarse) {
@@ -1111,8 +936,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #touch-ui #run-button img { filter:grayscale(1) !important; }
 }
 
-
-/* FINAL MOBILE HUD LAYOUT — keep the joystick clear of the bottom-right health bar. */
 @media (pointer: coarse) {
   #touch-ui #move-pad {
     left: 16px !important;
@@ -1130,19 +953,8 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     width: 72px !important;
     height: 72px !important;
   }
-  #hud #health-hud {
-    right: 0 !important;
-    bottom: 0 !important;
-    left: auto !important;
-    top: auto !important;
-    width: min(320px, calc(100vw - 20px)) !important;
-    min-width: 0 !important;
-    height: 84px !important;
-    min-height: 84px !important;
-    padding: 14px 20px !important;
-    box-sizing: border-box !important;
-  }
-  #hud #health-value { font-size: 38px !important; }
+  
+  
 }
 @media (max-width: 420px) and (pointer: coarse) {
   #touch-ui #move-pad {
@@ -1152,17 +964,10 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     height: 124px !important;
   }
   #touch-ui #stick { left: 35px !important; top: 35px !important; }
-  #hud #health-hud {
-    width: min(280px, calc(100vw - 20px)) !important;
-    height: 74px !important;
-    min-height: 74px !important;
-    padding: 11px 16px !important;
-  }
-  #hud #health-value { font-size: 34px !important; }
+  
+  
 }
 
-
-/* RESTORE HEALTH HUD SIZE; keep it in the upper-left so the lower-left joystick has room. */
 @media (pointer: coarse) {
   #touch-ui #move-pad {
     left:22px !important;
@@ -1180,28 +985,8 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     width:72px !important;
     height:72px !important;
   }
-  #hud #health-hud {
-    position:fixed !important;
-    left:max(10px, env(safe-area-inset-left)) !important;
-    top:max(10px, env(safe-area-inset-top)) !important;
-    right:auto !important;
-    bottom:auto !important;
-    width:auto !important;
-    min-width:0 !important;
-    max-width:calc(100vw - 20px) !important;
-    height:auto !important;
-    min-height:25px !important;
-    padding:4px 8px !important;
-    gap:7px !important;
-    justify-content:flex-start !important;
-    border-radius:2px !important;
-    font-size:11px !important;
-    letter-spacing:0.35px !important;
-  }
-  #hud #health-value {
-    font-size:17px !important;
-    font-weight:900 !important;
-  }
+  
+  
 }
 @media (max-width:420px) and (pointer:coarse) {
   #touch-ui #move-pad {
@@ -1213,35 +998,9 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #touch-ui #stick { left:35px !important; top:35px !important; }
 }
 
-
-/* BOTTOM-LEFT HEALTH HUD — enlarged to meet the screen corner; joystick sits above it. */
 @media (pointer: coarse) {
-  #hud #health-hud {
-    position:fixed !important;
-    left:0 !important;
-    bottom:0 !important;
-    right:auto !important;
-    top:auto !important;
-    width:min(300px, 76vw) !important;
-    min-width:0 !important;
-    max-width:76vw !important;
-    height:88px !important;
-    min-height:88px !important;
-    padding:16px 20px max(16px, env(safe-area-inset-bottom)) !important;
-    gap:16px !important;
-    justify-content:center !important;
-    align-items:center !important;
-    border-radius:0 16px 0 0 !important;
-    border-left:0 !important;
-    border-bottom:0 !important;
-    box-sizing:border-box !important;
-    font-size:21px !important;
-    letter-spacing:1px !important;
-  }
-  #hud #health-value {
-    font-size:38px !important;
-    font-weight:900 !important;
-  }
+  
+  
   #touch-ui #move-pad {
     left:16px !important;
     bottom:calc(104px + env(safe-area-inset-bottom)) !important;
@@ -1260,60 +1019,7 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   }
 }
 
-
-/* RESTORE HEALTH HUD — original compact upper-left position and size. */
-@media (pointer: coarse) {
-  #hud #health-hud {
-    position:fixed !important;
-    left:max(10px, env(safe-area-inset-left)) !important;
-    top:max(10px, env(safe-area-inset-top)) !important;
-    right:auto !important;
-    bottom:auto !important;
-    width:auto !important;
-    min-width:0 !important;
-    max-width:calc(100vw - 20px) !important;
-    height:auto !important;
-    min-height:25px !important;
-    padding:4px 8px !important;
-    gap:7px !important;
-    justify-content:flex-start !important;
-    border-radius:2px !important;
-    font-size:11px !important;
-    letter-spacing:0.35px !important;
-  }
-  #hud #health-value {
-    font-size:17px !important;
-    font-weight:900 !important;
-  }
-}
-
-
 /* RESTORE ORIGINAL HP HUD SPOT — bottom-left, compact default dimensions. */
-@media (pointer: coarse) {
-  #hud #health-hud {
-    position:fixed !important;
-    left:max(10px, env(safe-area-inset-left)) !important;
-    bottom:max(10px, env(safe-area-inset-bottom)) !important;
-    right:auto !important;
-    top:auto !important;
-    width:auto !important;
-    min-width:0 !important;
-    max-width:calc(100vw - 20px) !important;
-    height:auto !important;
-    min-height:25px !important;
-    padding:4px 8px !important;
-    gap:7px !important;
-    justify-content:flex-start !important;
-    border-radius:2px !important;
-    font-size:11px !important;
-    letter-spacing:0.25px !important;
-  }
-  #hud #health-value {
-    font-size:17px !important;
-    font-weight:900 !important;
-  }
-}
-
 
 /* MOBILE CONTROL STACK — joystick bottom-left, HP HUD directly below it. */
 @media (pointer: coarse) {
@@ -1323,13 +1029,11 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   }
 }
 
-
 /* Keep the spawn menu above the mobile touch-control overlay. */
 #spawn-menu{z-index:2000!important;pointer-events:auto!important;}
 #spawn-menu .spawn-window,
 #spawn-menu .spawn-items,
 #spawn-menu .spawn-item{pointer-events:auto!important;}
-
 
 /* Mobile flight toggle */
 #fly-toggle {
@@ -1355,7 +1059,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   box-shadow: 0 0 12px #39ff78, 0 0 25px #20ff6577, inset 0 0 12px #43ff8844;
 }
 
-
 /* Ensure flight control is visible on narrow phones, even if pointer detection varies. */
 @media (max-width: 800px), (pointer: coarse) {
   #touch-ui {
@@ -1372,7 +1075,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     visibility: visible !important;
   }
 }
-
 
 /* Standalone flight control: outside #touch-ui so it cannot be hidden by that layer. */
 #fly-toggle {
@@ -1397,7 +1099,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   touch-action: manipulation !important;
 }
 
-
 /* Dedicated in-game map selector (separate from the Spawn Menu). */
 #map-selector{position:fixed;inset:0;z-index:75;display:grid;place-items:center;padding:14px;background:#020811c9;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
 #map-selector.map-selector-hidden{display:none}
@@ -1417,7 +1118,6 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
 #map-selector-status{min-height:18px;margin:12px 2px 0;color:#9fe8bd;font-size:11px}
 #map-select-open{border-color:#62ff91!important;color:#caffd9!important}
 @media(max-width:700px){#toolbar{gap:5px;right:7px}#toolbar button{min-width:38px;height:40px;padding:0 7px;font-size:11px}#map-select-open{font-size:12px!important}}
-
 
 /* GDroid-inspired mobile layout: left movement, right look, compact action cluster.
    This changes presentation only; existing pointer handlers and game actions stay intact. */
@@ -1537,23 +1237,7 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
     z-index: 10002 !important;
   }
 
-  /* Keep the original compact health HUD placement and dimensions. */
-  #hud #health-hud {
-    position: fixed !important;
-    left: max(10px, env(safe-area-inset-left)) !important;
-    top: max(10px, env(safe-area-inset-top)) !important;
-    right: auto !important;
-    bottom: auto !important;
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: calc(100vw - 20px) !important;
-    height: auto !important;
-    min-height: 25px !important;
-    padding: 4px 8px !important;
-    gap: 7px !important;
-    font-size: 11px !important;
   }
-}
 
 @media (max-width: 420px) and (pointer: coarse) {
   #touch-ui #move-pad {
@@ -1575,14 +1259,12 @@ body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events
   #fly-toggle { width: 58px !important; height: 58px !important; min-width: 58px !important; }
 }
 
-
 /* Hide gameplay touch controls while the spawn menu is open. */
 body.spawn-menu-active #touch-ui,
 body.spawn-menu-active #fly-toggle {
   display: none !important;
   pointer-events: none !important;
 }
-
 
 /* FINAL CLASSIC GARRY'S MOD GREY JOYSTICK — visual-only override.
    Keeps #move-pad pointer handling, joystick transforms, and movement code unchanged. */
@@ -1628,4 +1310,51 @@ body.spawn-menu-active #fly-toggle {
   #touch-ui #run-button.is-held {
     filter: grayscale(1) brightness(1.65) !important;
   }
+}
+
+/* Health HUD: GMod-style box, bottom-left, beside the joystick. */
+#hud #health-hud {
+  position: fixed;
+  left: calc(env(safe-area-inset-left, 0px) + 158px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 14px 11px;
+  min-width: 150px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffdc00;
+  font-family: Verdana, Tahoma, sans-serif;
+  pointer-events: none;
+}
+#hud #health-hud .health-label { font-size: 12px; font-weight: 700; }
+#hud #health-value {
+  margin-left: auto;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 8px rgba(255, 220, 0, 0.55);
+}
+#hud #health-hud::before,
+#hud #health-hud::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  bottom: 5px;
+  height: 4px;
+  border-radius: 2px;
+}
+#hud #health-hud::before { right: 14px; background: rgba(255, 255, 255, 0.18); }
+#hud #health-hud::after {
+  width: calc((100% - 28px) * var(--health-fraction, 1));
+  background: currentColor;
+  transition: width 0.2s;
+}
+#hud #health-hud.is-low { color: #ff3b30; }
+/* Short phones: the sprint button sits lower, so keep the box under it. */
+@media (max-height: 380px) {
+  #hud #health-hud { bottom: calc(env(safe-area-inset-bottom, 0px) + 3px); padding: 2px 14px 9px; }
+  #hud #health-value { font-size: 30px; }
 }

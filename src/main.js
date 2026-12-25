@@ -313,6 +313,7 @@ const healthValue = document.getElementById("health-value");
 
 function updateHealthHud() {
   if (healthValue) healthValue.textContent = String(health);
+  healthHud?.style.setProperty('--health-fraction', String(Math.max(0, Math.min(100, health)) / 100));
   if (healthHud) healthHud.classList.toggle("is-low", health <= 20);
 }
 
