@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const INCH = 0.0254;
 const WORLD_GROUP = 15; // parts use collision bits 0-14
-const LIMIT_STIFFNESS = 10, JOINT_DAMPING = 3;
+const LIMIT_STIFFNESS = 25, JOINT_DAMPING = 3;
 const key = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 // The GLB export turned every bone's axes Z-up to Y-up: (x, y, z) -> (x, z, -y).
 const toModel = ([x, y, z]) => new THREE.Vector3(x, z, -y);
@@ -138,7 +138,7 @@ export class SourceRagdoll {
       const size = error.length();
       if (size > 0.001) {
         const axis = error.divideScalar(size);
-        const speed = relative.add(change).dot(axis), wanted = -Math.min(LIMIT_STIFFNESS * size, 10);
+        const speed = relative.add(change).dot(axis), wanted = -Math.min(LIMIT_STIFFNESS * size, 12);
         if (speed > wanted) change.addScaledVector(axis, wanted - speed);
       }
       const anchor = new THREE.Vector3().copy(child.translation());

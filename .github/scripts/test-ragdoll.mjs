@@ -86,6 +86,11 @@ check('joints stay connected', rest.gap < 0.05, 'gap ' + rest.gap.toFixed(3));
 check('joints respect the limits', rest.over < 15, 'worst ' + rest.over.toFixed(1) + ' deg');
 check('mesh bones follow the bodies', rest.bone < 0.08, 'error ' + rest.bone.toFixed(3));
 
+console.log('rest cost', await page.evaluate(() => {
+  const t = performance.now();
+  for (let i = 0; i < 100; i++) { for (const p of ragdoll.parts) p.body.wakeUp(); for (let n = 0; n < 4; n++) { ragdoll.step(1 / 240); ragdollWorld.timestep = 1 / 240; ragdollWorld.step(); } }
+  return ((performance.now() - t) / 100).toFixed(2) + ' ms of physics per frame';
+}));
 await page.evaluate('__respawn()');
 await page.waitForTimeout(3000);
 const back = await page.evaluate('__state()');
