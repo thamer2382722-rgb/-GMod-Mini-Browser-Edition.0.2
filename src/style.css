@@ -1358,3 +1358,12 @@ body.spawn-menu-active #fly-toggle {
   #hud #health-hud { bottom: calc(env(safe-area-inset-bottom, 0px) + 3px); padding: 2px 14px 9px; }
   #hud #health-value { font-size: 30px; }
 }
+
+#hud #ammo-hud {
+  position: fixed; left: calc(env(safe-area-inset-left, 0px) + 318px); bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  display: flex; align-items: baseline; gap: 8px; padding: 6px 14px; border-radius: 9px;
+  background: rgba(0, 0, 0, 0.55); color: #ffdc00; font: 700 12px Verdana, Tahoma, sans-serif; pointer-events: none;
+}
+#hud #ammo-hud[hidden] { display: none; }
+#hud #ammo-hud strong { font-size: 30px; line-height: 1; }
+#hud #ammo-hud small { font-size: 16px; }

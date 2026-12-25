@@ -43,6 +43,12 @@ export class LuaSWEP {
     if (!result.ok) throw new Error(result.error || 'Lua SWEP action failed.');
     return result.events || [];
   }
+  /** One game tick: runs Think, timers and whichever buttons are pressed. */
+  async step(input) {
+    const result = await this.request('step', input, 1500);
+    if (!result.ok) throw new Error(result.error || 'Lua SWEP tick failed.');
+    return result;
+  }
   dispose() {
     this.worker.terminate();
     for (const pending of this.pending.values()) {
@@ -56,7 +62,9 @@ export class LuaSWEP {
 export async function loadLuaSWEP(addon, weaponFolder) {
   const files = (addon?.files || []).filter(file => /\.lua$/i.test(file.path || ''));
   const folder = String(weaponFolder || '').replace(/\\/g, '/').replace(/\/$/, '');
-  const prefix = folder.toLowerCase() + '/';
+  // A weapon is either one file (lua/weapons/name.lua) or a folder.
+  const single = folder.toLowerCase().endsWith('.lua');
+  const prefix = single ? folder.toLowerCase() : folder.toLowerCase() + '/';
   const sourceFiles = [];
   let total = 0;
   for (const file of files) {
@@ -80,7 +88,7 @@ export async function loadLuaSWEP(addon, weaponFolder) {
   if (!sourceFiles.some(file => file.path.toLowerCase().startsWith(prefix))) {
     throw new Error('No Lua source files were found in this SWEP folder.');
   }
-  const worker = new Worker(new URL('./lua-worker.js', import.meta.url));
+  const worker = new Worker(new URL('./lua-worker.js?v=swep-2', import.meta.url));
   const runtime = new LuaSWEP(worker, null, folder);
   try {
     const result = await runtime.request('init', { files: sourceFiles, folder }, 12000);

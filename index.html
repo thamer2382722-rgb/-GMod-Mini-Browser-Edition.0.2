@@ -11,7 +11,7 @@
   <link rel="icon" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>GMod Mini Browser Edition — Beta v0.1</title>
-  <link rel="stylesheet" href="./src/style.css?v=gmod-health-1" />
+  <link rel="stylesheet" href="./src/style.css?v=swep-2" />
   <link rel="stylesheet" href="./src/addons.css" />
   <link rel="stylesheet" href="./src/startup-menu.css?v=live-menu-landscape-3" />
   <link rel="stylesheet" href="./src/player-model.css?v=player-model-2" />
@@ -144,6 +144,7 @@
   <div id="hud">
     <div id="help">WASD: move · Shift: run · Space: jump · LMB: hold to grab · RMB: freeze · Hold E + mouse: rotate · Wheel: distance · Q: spawn · R: unfreeze · V: view</div>
     <div id="crosshair">+</div>
+    <div id="ammo-hud" aria-label="Ammo" hidden><span>AMMO</span><strong id="ammo-clip">0</strong><small id="ammo-reserve"></small></div>
     <div id="health-hud" aria-label="Health"><span class="health-label">HEALTH</span><span id="health-value">100</span></div>
     <div id="toolbar">
       <button id="camera-toggle" aria-label="Switch camera view">📷</button>
@@ -342,8 +343,8 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=gmod-health-1"></script>
-  <script type="module" src="./src/addon-manager.js"></script>
+  <script type="module" src="./src/main.js?v=swep-2"></script>
+  <script type="module" src="./src/addon-manager.js?v=swep-2"></script>
   <script type="module" src="./src/addon-ai.js"></script>
   <script type="module" src="./src/touch-controls.js?v=gdroid-1"></script>
 </body>

@@ -2,12 +2,12 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r18-gmod-health-hud';
+const VERSION = 'gmm-v102-r19-addon-weapons';
 
 const SHELL = [
   './',
   './index.html',
-  './src/style.css?v=gmod-health-1',
+  './src/style.css?v=swep-2',
   './src/addons.css',
   './src/startup-menu.css',
   './src/player-model.css',
@@ -23,8 +23,10 @@ const SHELL = [
   './src/addon-vfs.js',
   './src/vendor/lzma-decode.js',
   './src/addon-ai.js',
-  './src/lua-runtime.js',
-  './src/lua-worker.js',
+  './src/lua-runtime.js?v=swep-2',
+  './src/lua-worker.js?v=swep-2',
+  './src/gma.js',
+  './src/gma-worker.js',
   './src/source-addon-loader.js',
   './src/vendor/source-engine/SourceModelLoader.js',
   './src/vendor/source-engine/MDLLoader.js',
