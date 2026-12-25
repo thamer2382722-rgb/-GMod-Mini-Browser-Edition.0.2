@@ -1,3 +1,5 @@
+import { parsePHY } from './phy.js';
+import { prepareRagdoll, SourceRagdoll } from './source-ragdoll.js';
 import { getAddon, forEachAddon } from './addon-library.js';
 import './addon-vfs.js';
 
@@ -344,6 +346,36 @@ let RAPIER = null;
 let ragdollWorld = null;
 let ragdollBody = null;
 const RAGDOLL_PIVOT_HEIGHT = 0.9;
+// Jointed ragdoll from the model's .phy, for models that have one.
+const RAGDOLL_PHY = { 'male_07.glb': './public/models/male_07.phy' };
+let ragdollRig = null;
+let ragdoll = null;
+let cameraBeforeDeath = null;
+const playerVelocity = new THREE.Vector3();
+const lastPlayerPosition = new THREE.Vector3();
+
+async function loadRagdollRig(modelUrl, model) {
+  const phyUrl = RAGDOLL_PHY[String(modelUrl).split(/[?#]/)[0].split('/').pop()];
+  if (!phyUrl) return;
+  const response = await fetch(phyUrl);
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + phyUrl);
+  ragdollRig = prepareRagdoll(model, parsePHY(await response.arrayBuffer()));
+}
+
+function stopPlayerRagdoll() {
+  if (ragdollBody && ragdollWorld) {
+    try { ragdollWorld.removeRigidBody(ragdollBody); } catch {}
+    ragdollBody = null;
+  }
+  if (!ragdoll) return;
+  ragdoll.dispose();
+  ragdoll = null;
+  if (cameraBeforeDeath) cameraMode = cameraBeforeDeath;
+  // The animations take the skeleton back.
+  characterMixer?.stopAllAction();
+  currentCharacterAction = null;
+  playCharacterAnimation('idle');
+}
 
 const mapPhysicsBodies = [];
 
@@ -402,7 +434,22 @@ async function initializeRagdollPhysics() {
 }
 
 function startPlayerRagdoll() {
-  if (!ragdollWorld || ragdollBody) return;
+  if (!ragdollWorld || ragdollBody || ragdoll) return;
+
+  if (ragdollRig) {
+    const floor = mapData?.groundHeight(player.position.x, player.position.y + 2, player.position.z, 2);
+    try {
+      ragdoll = new SourceRagdoll(RAPIER, ragdollWorld, ragdollRig, {
+        velocity: playerVelocity.clone().clampLength(0, 8), floorY: floor ?? null
+      });
+      // The fall is seen from outside.
+      cameraBeforeDeath = cameraMode;
+      cameraMode = 'third';
+      return;
+    } catch (error) {
+      console.warn('Jointed ragdoll failed, using the simple one:', error);
+    }
+  }
 
   // A physical capsule tips and tumbles while the character's death
   // animation supplies the articulated body pose.
@@ -724,8 +771,8 @@ function triggerPlayerDeath() {
   touchSprinting = false;
   landingPlaying = false;
   keys.clear();
-  if (characterActions.death) playCharacterAnimation('death');
   startPlayerRagdoll();
+  if (!ragdoll && characterActions.death) playCharacterAnimation('death');
   console.info('Player died — physics ragdoll started.');
 }
 
@@ -968,7 +1015,7 @@ function animateGravityGun(dt) {
   }
 
   if (thirdPersonGun) {
-    thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third';
+    thirdPersonGun.visible = activeWeapon === 'physgun' && cameraMode === 'third' && !ragdoll;
     // Subtle idle sway follows the hand bone and its character animation.
     if (!gunHold) thirdPersonGun.rotation.z = Math.PI * 0 + Math.sin(weaponTime * 2.0) * 0.012;
   }
@@ -1000,6 +1047,7 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
 
       characterBody = result.holder;
       characterModelScale = result.scale;
+      loadRagdollRig(selectedModelUrl, gltf.scene).catch((error) => console.warn('No jointed ragdoll:', error));
       // Match common Mixamo, ValveBiped, and abbreviated right-hand names.
       rightHandBone = null;
       gltf.scene.traverse((object) => {
@@ -1425,7 +1473,7 @@ async function loadAddonWeapon(item,{restoring=false}={}){
     if(!restoring)setSpawnStatus('Starting '+item.name+'…');
     const addon=await readAddonRecord(item.addonId);
     if(!addon||addon.disabled){rememberWeapon(item,false);throw new Error('The addon is no longer installed or is unmounted.');}
-    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=multi-1'),import('./addon-weapon-view.js?v=multi-1')]);
+    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=ragdoll-1'),import('./addon-weapon-view.js?v=ragdoll-1')]);
     const problems=new Set();
     view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>{problems.add(text);setSpawnStatus(text);}});
     view.view.visible=false;
@@ -1535,7 +1583,7 @@ function tickAddonWeapon(weapon,dt){
     if(addonWeapons.get(weapon.id)!==weapon)return;
     weapon.busy=false;
     // Several weapons run at once: apply only what this one changed.
-    if(result.health!==message.health){health=Math.max(0,Math.min(100,health+result.health-message.health));updateHealthHud();}
+    if(result.health!==message.health&&!isDead){health=Math.max(0,Math.min(100,health+result.health-message.health));updateHealthHud();if(health===0)triggerPlayerDeath();}
     weapon.ammo={clip:result.clip,reserve:result.reserve};
     weapon.view.syncEntities(result.ents||[]);
     applyLuaWeaponEvents(weapon,result.events);
@@ -2052,10 +2100,7 @@ async function switchSandboxMap(mapId) {
     mapData.id = mapId;
     applyMapLighting(mapId);
 
-    if (ragdollBody && ragdollWorld) {
-      try { ragdollWorld.removeRigidBody(ragdollBody); } catch {}
-      ragdollBody = null;
-    }
+    stopPlayerRagdoll();
     player.position.copy(mapData.spawn.position);
     yaw = mapData.spawn.yaw || 0;
     cameraYaw = yaw;
@@ -2382,10 +2427,7 @@ function respawnPlayer() {
   if (!isDead || !mapReady || !mapData) return;
 
   isDead = false;
-  if (ragdollBody && ragdollWorld) {
-    ragdollWorld.removeRigidBody(ragdollBody);
-    ragdollBody = null;
-  }
+  stopPlayerRagdoll();
   health = 100;
   updateHealthHud();
 
@@ -2652,8 +2694,14 @@ function animate() {
 
   // Step the physical death body and make the character follow it.
   if (ragdollWorld) {
-    ragdollWorld.timestep = dt;
-    ragdollWorld.step();
+    if (ragdoll) {
+      // Smaller steps keep the joints tight.
+      ragdollWorld.timestep = dt / 2;
+      for (let i = 0; i < 2; i++) { ragdoll.step(dt / 2); ragdollWorld.step(); }
+    } else {
+      ragdollWorld.timestep = dt;
+      ragdollWorld.step();
+    }
     for (const prop of physgunProps) {
       const p = prop.body.translation();
       const q = prop.body.rotation();
@@ -2696,7 +2744,7 @@ function animate() {
   // =====================================
 
   if (isDead) {
-    if (characterActions.death) playCharacterAnimation('death');
+    if (!ragdoll && characterActions.death) playCharacterAnimation('death');
   } else if (landedThisFrame && characterActions.land && !flyMode) {
     landingPlaying = true;
     playCharacterAnimation(activeWeapon === 'physgun' && characterActions.gunLand ? 'gunLand' : 'land');
@@ -2744,7 +2792,7 @@ function animate() {
     }
   }
 
-  if (characterMixer) {
+  if (characterMixer && !ragdoll) {
     characterMixer.update(dt);
   }
 
@@ -2752,6 +2800,18 @@ function animate() {
   animateGravityGun(dt);
   updateAddonWeapon(dt);
   updatePhysgun(dt);
+
+  if (ragdoll) {
+    // The player origin follows the body so the camera stays with it.
+    const hips = ragdoll.pelvis;
+    const floor = mapData.groundHeight(hips.x, hips.y + 1, hips.z, 2);
+    player.position.set(hips.x, floor ?? hips.y - RAGDOLL_PIVOT_HEIGHT, hips.z);
+    player.updateWorldMatrix(true, true);
+    ragdoll.sync();
+  } else if (dt > 0) {
+    playerVelocity.subVectors(player.position, lastPlayerPosition).divideScalar(dt);
+    lastPlayerPosition.copy(player.position);
+  }
 
   // =====================================
   // CAMERA

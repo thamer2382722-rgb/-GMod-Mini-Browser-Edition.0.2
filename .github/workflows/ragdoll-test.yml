@@ -1,0 +1,24 @@
+name: Ragdoll in-game test
+
+on:
+  push:
+    branches: [main, 'ragdoll-**']
+    paths: ['src/**', 'public/models/male_07.*', '.github/scripts/test-ragdoll.mjs', '.github/workflows/ragdoll-test.yml']
+  workflow_dispatch:
+
+jobs:
+  ragdoll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Play the game, die and respawn
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/server.log 2>&1 &
+          sleep 2
+          node .github/scripts/test-ragdoll.mjs
