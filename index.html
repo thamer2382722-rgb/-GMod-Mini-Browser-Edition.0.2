@@ -11,7 +11,7 @@
   <link rel="icon" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>GMod Mini Browser Edition — Beta v0.1</title>
-  <link rel="stylesheet" href="./src/style.css?v=swep-3" />
+  <link rel="stylesheet" href="./src/style.css?v=multi-1" />
   <link rel="stylesheet" href="./src/addons.css" />
   <link rel="stylesheet" href="./src/startup-menu.css?v=live-menu-landscape-3" />
   <link rel="stylesheet" href="./src/player-model.css?v=player-model-2" />
@@ -180,7 +180,7 @@
         </section>
         <div class="workshop-divider"><span>OR IMPORT A FILE YOU ALREADY HAVE</span></div>
         <p class="addons-intro">Import a Garry’s Mod .GMA addon or a standard .ZIP exported by Gmad. ZIP files are extracted in-browser with their original folder paths preserved.</p>
-        <button id="gma-import" class="addon-primary">＋ IMPORT .GMA / ZIP</button><input id="gma-file" type="file" accept=".gma,.zip,application/octet-stream" hidden>
+        <button id="gma-import" class="addon-primary">＋ IMPORT .GMA / ZIP</button><input id="gma-file" type="file" accept=".gma,.zip,application/octet-stream" multiple hidden>
         <div id="gma-status" role="status">Source Engine assets and Lua scripts may need conversion before they work in the browser.</div>
       </div>
       <div id="addons-installed" class="addons-page" hidden><section class="addon-ai-panel"><strong>ADDON COMPATIBILITY AI</strong><p>Scan installed addons, connect related assets, and build a browser-compatibility report.</p><button id="addon-ai-scan" type="button">SCAN & PREPARE ALL ADDONS</button><div id="addon-ai-status" role="status">Ready to inspect your installed addons.</div></section><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
@@ -343,9 +343,9 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=swep-3"></script>
-  <script type="module" src="./src/addon-manager.js?v=swep-3"></script>
-  <script type="module" src="./src/addon-ai.js"></script>
+  <script type="module" src="./src/main.js?v=multi-1"></script>
+  <script type="module" src="./src/addon-manager.js?v=multi-1"></script>
+  <script type="module" src="./src/addon-ai.js?v=multi-1"></script>
   <script type="module" src="./src/touch-controls.js?v=gdroid-1"></script>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import { getAddon, forEachAddon } from './addon-library.js';
+import './addon-vfs.js';
 
 import * as THREE from 'three';
 
@@ -252,7 +254,8 @@ let physgunPrimary = false;
 let physgunHoldDistance = 5.5;
 let physgunMobileRotate = false;
 let activeWeapon = 'physgun';
-let activeAddonSWEP = null;
+let activeAddonSWEP = null; // the selected addon weapon, or null
+const addonWeapons = new Map(); // every loaded addon weapon, by slot id
 const physgunRaycaster = new THREE.Raycaster();
 const physgunNdc = new THREE.Vector2(0, 0);
 const physgunDirection = new THREE.Vector3();
@@ -1357,13 +1360,8 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  let installedAddonWeapons=[];
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
-   const request=indexedDB.open('gmod-mini-addon-library',3);
-   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
-   const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
-   try{
-     const addons=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
      const found=[],weapons=[];
-     for(const addon of addons){
+     const failed=await forEachAddon(addon=>{
        const files=addon.files||[],byPath=new Map(files.map(file=>[String(file.path||'').toLowerCase(),file]));
        const mdls=files.filter(file=>/\.mdl$/i.test(file.path||'')&&!/(^|\/)models\/weapons\//i.test(file.path));
        const glbs=files.filter(file=>/\.(glb|gltf)$/i.test(file.path||'')&&!/(^|\/)(models\/weapons|maps)\//i.test(file.path));
@@ -1388,106 +1386,140 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
          const weaponName=match[2],weaponPath=match[1]+weaponName+(match[3].toLowerCase()==='.lua'?'.lua':'');
          if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/^weapon_/i,'').replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · Lua weapon',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,weaponPath});
        }
-     }
+     });
      addonNpcItems=found;installedAddonWeapons=weapons;
-     return {npcs:found.length,weapons:weapons.length};
-   }finally{db.close();}
+     return {npcs:found.length,weapons:weapons.length,failed};
  }
  async function refreshAddonNpcItems(){
    if(spawnAddonRefresh){spawnAddonRefresh.disabled=true;spawnAddonRefresh.textContent='SCANNING…';}
    try{
      const counts=await readInstalledNpcModels();
      renderSpawnItems();
-     setSpawnStatus('Scanned installed addons: '+counts.npcs+' compatible GLB NPC model(s), '+counts.weapons+' detected weapon addon(s).');
+     setSpawnStatus('Scanned installed addons: '+counts.npcs+' compatible GLB NPC model(s), '+counts.weapons+' detected weapon addon(s).'+(counts.failed.length?' Could not read: '+counts.failed.join(', '):''));
    }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
    finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
  }
- async function readAddonRecord(id){
-  const request=indexedDB.open('gmod-mini-addon-library',3);
-  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
-  const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
-  try{return await new Promise((resolve,reject)=>{const req=db.transaction('addons','readonly').objectStore('addons').get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-  finally{db.close();}
-}
+ const readAddonRecord=id=>getAddon(id);
  // Seconds since start, shared with the Lua sandbox.
 let addonClock=0;
-async function loadAddonWeapon(item){
+const SAVED_WEAPONS='gmm-addon-weapons-v1';
+const loadingWeapons=new Set();
+function savedWeapons(){try{return JSON.parse(localStorage.getItem(SAVED_WEAPONS))||[];}catch{return [];}}
+function rememberWeapon(item,keep){
+  const list=savedWeapons().filter(entry=>entry.addonId!==item.addonId||entry.weaponName!==item.weaponName);
+  if(keep)list.push({addonId:item.addonId,weaponName:item.weaponName,weaponPath:item.weaponPath,name:item.name});
+  try{localStorage.setItem(SAVED_WEAPONS,JSON.stringify(list));}catch{}
+}
+function renumberWeaponSlots(){
+  weaponSlotButtons.forEach((button,index)=>{button.querySelector('.weapon-slot-number').textContent=String(index+1);});
+}
+// Each weapon gets its own Lua worker, view and slot; loading one never unloads another.
+async function loadAddonWeapon(item,{restoring=false}={}){
+  const id='addon:'+item.addonId+'::'+item.weaponName;
+  const existing=addonWeapons.get(id);
+  if(existing&&!existing.stripped){if(!restoring)selectWeapon(id);return;}
+  if(loadingWeapons.has(id))return;
+  loadingWeapons.add(id);
   let view=null,runtime=null;
   try{
-    setSpawnStatus('Starting '+item.name+'…');
+    if(!restoring)setSpawnStatus('Starting '+item.name+'…');
     const addon=await readAddonRecord(item.addonId);
-    if(!addon)throw new Error('The installed addon record could not be found.');
-    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=swep-3'),import('./addon-weapon-view.js?v=swep-3')]);
+    if(!addon||addon.disabled){rememberWeapon(item,false);throw new Error('The addon is no longer installed or is unmounted.');}
+    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=multi-1'),import('./addon-weapon-view.js?v=multi-1')]);
     const problems=new Set();
     view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>{problems.add(text);setSpawnStatus(text);}});
+    view.view.visible=false;
     runtime=await runtimeModule.loadLuaSWEP(addon,item.weaponPath,{now:addonClock,durations:metadata=>view.loadViewModel(metadata.viewModel)});
-    disposeAddonWeapon();
+    if(existing)disposeAddonWeapon(existing);
     runtime.metadata.errors.forEach(text=>problems.add(text));
-    activeAddonSWEP={id:'addon:'+item.addonId+'::'+item.weaponName,name:runtime.metadata.printName||item.name,runtime,addon,view,
+    const weapon={id,addonId:item.addonId,item,name:runtime.metadata.printName||item.name,runtime,addon,view,
       unit:viewModule.UNIT,input:{down1:false,press1:false,press2:false,pressR:false},busy:false,sinceTick:1,equipped:false,stripped:false,problems};
+    addonWeapons.set(id,weapon);
     view.loadWorldModel(runtime.metadata.worldModel);
     const selector=document.getElementById('weapon-selector');
     const button=document.createElement('button');button.type='button';button.className='weapon-slot';
-    button.dataset.equipWeapon=activeAddonSWEP.id;button.dataset.addonSlot='';
+    button.dataset.equipWeapon=id;button.dataset.addonSlot=id;
     const part=(tag,className,text)=>{const el=document.createElement(tag);el.className=className;el.textContent=text;return el;};
     const info=part('span','weapon-slot-info','');
-    info.append(part('strong','',activeAddonSWEP.name),part('small','','Addon weapon · '+(addon.name||'')));
+    info.append(part('strong','',weapon.name),part('small','','Addon weapon · '+(addon.name||'')));
     const icon=part('span','weapon-slot-icon','🔫');
     const picture=(addon.files||[]).find(file=>String(file.path).toLowerCase()==='materials/entities/'+String(item.weaponName).toLowerCase()+'.png');
     if(picture){
       const image=new Image(30,30),url=URL.createObjectURL(new Blob([picture.data],{type:'image/png'}));
       image.onload=()=>URL.revokeObjectURL(url);image.src=url;icon.replaceChildren(image);
     }
-    button.append(part('span','weapon-slot-number','3'),icon,info,part('span','weapon-slot-state','SELECT'));
+    button.append(part('span','weapon-slot-number',''),icon,info,part('span','weapon-slot-state','SELECT'));
     selector?.querySelector('.weapon-selector-slots')?.append(button);
     weaponSlotButtons.push(button);
-    button.addEventListener('click',()=>selectWeapon(button.dataset.equipWeapon));
-    selectWeapon(activeAddonSWEP.id);
-    activeAddonSWEP.equipped=true;
-    setSpawnStatus(activeAddonSWEP.name+' equipped.'+(problems.size?' '+[...problems].join(' | '):''));
-    applyLuaWeaponEvents(runtime.initial.events);
+    renumberWeaponSlots();
+    button.addEventListener('click',()=>selectWeapon(id));
+    rememberWeapon(item,true);
+    if(restoring){
+      applyLuaWeaponEvents(weapon,runtime.initial.events.filter(event=>event.type!=='sound'));
+      runtime.invoke('Holster').then(events=>applyLuaWeaponEvents(weapon,events)).catch(()=>{});
+      refreshWeaponSelector();
+    }else{
+      weapon.equipped=true;
+      selectWeapon(id);
+      setSpawnStatus(weapon.name+' equipped.'+(problems.size?' '+[...problems].join(' | '):''));
+      applyLuaWeaponEvents(weapon,runtime.initial.events);
+    }
   }catch(error){
-    if(activeAddonSWEP?.runtime!==runtime){view?.dispose();runtime?.dispose();}
-    setSpawnStatus('LUA SWEP ERROR: '+(error?.message||String(error)));
-  }
+    if(addonWeapons.get(id)?.runtime!==runtime||!runtime){view?.dispose();runtime?.dispose();}
+    setSpawnStatus('LUA SWEP ERROR ('+item.name+'): '+(error?.message||String(error)));
+  }finally{loadingWeapons.delete(id);}
 }
-function removeAddonSlot(){
-  const index=weaponSlotButtons.findIndex(entry=>'addonSlot' in entry.dataset);
+function removeAddonSlot(id){
+  const index=weaponSlotButtons.findIndex(entry=>entry.dataset.addonSlot===id);
   if(index>=0)weaponSlotButtons.splice(index,1)[0].remove();
+  renumberWeaponSlots();
 }
-function disposeAddonWeapon(){
-  const weapon=activeAddonSWEP;
-  if(!weapon)return;
+function disposeAddonWeapon(weapon){
+  if(addonWeapons.get(weapon.id)!==weapon)return;
   if(activeWeapon===weapon.id)selectWeapon('physgun');
   weapon.runtime.dispose();
   weapon.view.dispose();
-  removeAddonSlot();
-  activeAddonSWEP=null;
+  removeAddonSlot(weapon.id);
+  addonWeapons.delete(weapon.id);
+  if(activeAddonSWEP===weapon)activeAddonSWEP=null;
   updateAmmoHud();
 }
-function updateAmmoHud(result){
+// Weapons loaded before a refresh come back into their slots.
+async function restoreAddonWeapons(){
+  await window.gmodAddonVFSReady;
+  for(const item of savedWeapons())await loadAddonWeapon(item,{restoring:true});
+}
+window.addEventListener('gmod-addon-mounts-changed',({detail})=>{
+  if(!detail?.mounted){
+    for(const weapon of [...addonWeapons.values()])if(weapon.addonId===detail.id){rememberWeapon(weapon.item,false);disposeAddonWeapon(weapon);}
+    for(let i=addonNpcActors.length-1;i>=0;i--)if(addonNpcActors[i].item.addonId===detail.id){scene.remove(addonNpcActors[i].model);addonNpcActors.splice(i,1);}
+  }
+  if(activeSpawnCategory==='addon-npcs'||activeSpawnCategory==='addon-weapons')refreshAddonNpcItems();
+});
+function updateAmmoHud(){
   const hud=document.getElementById('ammo-hud');
   if(!hud)return;
-  const equipped=Boolean(activeAddonSWEP&&activeWeapon===activeAddonSWEP.id);
-  if(result&&equipped){
+  const result=activeAddonSWEP?.ammo;
+  const visible=Boolean(result&&activeWeapon===activeAddonSWEP.id&&(result.clip>=0||result.reserve>0));
+  if(visible){
     document.getElementById('ammo-clip').textContent=result.clip>=0?result.clip:result.reserve;
     document.getElementById('ammo-reserve').textContent=result.clip>=0?result.reserve:'';
-    hud.dataset.used=String(result.clip>=0||result.reserve>0);
   }
-  hud.hidden=!equipped||hud.dataset.used!=='true';
+  hud.hidden=!visible;
 }
-// Ticks the SWEP, its timers and its entities at about 20 Hz, sooner on a button press.
+// Ticks every loaded SWEP, its timers and entities at about 20 Hz, sooner on a button press.
 function updateAddonWeapon(dt){
   addonClock+=dt;
-  const weapon=activeAddonSWEP;
-  if(!weapon)return;
+  for(const weapon of addonWeapons.values())tickAddonWeapon(weapon,dt);
+  updateAmmoHud();
+}
+function tickAddonWeapon(weapon,dt){
   const equipped=!weapon.stripped&&activeWeapon===weapon.id;
   if(equipped!==weapon.equipped){
     weapon.equipped=equipped;
-    if(!weapon.stripped)weapon.runtime.invoke(equipped?'Deploy':'Holster').then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP ERROR: '+error.message));
+    if(!weapon.stripped)weapon.runtime.invoke(equipped?'Deploy':'Holster').then(events=>applyLuaWeaponEvents(weapon,events)).catch(error=>setSpawnStatus('SWEP ERROR: '+error.message));
   }
   weapon.view.update(dt,{equipped,firstPerson:cameraMode==='first',hand:rightHandBone||characterBody,yaw});
-  updateAmmoHud();
   if(!equipped||isDead)weapon.input.down1=weapon.input.press1=weapon.input.press2=weapon.input.pressR=false;
   weapon.sinceTick+=dt;
   const {press1,press2,pressR}=weapon.input;
@@ -1500,20 +1532,20 @@ function updateAddonWeapon(dt){
   weapon.input.press1=weapon.input.press2=weapon.input.pressR=false;
   weapon.busy=true;weapon.sinceTick=0;
   weapon.runtime.step(message).then(result=>{
-    if(activeAddonSWEP!==weapon)return;
+    if(addonWeapons.get(weapon.id)!==weapon)return;
     weapon.busy=false;
-    if(result.health!==message.health){health=result.health;updateHealthHud();}
-    updateAmmoHud(result);
+    // Several weapons run at once: apply only what this one changed.
+    if(result.health!==message.health){health=Math.max(0,Math.min(100,health+result.health-message.health));updateHealthHud();}
+    weapon.ammo={clip:result.clip,reserve:result.reserve};
     weapon.view.syncEntities(result.ents||[]);
-    applyLuaWeaponEvents(result.events);
+    applyLuaWeaponEvents(weapon,result.events);
   }).catch(error=>{
-    setSpawnStatus('SWEP STOPPED: '+(error?.message||error));
-    if(activeAddonSWEP===weapon)disposeAddonWeapon();
+    setSpawnStatus(weapon.name+' STOPPED: '+(error?.message||error));
+    disposeAddonWeapon(weapon);
   });
 }
-function applyLuaWeaponEvents(events){
-  const weapon=activeAddonSWEP;
-  if(!weapon)return;
+function applyLuaWeaponEvents(weapon,events){
+  if(addonWeapons.get(weapon.id)!==weapon)return;
   for(const event of events||[]){
     if(event.type==='bullet'){
       camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
@@ -1534,7 +1566,8 @@ function applyLuaWeaponEvents(events){
       // The script removed its own weapon; what it spawned keeps running.
       weapon.stripped=true;
       if(activeWeapon===weapon.id)selectWeapon('physgun');
-      removeAddonSlot();
+      removeAddonSlot(weapon.id);
+      rememberWeapon(weapon.item,false);
       setSpawnStatus(weapon.name+' was used up. Spawn it again from the menu.');
     }else if(event.type==='unsupported'){
       weapon.problems.add(event.name);
@@ -1612,8 +1645,12 @@ function makeAddonFallbackTexture(){
      if(item.kind==='addon-source-model'){
        try{
          setSpawnStatus('Source loader: reading MDL, VVD and VTX directly…');
-         const sourceModule=await import('./source-addon-loader.js');
-         model=(await sourceModule.loadSourceModelFromAddon(addon,item.filePath)).group;
+         const sourceModule=await import('./source-model.js');
+         const source=await sourceModule.loadAddonModel(addon,item.filePath);
+         if(!source)throw new Error('The model file is missing.');
+         source.group.rotation.x=-Math.PI/2; // Source is Z up
+         model=new THREE.Group();model.add(source.group);
+         clips=[...source.clips.values()].map(entry=>entry.clip);
          sourceMode=true;
        }catch(error){
          sourceError=error;
@@ -1890,7 +1927,10 @@ function refreshWeaponSelector() {
 }
 
 function selectWeapon(name) {
-  if (name !== 'physgun' && name !== 'hands' && name !== activeAddonSWEP?.id) return;
+  if (name !== 'physgun' && name !== 'hands' && !addonWeapons.has(name)) return;
+  // Release any held button on the weapon being put away.
+  if (activeAddonSWEP && activeAddonSWEP.id !== name) activeAddonSWEP.input.down1 = false;
+  activeAddonSWEP = addonWeapons.get(name) || null;
   if (activeWeapon === name) {
     toggleWeaponSelector(false);
     return;
@@ -2800,3 +2840,5 @@ setInterval(() => {
     `y ${player.position.y.toFixed(2)}  ` +
     `z ${player.position.z.toFixed(2)}`;
 }, 250);
+
+restoreAddonWeapons().catch(error=>console.warn('Could not restore addon weapons:',error));

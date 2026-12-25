@@ -172,5 +172,5 @@ async function handleSourceModelFailure(addon,item,error){
 }
 window.GModAddonAI={prepareAddon:prepareAddonSilently,handleSourceModelFailure};
 window.addEventListener('gmod-addon-imported',event=>{prepareAddonSilently(event.detail).catch(error=>console.warn('Background addon preparation failed:',error));});
-async function prepareExistingAddonsSilently(){try{for(const addon of await readAddons())await prepareAddonSilently(addon);}catch(error){console.warn('Background addon preparation skipped:',error);}}
+async function prepareExistingAddonsSilently(){try{for(const addon of await readAddons())await prepareAddonSilently(addon).catch(error=>console.warn('Addon preparation failed:',addon?.name,error));}catch(error){console.warn('Background addon preparation skipped:',error);}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',prepareExistingAddonsSilently,{once:true});else prepareExistingAddonsSilently();

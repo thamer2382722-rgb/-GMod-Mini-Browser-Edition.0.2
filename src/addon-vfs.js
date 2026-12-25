@@ -1,168 +1,79 @@
-// Virtual addon filesystem: GMA contents stay in IndexedDB and are exposed by path.
-// This does not extract files onto the device or execute addon Lua automatically.
-const DB_NAME = 'gmod-mini-addon-library';
-const DB_VERSION = 3;
-const STORAGE_KEY = 'gmod-mounted-addon-ids-v1';
+// Virtual addon filesystem: every enabled addon is mounted under addons/<id>/.
+// Only the file table is kept in memory; contents are read from IndexedDB on demand.
+import { getAddon, putAddon, forEachAddon } from './addon-library.js';
+
 const mounted = new Map();
-const objectUrls = new Set();
 
 function normalizePath(value) {
   const raw = String(value || '').replace(/\\/g, '/');
-  if (!raw || raw.startsWith('/') || /^[a-z]:/i.test(raw) || raw.split('/').some(part => part === '..')) {
-    throw new Error('Invalid virtual addon path.');
-  }
-  // GMA packages can contain harmless ./ prefixes or repeated separators.
-  const path = raw.split('/').filter(part => part && part !== '.').join('/').toLowerCase();
-  if (!path) throw new Error('Invalid virtual addon path.');
-  return path;
+  if (!raw || raw.startsWith('/') || /^[a-z]:/i.test(raw) || raw.split('/').includes('..')) throw new Error('Invalid virtual addon path.');
+  return raw.split('/').filter((part) => part && part !== '.').join('/').toLowerCase();
 }
 
-function openDatabase() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('addons')) db.createObjectStore('addons', { keyPath: 'id' });
-    };
-    request.onerror = () => reject(request.error || new Error('Could not open addon library.'));
-    request.onsuccess = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('addons')) {
-        db.close();
-        reject(new Error('Addon library is missing its addons store.'));
-        return;
-      }
-      resolve(db);
-    };
-  });
+function register(record) {
+  const files = new Map();
+  for (const file of record.files || []) files.set(normalizePath(file.path), { path: file.path, size: file.size });
+  if (!files.size) throw new Error('This addon has no readable files to mount.');
+  mounted.set(record.id, { id: record.id, name: record.name, fingerprint: record.fingerprint, files });
+  return { id: record.id, name: record.name, fileCount: files.size };
 }
 
-async function getAddon(id) {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('addons', 'readonly');
-    const request = tx.objectStore('addons').get(id);
-    request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => reject(request.error || new Error('Could not read addon.'));
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => { db.close(); reject(tx.error); };
-  });
-}
-
-function storedIds() {
-  try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(value) ? value.filter(id => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveIds() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...mounted.keys()])); } catch {}
-}
-
-function bytesToBlob(value) {
-  if (value instanceof Blob) return value;
-  if (value instanceof ArrayBuffer) return new Blob([value]);
-  if (ArrayBuffer.isView(value)) return new Blob([value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)]);
-  if (value?.buffer instanceof ArrayBuffer) return new Blob([value.buffer.slice(value.byteOffset || 0, (value.byteOffset || 0) + value.byteLength)]);
-  return null;
-}
+const changed = (id, state) => window.dispatchEvent(new CustomEvent('gmod-addon-mounts-changed', { detail: { id, mounted: state } }));
 
 export async function mountAddon(id) {
   const record = await getAddon(id);
   if (!record) throw new Error('This addon is no longer installed.');
-  const files = new Map();
-  for (const file of record.files || []) {
-    const path = normalizePath(file.path);
-    const blob = bytesToBlob(file.data ?? file.blob ?? file.content);
-    if (blob) files.set(path, { path, blob, size: file.size || blob.size, addonId: record.id, addonName: record.name });
-  }
-  if (!files.size) throw new Error('This addon has no readable files to mount.');
-  mounted.set(record.id, { id: record.id, name: record.name, files, importedAt: record.importedAt || 0 });
-  saveIds();
-  window.dispatchEvent(new CustomEvent('gmod-addon-mounts-changed', { detail: { id: record.id, mounted: true } }));
-  return { id: record.id, name: record.name, fileCount: files.size };
+  const twin = [...mounted.values()].find((entry) => entry.id !== id && record.fingerprint && entry.fingerprint === record.fingerprint);
+  if (twin) throw new Error('The same addon is already mounted as "' + twin.name + '".');
+  const result = register(record);
+  if (record.disabled) { delete record.disabled; await putAddon(record); }
+  changed(id, true);
+  return result;
 }
 
-export function unmountAddon(id) {
-  const entry = mounted.get(id);
-  if (!entry) return false;
+export async function unmountAddon(id) {
   mounted.delete(id);
-  for (const [url, owner] of objectUrls) {
-    if (owner === id) {
-      URL.revokeObjectURL(url);
-      objectUrls.delete(url);
-    }
-  }
-  saveIds();
-  window.dispatchEvent(new CustomEvent('gmod-addon-mounts-changed', { detail: { id, mounted: false } }));
-  return true;
+  const record = await getAddon(id);
+  if (record) { record.disabled = true; await putAddon(record); }
+  changed(id, false);
 }
 
-export function isAddonMounted(id) {
-  return mounted.has(id);
-}
-
-export function listMountedAddons() {
-  return [...mounted.values()].map(item => ({ id: item.id, name: item.name, fileCount: item.files.size }));
-}
+export const isAddonMounted = (id) => mounted.has(id);
+export const listMountedAddons = () => [...mounted.values()].map((entry) => ({ id: entry.id, name: entry.name, fileCount: entry.files.size }));
 
 export function listMountedFiles(prefix = '') {
-  const normalizedPrefix = String(prefix || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
-  const result = new Map();
-  // Later-mounted addons take precedence when two addons provide the same path.
+  const wanted = String(prefix).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  const result = [];
   for (const addon of mounted.values()) {
     for (const [path, file] of addon.files) {
-      if (path.startsWith(normalizedPrefix)) result.set(path, { path, size: file.size, addonId: file.addonId, addonName: file.addonName });
+      if (path.startsWith(wanted)) result.push({ path, virtualPath: 'addons/' + addon.id + '/' + path, size: file.size, addonId: addon.id, addonName: addon.name });
     }
   }
-  return [...result.values()];
+  return result;
 }
 
-export function readAddonFile(path) {
-  const normalized = normalizePath(path);
-  let found = null;
-  for (const addon of mounted.values()) {
-    const file = addon.files.get(normalized);
-    if (file) found = file;
-  }
-  return found ? found.blob.arrayBuffer() : Promise.resolve(null);
-}
-
-export function createAddonFileURL(path) {
-  const normalized = normalizePath(path);
-  let found = null;
-  for (const addon of mounted.values()) {
-    const file = addon.files.get(normalized);
-    if (file) found = file;
-  }
-  if (!found) return null;
-  const url = URL.createObjectURL(found.blob);
-  objectUrls.add([url, found.addonId]);
-  return url;
+/** Reads addons/<id>/path, or the named path from addonId (default: the last mounted owner). */
+export async function readAddonFile(path, addonId) {
+  const scoped = String(path).match(/^addons\/([^/]+)\/(.+)$/i);
+  const wanted = normalizePath(scoped ? scoped[2] : path);
+  const owner = scoped?.[1] || addonId || [...mounted.values()].reverse().find((entry) => entry.files.has(wanted))?.id;
+  const entry = mounted.get(owner)?.files.get(wanted);
+  if (!entry) return null;
+  const file = (await getAddon(owner))?.files.find((item) => item.path === entry.path);
+  if (!file) return null;
+  return file.data instanceof Blob ? file.data.arrayBuffer() : file.data;
 }
 
 export async function restoreMountedAddons() {
-  const restored = [];
-  for (const id of storedIds()) {
-    try { restored.push(await mountAddon(id)); }
-    catch { mounted.delete(id); }
-  }
-  saveIds();
-  return restored;
+  mounted.clear();
+  return forEachAddon(register);
 }
 
-window.gmodAddonVFS = Object.freeze({
-  mountAddon,
-  unmountAddon,
-  isAddonMounted,
-  listMountedAddons,
-  listMountedFiles,
-  readAddonFile,
-  createAddonFileURL,
-  restoreMountedAddons
+// Newly imported addons mount straight away.
+window.addEventListener('gmod-addon-imported', (event) => {
+  try { register(event.detail); changed(event.detail.id, true); }
+  catch (error) { console.warn('[Addon VFS] Mount failed:', error); }
 });
 
-restoreMountedAddons().catch(error => console.warn('[Addon VFS] Restore failed:', error));
+window.gmodAddonVFS = Object.freeze({ mountAddon, unmountAddon, isAddonMounted, listMountedAddons, listMountedFiles, readAddonFile, restoreMountedAddons });
+window.gmodAddonVFSReady = restoreMountedAddons().then(() => changed(null, true)).catch((error) => console.warn('[Addon VFS] Restore failed:', error));
