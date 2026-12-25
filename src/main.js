@@ -2696,8 +2696,8 @@ function animate() {
   if (ragdollWorld) {
     if (ragdoll) {
       // Smaller steps keep the joints tight.
-      ragdollWorld.timestep = dt / 4;
-      for (let i = 0; i < 4; i++) { ragdoll.step(dt / 4); ragdollWorld.step(); }
+      ragdollWorld.timestep = dt / 2;
+      for (let i = 0; i < 2; i++) { ragdoll.step(dt / 2); ragdollWorld.step(); }
     } else {
       ragdollWorld.timestep = dt;
       ragdollWorld.step();

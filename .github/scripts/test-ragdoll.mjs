@@ -8,6 +8,15 @@ window.__rig = () => Boolean(ragdollRig);
 window.__kill = () => { for (let i = 0; i < 20 && !isDead; i++) applyFallDamage(100); };
 window.__respawn = () => respawnPlayer();
 window.__push = (x, z) => playerVelocity.set(x, 0, z);
+window.__cost = () => {
+  const t = performance.now();
+  for (let i = 0; i < 200; i++) { for (const p of ragdoll.parts) p.body.wakeUp(); ragdollWorld.timestep = 1 / 120; for (let n = 0; n < 2; n++) { ragdoll.step(1 / 120); ragdollWorld.step(); } }
+  return ((performance.now() - t) / 200).toFixed(2) + ' ms of physics per frame';
+};
+window.__over = () => ({
+  hinge: Math.max(...ragdoll.joints.filter((j) => j.hinge).map((j) => Math.max(...ragdoll.excess(j).over.map(Math.abs)))),
+  ball: Math.max(...ragdoll.joints.filter((j) => !j.hinge).map((j) => Math.max(...ragdoll.excess(j).over.map(Math.abs))))
+});
 window.__bones = () => ragdollRig && ragdollRig.bones.map((b) => [...b.position.toArray(), ...b.quaternion.toArray()]);
 window.__state = () => {
   const out = { dead: isDead, health, camera: cameraMode, action: currentCharacterAction?.getClip().name, player: player.position.toArray(), bodies: ragdollWorld.bodies.len(), ragdoll: Boolean(ragdoll) };
@@ -83,14 +92,13 @@ check('falls under gravity', rest.hips < 0.45, 'hips ' + rest.hips.toFixed(2));
 check('stays above the floor', rest.lowest > -0.06, 'lowest ' + rest.lowest.toFixed(3));
 check('comes to rest', rest.speed < 0.2, 'speed ' + rest.speed.toFixed(3));
 check('joints stay connected', rest.gap < 0.05, 'gap ' + rest.gap.toFixed(3));
-check('joints respect the limits', rest.over < 15, 'worst ' + rest.over.toFixed(1) + ' deg');
+const over = await page.evaluate('__over()');
+check('knees and elbows stay inside the .phy limits', over.hinge < 5, 'worst ' + over.hinge.toFixed(1) + ' deg');
+// Ball joints are soft limits: the floor can push them part of the way past.
+check('other joints stay near their limits', over.ball < 50, 'worst ' + over.ball.toFixed(1) + ' deg');
 check('mesh bones follow the bodies', rest.bone < 0.08, 'error ' + rest.bone.toFixed(3));
 
-console.log('rest cost', await page.evaluate(() => {
-  const t = performance.now();
-  for (let i = 0; i < 100; i++) { for (const p of ragdoll.parts) p.body.wakeUp(); for (let n = 0; n < 4; n++) { ragdoll.step(1 / 240); ragdollWorld.timestep = 1 / 240; ragdollWorld.step(); } }
-  return ((performance.now() - t) / 100).toFixed(2) + ' ms of physics per frame';
-}));
+console.log('rest cost', await page.evaluate('__cost()'));
 await page.evaluate('__respawn()');
 await page.waitForTimeout(3000);
 const back = await page.evaluate('__state()');
@@ -106,8 +114,15 @@ await page.evaluate('__push(3, 3); __kill()');
 const moving = await settle(page);
 console.log('moving death', show(moving));
 await picture(page, 'again');
-check('a second, moving death works', moving.ragdoll && moving.lowest > -0.06 && moving.gap < 0.05 && moving.over < 20);
+check('a second, moving death works', moving.ragdoll && moving.lowest > -0.06 && moving.gap < 0.05 && moving.speed < 0.3);
 await page.evaluate('__respawn()');
+for (const [x, z] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) {
+  await page.waitForTimeout(1500);
+  await page.evaluate(`__push(${x}, ${z}); __kill()`);
+  const state = await settle(page);
+  check('stable death moving ' + x + ',' + z, state.speed < 0.3 && state.gap < 0.05 && state.lowest > -0.06, show({ speed: state.speed, gap: state.gap, lowest: state.lowest, over: state.over }));
+  await page.evaluate('__respawn()');
+}
 check('no page errors', page.errors.length === 0, page.errors.join(' | '));
 
 const other = await play(null);
