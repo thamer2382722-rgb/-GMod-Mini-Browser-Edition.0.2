@@ -234,6 +234,8 @@ class SourceModelLoader {
 
 										obj.add( mesh );
 										mesh.userData.materialIndex = mdlMesh.material;
+										mesh.userData.bodyPart = i;
+										mesh.userData.variant = i2;
 
 									} );
 

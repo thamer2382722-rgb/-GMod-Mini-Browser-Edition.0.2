@@ -14,22 +14,50 @@ async function getFengari() {
   return self.fengari;
 }
 
+// GMod's `continue`: wrap the loop body in do...end and jump to a label after it.
+function addContinue(source) {
+  if (!/\bcontinue\b/.test(source)) return source;
+  const lexer = /--\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|\[(=*)\[[\s\S]*?\]\2\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|[.:]?[A-Za-z_]\w*/g;
+  const blocks = [], edits = [];
+  let loop = null, labels = 0;
+  for (const match of source.matchAll(lexer)) {
+    const word = match[0], at = match.index, end = at + word.length;
+    if (word === 'for' || word === 'while') loop = { loop: true };
+    else if (word === 'do') { blocks.push(loop ? { ...loop, body: end } : {}); loop = null; }
+    else if (word === 'repeat') blocks.push({ loop: true, body: end });
+    else if (word === 'function') blocks.push({ fn: true });
+    else if (word === 'if') blocks.push({});
+    else if (word === 'continue') {
+      for (let i = blocks.length - 1; i >= 0 && !blocks[i].fn; i--) {
+        if (!blocks[i].loop) continue;
+        blocks[i].label ||= '__continue' + (++labels);
+        edits.push([at, end, 'goto ' + blocks[i].label]);
+        break;
+      }
+    } else if (word === 'end' || word === 'until') {
+      const block = blocks.pop();
+      if (block?.label) edits.push([block.body, block.body, ' do '], [at, at, ' end ::' + block.label + ':: ']);
+    }
+  }
+  return edits.sort((a, b) => b[0] - a[0]).reduce((out, [from, to, text]) => out.slice(0, from) + text + out.slice(to), source);
+}
+
 // GMod's Lua accepts C-style operators and comments; standard Lua does not.
 function fromGLua(source) {
   const token = /(--\[(=*)\[[\s\S]*?\]\2\]|--[^\n]*)|(\[(=*)\[[\s\S]*?\]\4\]|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*')|(\/\*[\s\S]*?\*\/)|(\/\/[^\n]*)|(!=|&&|\|\||!)/g;
-  return String(source).replace(/^\uFEFF/, '').replace(token, (m, comment, _a, string, _b, block, line, op) => {
+  return addContinue(String(source).replace(/^\uFEFF/, '').replace(token, (m, comment, _a, string, _b, block, line, op) => {
     if (comment || string) return m;
     if (block) return ' ' + block.replace(/[^\n]/g, ' ');
     if (line) return '';
     return { '!=': '~=', '&&': ' and ', '||': ' or ', '!': ' not ' }[op];
-  });
+  }));
 }
 
 const PRELUDE = String.raw`
 local load, rawget, rawset, setmetatable, type, tostring, tonumber, ipairs, pairs, select =
   load, rawget, rawset, setmetatable, type, tostring, tonumber, ipairs, pairs, select
 local events, reported, timers, now = {}, {}, {}, 0
-__sources, __folder = {}, ''
+__sources, __folder, __durations = {}, '', {}
 SERVER, CLIENT = true, false
 
 local function emit(kind, data) data = data or {}; data.type = kind; events[#events + 1] = data end
@@ -41,7 +69,9 @@ local stubs = {}
 local function missing(name)
   if stubs[name] then return stubs[name] end
   local stub = setmetatable({ __missing = true }, {
-    __index = function(_, k) return missing(name .. '.' .. tostring(k)) end,
+    __index = function(_, k) if type(k) == 'number' then return nil end return missing(name .. '.' .. tostring(k)) end,
+    __pairs = function() return function() return nil end end,
+    __len = function() return 0 end,
     __newindex = function() end,
     __call = function() unsupported(name); return stubs[name] end })
   stubs[name] = stub
@@ -72,15 +102,23 @@ function V:Normalize() local n = self:GetNormalized(); self.x, self.y, self.z = 
 function V:Distance(o) return (self - o):Length() end
 function V:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
 function V:Angle() return Angle(-math.deg(math.atan(self.z, math.sqrt(self.x^2 + self.y^2))), math.deg(math.atan(self.y, self.x)), 0) end
+V.__eq = function(a, b) return a.x == b.x and a.y == b.y and a.z == b.z end
+function V:Length2D() return math.sqrt(self.x^2 + self.y^2) end
+function V:LengthSqr() return self.x^2 + self.y^2 + self.z^2 end
+function V:DistToSqr(o) return (self - o):LengthSqr() end
+function LerpVector(f, a, b) return a + (b - a) * f end
+function Lerp(f, a, b) return a + (b - a) * f end
+function VectorRand() return Vector(math.random() * 2 - 1, math.random() * 2 - 1, math.random() * 2 - 1) end
 function Angle(p, y, r)
   local a = { p = p or 0, y = y or 0, r = r or 0 }
   function a:Forward() local p, y = math.rad(self.p), math.rad(self.y); return Vector(math.cos(p) * math.cos(y), math.cos(p) * math.sin(y), -math.sin(p)) end
   function a:Right() local y = math.rad(self.y); return Vector(math.sin(y), -math.cos(y), 0) end
-  function a:Up() return Vector(0, 0, 1) end
+  function a:Up() local p, y = math.rad(self.p), math.rad(self.y); return Vector(math.sin(p) * math.cos(y), math.sin(p) * math.sin(y), math.cos(p)) end
   return a
 end
 function Color(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
 vector_origin, angle_zero, color_white = Vector(), Angle(), Color(255, 255, 255)
+vector_up = Vector(0, 0, 1)
 
 -- Library helpers ------------------------------------------------------------
 local random = math.random
@@ -121,29 +159,226 @@ MsgN, MsgC = Msg, Msg
 function ErrorNoHalt(t) emit('message', { name = tostring(t) }) end
 NULL = setmetatable({ __null = true }, { __index = function(_, k) return function() return false end end })
 
+local floorZ, decals = 0, {}
+local function xyz(v) return { v.x, v.y, v.z } end
 util = { PrecacheModel = function() end, PrecacheSound = function() end, AddNetworkString = function() end }
 function util.TraceLine(t)
-  unsupported('util.TraceLine/TraceHull hit detection (traces always miss)')
-  return { Hit = false, HitWorld = false, Entity = NULL, HitPos = t and t.endpos or Vector(), HitNormal = Vector(0, 0, 1) }
+  unsupported('traces only hit the ground, not walls, props or NPCs')
+  local from, to = t.start or Vector(), t.endpos or Vector()
+  if from.z > floorZ and to.z <= floorZ then
+    local hit = from + (to - from) * ((from.z - floorZ) / (from.z - to.z))
+    return { Hit = true, HitWorld = true, Entity = NULL, HitPos = hit, HitNormal = Vector(0, 0, 1) }
+  end
+  return { Hit = false, HitWorld = false, Entity = NULL, HitPos = to, HitNormal = Vector(0, 0, 1) }
 end
 util.TraceHull = util.TraceLine
+function util.Decal(name, from, to)
+  local tr = util.TraceLine({ start = from, endpos = to })
+  if tr.Hit then emit('decal', { material = decals[name] or tostring(name), pos = xyz(tr.HitPos) }) end
+end
 timer = {
   Simple = function(d, f) timers[#timers + 1] = { at = now + d, f = f } end,
   Create = function(name, d, reps, f) timer.Remove(name); timers[#timers + 1] = { at = now + d, f = f, name = name, d = d, left = reps == 0 and math.huge or reps } end,
   Remove = function(name) for i = #timers, 1, -1 do if timers[i].name == name then table.remove(timers, i) end end end,
   Exists = function(name) for _, t in ipairs(timers) do if t.name == name then return true end end return false end }
-hook = { Add = function() unsupported('hook.Add') end, Remove = function() end, Run = function() end }
-game = { AddParticles = function() end, AddDecal = function() end, SinglePlayer = function() return true end }
+hook = { Add = function() unsupported('hook.Add (game events are not fired)') end, Remove = function() end, Run = function() end }
+game = { AddParticles = function() end, AddDecal = function(name, material) decals[name] = material end, SinglePlayer = function() return true end }
 sound = { Add = function() end, Play = function(n) emit('sound', { name = tostring(n) }) end }
 language = { Add = function() end }
 killicon = { Add = function() end, AddFont = function() end }
 scripted_ents = { Register = function() end }
+cleanup = { Add = function() end, Register = function() end }
+undo = { Create = function() end, AddEntity = function() end, SetPlayer = function() end, Finish = function() end }
 function GetConVar() return { GetFloat = function() return 1 end, GetInt = function() return 1 end, GetBool = function() return false end } end
 CreateConVar, CreateClientConVar = GetConVar, GetConVar
-ents = { Create = function(class)
-  emit('entity', { class = tostring(class) })
-  return setmetatable({}, { __index = function(_, k) return function() end end })
-end }
+
+function RecipientFilter()
+  local f = {}
+  return setmetatable(f, { __index = function() return function() return f end end })
+end
+local soundIds = 0
+function CreateSound(_, name)
+  soundIds = soundIds + 1
+  local id = soundIds
+  local patchObject = {}
+  function patchObject:Play() emit('sound', { name = tostring(name), id = id }) end
+  patchObject.PlayEx = patchObject.Play
+  function patchObject:Stop() emit('soundstop', { id = id }) end
+  patchObject.FadeOut = patchObject.Stop
+  return setmetatable(patchObject, { __index = function() return function() end end })
+end
+
+-- Messages to the client: client code is not run, so the host shows a plain effect.
+local message
+local netLibrary = {
+  Start = function(name) message = { name = tostring(name), points = {} } end,
+  WriteVector = function(v) if message and v then message.points[#message.points + 1] = xyz(v) end end }
+local function send()
+  if message then emit('effect', message); unsupported('client-side effects for net message "' .. message.name .. '"'); message = nil end
+end
+netLibrary.Send, netLibrary.Broadcast, netLibrary.SendPVS, netLibrary.SendPAS = send, send, send, send
+net = setmetatable(netLibrary, { __index = function() return function() end end })
+
+-- Entities -------------------------------------------------------------------
+local E, entities, classes, entityIds = {}, {}, {}, 0
+function E:IsValid() return not rawget(self, '__null') end
+function E:IsPlayer() return false end
+function E:IsNPC() return false end
+function E:IsNextBot() return false end
+function E:IsWeapon() return false end
+function E:Health() return 0 end
+function E:GetClass() return self.__class end
+function E:SetPos(v) self.__pos = Vector(v.x, v.y, v.z) end
+function E:GetPos() return self.__pos end
+E.WorldSpaceCenter = E.GetPos
+function E:SetAngles(a) self.__ang = Angle(a.p, a.y, a.r) end
+function E:GetAngles() return self.__ang end
+function E:SetModel(m) self.__model = m end
+function E:GetModel() return self.__model end
+function E:SetOwner(o) self.__owner = o end
+function E:GetOwner() return self.__owner or NULL end
+function E:SetBodygroup(i, v) self.__body = { i, v } end
+function E:GetVelocity() return self.__vel end
+function E:EmitSound(n) emit('sound', { name = tostring(n) }) end
+function E:NextThink(t) self.__nextThink = t end
+function E:Remove() self.__null = true end
+function E:Activate() end
+function E:PhysicsInit() self.__physics = true end
+function E:GetPhysicsObject()
+  local e = self
+  return setmetatable({
+    IsValid = function() return not rawget(e, '__null') end,
+    SetVelocity = function(_, v) e.__vel = Vector(v.x, v.y, v.z) end,
+    AddVelocity = function(_, v) e.__vel = e.__vel + v end,
+    GetVelocity = function() return e.__vel end,
+    AddAngleVelocity = function(_, v) e.__spin = e.__spin + v end,
+    ApplyForceCenter = function(_, v) e.__vel = e.__vel + v * 0.2 end,
+  }, { __index = function() return function() end end })
+end
+for _, name in ipairs({ 'SetMoveType', 'SetSolid', 'SetCollisionGroup', 'SetRenderMode', 'SetRenderFX', 'SetColor', 'SetMaterial', 'DrawShadow', 'SetUseType', 'SetGravity', 'TakeDamageInfo', 'SetModelScale', 'SetSkin' }) do
+  E[name] = function() end
+end
+local function netDefault(kind)
+  if kind == 'Bool' then return false end
+  if kind == 'String' then return '' end
+  return 0
+end
+function E:NetworkVar(kind, _, name)
+  local value = netDefault(kind)
+  self['Set' .. name] = function(_, v) value = v end
+  self['Get' .. name] = function() return value end
+end
+
+local function nwvars(object)
+  local values = {}
+  for _, kind in ipairs({ 'Bool', 'Float', 'Int', 'String', 'Entity', 'Vector' }) do
+    local fallback = ({ Bool = false, Float = 0, Int = 0, String = '' })[kind]
+    object['SetNW' .. kind] = function(_, k, v) values[k] = v end
+    object['GetNW' .. kind] = function(_, k, d) if values[k] ~= nil then return values[k] end if d ~= nil then return d end return fallback end
+  end
+end
+
+local function entityClass(class)
+  if classes[class] ~= nil then return classes[class] end
+  local found = false
+  for _, path in ipairs({ 'lua/entities/' .. class .. '.lua', 'lua/entities/' .. class .. '/shared.lua', 'lua/entities/' .. class .. '/init.lua' }) do
+    local source = __sources[path]
+    if source then
+      if not found then ENT, found = {}, true end
+      local chunk, err = load(source, '@' .. path, 't')
+      local ok, failure = pcall(chunk or error, err)
+      if not ok then emit('error', { name = 'entity ' .. class .. ': ' .. tostring(failure) }) end
+    end
+  end
+  classes[class] = found and ENT or false
+  ENT = nil
+  return classes[class]
+end
+
+ents = {}
+function ents.Create(name)
+  local class = string.lower(tostring(name))
+  local def = entityClass(class)
+  if not def and class ~= 'prop_physics' then unsupported('entity class ' .. class); return NULL end
+  if #entities >= 40 then return NULL end
+  entityIds = entityIds + 1
+  local e = { __id = entityIds, __class = class, __pos = Vector(), __ang = Angle(), __vel = Vector(), __spin = Vector(), __physics = class == 'prop_physics' }
+  setmetatable(e, { __index = function(_, k)
+    local v
+    if def then v = def[k] end
+    if v == nil then v = E[k] end
+    if v == nil and type(k) == 'string' and (k:match('^Set%u') or k:match('^Get%u') or k:match('^Phys%u') or k:match('^Enable%u')) then return missing('Entity:' .. k) end
+    return v
+  end })
+  nwvars(e)
+  function e:Spawn()
+    entities[#entities + 1] = self
+    if def and def.SetupDataTables then self:SetupDataTables() end
+    if def and def.Initialize then self:Initialize() end
+  end
+  return e
+end
+function SafeRemoveEntity(e) if IsValid(e) and e.__id then e:Remove() end end
+function SafeRemoveEntityDelayed(e, d) if IsValid(e) then e.__removeAt = now + d end end
+
+local World = setmetatable({ __class = 'worldspawn' }, { __index = E })
+function game.GetWorld() return World end
+
+function DamageInfo()
+  local values = {}
+  return setmetatable({}, { __index = function(_, k)
+    if k:sub(1, 3) == 'Set' then return function(_, v) values[k:sub(4)] = v end end
+    if k:sub(1, 3) == 'Get' then return function() return values[k:sub(4)] or 0 end end
+    return function() end
+  end })
+end
+
+local function guardEntity(e, method, ...)
+  local ok, err = pcall(e[method], e, ...)
+  if not ok then
+    local text = e.__class .. ':' .. method .. ': ' .. tostring(err)
+    if not reported[text] then reported[text] = true; emit('error', { name = text }) end
+  end
+end
+
+-- Gravity and a flat floor; there is no other collision.
+local function simulate(dt)
+  for i = #entities, 1, -1 do
+    local e = entities[i]
+    if not rawget(e, '__null') and e.__physics and not e.__resting then
+      local vel = e.__vel - Vector(0, 0, 600 * dt)
+      local pos = e.__pos + vel * dt
+      local spin = e.__spin
+      e.__ang = Angle(e.__ang.p + spin.x * dt, e.__ang.y + spin.y * dt, e.__ang.r + spin.z * dt)
+      if pos.z <= floorZ + 3 then
+        pos.z = floorZ + 3
+        local impact = vel
+        vel = Vector(vel.x * 0.45, vel.y * 0.45, -vel.z * 0.2)
+        e.__spin = spin * 0.4
+        if vel:Length() < 40 then vel, e.__spin, e.__resting = Vector(), Vector(), true end
+        e.__pos, e.__vel = pos, vel
+        if e.PhysicsCollide and impact.z < -40 then
+          guardEntity(e, 'PhysicsCollide', { HitEntity = World, HitPos = Vector(pos.x, pos.y, floorZ), OurOldVelocity = impact, HitNormal = Vector(0, 0, -1), Speed = impact:Length() })
+        end
+      else
+        e.__pos, e.__vel = pos, vel
+      end
+    end
+    if not rawget(e, '__null') and e.Think and now >= (e.__nextThink or 0) then guardEntity(e, 'Think') end
+    if e.__removeAt and now >= e.__removeAt then e.__null = true end
+    if rawget(e, '__null') then table.remove(entities, i) end
+  end
+end
+
+local function entityStates()
+  local out = {}
+  for _, e in ipairs(entities) do
+    if e.__model then
+      out[#out + 1] = { id = e.__id, model = e.__model, pos = xyz(e.__pos), vel = xyz(e.__vel), ang = { e.__ang.p, e.__ang.y, e.__ang.r }, body = e.__body }
+    end
+  end
+  return out
+end
 
 -- The player -----------------------------------------------------------------
 local P = { hp = 100, pos = Vector(0, 0, 64), aim = Vector(1, 0, 0) }
@@ -161,21 +396,46 @@ function P:IsValid() return true end
 function P:IsNPC() return false end
 function P:Alive() return self.hp > 0 end
 function P:OnGround() return true end
-function P:GetActiveWeapon() return SWEP end
+function P:GetActiveWeapon() return P.holding and SWEP or NULL end
+function P:GetWeapon(class) return class == SWEP.ClassName and not SWEP.__stripped and SWEP or NULL end
+function P:HasWeapon(class) return class == SWEP.ClassName and not SWEP.__stripped end
+function P:StripWeapon(class) if class == SWEP.ClassName and not SWEP.__stripped then SWEP.__stripped = true; emit('strip') end end
+function P:GetPreviousWeapon() return NULL end
+function P:SelectWeapon() end
+function P:GetObserverMode() return 'OBS_MODE_NONE' end
+function P:GetClass() return 'player' end
+function P:IsNextBot() return false end
+function P:IsWeapon() return false end
+function P:IsDormant() return false end
+function P:WorldSpaceCenter() return self:GetPos() + Vector(0, 0, 36) end
+function P:EmitSound(n) emit('sound', { name = tostring(n) }) end
+function P:ScreenFade() emit('flash') end
+function P:TakeDamageInfo(d) self:SetHealth(self.hp - d:GetDamage()) end
+function P:TakeDamage(n) self:SetHealth(self.hp - n) end
 function P:GetInternalVariable() return nil end
 function P:LagCompensation() end
 function P:SetAnimation() end
 function P:ViewPunch() end
 function P:MuzzleFlash() end
-function P:KeyDown() return false end
-P.KeyPressed = P.KeyDown
+P.keys, P.pressed, P.holding = {}, {}, true
+function P:KeyDown(k) return P.keys[k] == true end
+function P:KeyPressed(k) return P.pressed[k] == true end
+nwvars(P)
+player = setmetatable({ GetAll = function() return { P } end }, { __index = function(_, k) return missing('player.' .. k) end })
+function ents.FindInSphere(pos, radius)
+  local out = {}
+  if P:WorldSpaceCenter():Distance(pos) <= radius then out[1] = P end
+  for _, e in ipairs(entities) do if e.__pos:Distance(pos) <= radius then out[#out + 1] = e end end
+  return out
+end
 function P:FireBullets(b) emit('bullet', { damage = tonumber(b.Damage) or 0, count = tonumber(b.Num) or 1, spread = b.Spread and b.Spread.x or 0 }) end
 function P:GetViewModel()
   return setmetatable({
     LookupSequence = function(_, n) return n end,
+    IsValid = function() return true end,
     SendViewModelMatchingSequence = function(_, n) emit('animation', { name = tostring(n) }) end,
-    SequenceDuration = function() return 0.5 end, GetPlaybackRate = function() return 1 end,
-    GetSequence = function() return 0 end, SetPlaybackRate = function() end },
+    SequenceDuration = function(_, n) return __durations[string.lower(tostring(n))] or 0.5 end, GetPlaybackRate = function() return 1 end,
+    GetSequence = function() return 0 end, SetPlaybackRate = function() end, SetBodygroup = function() end },
     { __index = function(_, k) return missing('ViewModel:' .. k) end })
 end
 function P:GetAmmoCount() return SWEP.__reserve or 0 end
@@ -189,6 +449,8 @@ function LocalPlayer() return P end
 -- weapon_base ----------------------------------------------------------------
 local W = {}
 function W:GetOwner() return P end
+function W:GetClass() return self.ClassName end
+function W:IsWeapon() return true end
 function W:SetHoldType(t) self.__holdtype = t end
 function W:GetHoldType() return self.__holdtype or '' end
 W.SetWeaponHoldType = W.SetHoldType
@@ -232,8 +494,8 @@ function W:Holster() return true end
 function W:Think() end
 function W:PrimaryAttack() if self:CanPrimaryAttack() then self:ShootBullet(10, 1, 0.02); self:TakePrimaryAmmo(1) end end
 function W:SecondaryAttack() end
-function W:NetworkVar(_, _, name)
-  local value = 0
+function W:NetworkVar(kind, _, name)
+  local value = netDefault(kind)
   self['Set' .. name] = function(_, v) value = v end
   self['Get' .. name] = function() return value end
 end
@@ -242,7 +504,7 @@ function W:IsValid() return true end
 SWEP = { Primary = {}, Secondary = {} }
 weapons = { Register = function(def, name) SWEP = def; SWEP.ClassName = name end, GetStored = function() return SWEP end }
 
-for _, name in ipairs({ 'render', 'surface', 'draw', 'net', 'vgui', 'cam', 'concommand', 'constraint', 'physenv', 'file', 'http', 'sql', 'input', 'gui', 'player', 'team', 'engine', 'ParticleEffect', 'ParticleEmitter', 'EffectData', 'DamageInfo' }) do
+for _, name in ipairs({ 'render', 'surface', 'draw', 'vgui', 'cam', 'concommand', 'constraint', 'physenv', 'file', 'http', 'sql', 'input', 'gui', 'team', 'engine', 'ParticleEffect', 'ParticleEmitter', 'EffectData' }) do
   _G[name] = missing(name)
 end
 util = setmetatable(util, { __index = function(_, k) return missing('util.' .. k) end })
@@ -250,7 +512,8 @@ setmetatable(_G, { __index = function(_, k)
   if type(k) == 'string' and k:match('^[%u%d_]+$') and #k > 2 and k ~= 'SWEP' then return k end end })
 
 -- Host entry points -----------------------------------------------------------
-local function quote(s) return '"' .. s:gsub('[%c\\"]', function(c) return string.format('\\u%04x', c:byte()) end) .. '"' end
+local escapes = { ['"'] = '\\"', ['\\'] = '\\\\' }
+local function quote(s) return '"' .. (s:gsub('[%c\\"]', function(c) return escapes[c] or ' ' end)) .. '"' end
 local function json(v)
   local t = type(v)
   if t == 'string' then return quote(v:sub(1, 300)) end
@@ -272,13 +535,16 @@ local function guard(label, f, ...)
 end
 local function state()
   local out = { events = events, clip = SWEP.__clip1, reserve = SWEP.__reserve, health = P.hp,
-    automatic = SWEP.Primary.Automatic == true, next = SWEP.__next1 }
+    automatic = SWEP.Primary.Automatic == true, next = SWEP.__next1,
+    ents = entityStates(), holdType = SWEP.__holdtype or '' }
   events = {}
   local text = json(out)
-  return (text:gsub('"events":{}', '"events":[]'))
+  return (text:gsub('"events":{}', '"events":[]'):gsub('"ents":{}', '"ents":[]'))
 end
 
-function __setup()
+function __setup(t, durations)
+  now = t
+  for name, seconds in string.gmatch(durations, '([^=;]+)=([%d%.]+)') do __durations[name] = tonumber(seconds) end
   setmetatable(SWEP, { __index = W })
   SWEP.Primary, SWEP.Secondary = SWEP.Primary or {}, SWEP.Secondary or {}
   local function start(t)
@@ -296,10 +562,16 @@ function __setup()
   if SWEP.SetupDataTables then guard('SetupDataTables', SWEP.SetupDataTables, SWEP) end
   guard('Initialize', SWEP.Initialize, SWEP)
   guard('Deploy', SWEP.Deploy, SWEP)
+  return state()
 end
 
-function __step(t, hp, down1, press1, press2, pressR)
-  now, P.hp = t, hp
+local last
+function __step(t, hp, down1, press1, press2, pressR, down2, downR, active, x, y, z, ax, ay, az, floor)
+  local dt = math.min(t - (last or t), 0.1)
+  last, now, P.hp, floorZ = t, t, hp, floor
+  P.pos, P.aim, P.holding = Vector(x, y, z), Vector(ax, ay, az), active and not SWEP.__stripped
+  P.keys = { IN_ATTACK = down1 or press1, IN_ATTACK2 = down2 or press2, IN_RELOAD = downR or pressR }
+  P.pressed = { IN_ATTACK = press1, IN_ATTACK2 = press2, IN_RELOAD = pressR }
   for i = #timers, 1, -1 do
     local job = timers[i]
     if job and now >= job.at then
@@ -307,16 +579,19 @@ function __step(t, hp, down1, press1, press2, pressR)
       guard('timer', job.f)
     end
   end
-  guard('Think', SWEP.Think, SWEP)
-  if pressR then guard('Reload', SWEP.Reload, SWEP) end
-  if (press1 or (down1 and SWEP.Primary.Automatic)) and now >= SWEP.__next1 then
-    SWEP.__next1 = now + 0.1
-    guard('PrimaryAttack', SWEP.PrimaryAttack, SWEP)
+  if P.holding then
+    guard('Think', SWEP.Think, SWEP)
+    if pressR then guard('Reload', SWEP.Reload, SWEP) end
+    if (press1 or (down1 and SWEP.Primary.Automatic)) and now >= SWEP.__next1 then
+      SWEP.__next1 = now + 0.1
+      guard('PrimaryAttack', SWEP.PrimaryAttack, SWEP)
+    end
+    if press2 and now >= SWEP.__next2 then
+      SWEP.__next2 = now + 0.1
+      guard('SecondaryAttack', SWEP.SecondaryAttack, SWEP)
+    end
   end
-  if press2 and now >= SWEP.__next2 then
-    SWEP.__next2 = now + 0.1
-    guard('SecondaryAttack', SWEP.SecondaryAttack, SWEP)
-  end
+  simulate(dt)
   return state()
 end
 
@@ -388,6 +663,12 @@ async function buildRuntime(files, folder) {
   }
   if (errors.length) throw new Error('SWEP script failed to load: ' + errors.join(' | '));
 
+  // The class name is the file or folder name, as GMod registers it.
+  lua.lua_getglobal(L, to_luastring('SWEP'));
+  lua.lua_pushstring(L, to_luastring(target.split('/').pop().replace(/\.lua$/, '')));
+  lua.lua_setfield(L, -2, to_luastring('ClassName'));
+  lua.lua_settop(L, 0);
+
   const has = {};
   for (const method of METHODS) {
     lua.lua_getglobal(L, to_luastring('SWEP'));
@@ -407,7 +688,6 @@ async function buildRuntime(files, folder) {
     lua.lua_settop(L, 0);
     return value;
   };
-  call('__setup');
   const metadata = {
     // "#weapon_x" is a translation token the browser cannot look up.
     printName: String(field('PrintName')).startsWith('#') || !field('PrintName')
@@ -426,7 +706,9 @@ async function buildRuntime(files, folder) {
   if (metadata.base && metadata.base !== 'weapon_base') {
     metadata.errors.push('Weapon base "' + metadata.base + '" is not provided; its behaviour is missing.');
   }
-  return { metadata, call };
+  const setup = (now, durations) => call('__setup', [now,
+    Object.entries(durations).map(([name, seconds]) => name.replace(/[=;]/g, '') + '=' + Number(seconds).toFixed(3)).join(';')]);
+  return { metadata, call, setup };
 }
 
 self.onmessage = async (event) => {
@@ -435,9 +717,12 @@ self.onmessage = async (event) => {
     if (message.type === 'init') {
       runtime = await buildRuntime(message.files || [], message.folder || '');
       self.postMessage({ id: message.id, ok: true, metadata: runtime.metadata });
-    } else if (runtime && (message.type === 'step' || message.type === 'invoke')) {
-      const text = message.type === 'step'
-        ? runtime.call('__step', [message.now, message.health, !!message.down1, !!message.press1, !!message.press2, !!message.pressR])
+    } else if (runtime && ['setup', 'step', 'invoke'].includes(message.type)) {
+      const eye = message.eye || [0, 0, 64], aim = message.aim || [1, 0, 0];
+      const text = message.type === 'setup' ? runtime.setup(message.now || 0, message.durations || {})
+        : message.type === 'step'
+        ? runtime.call('__step', [message.now, message.health, !!message.down1, !!message.press1, !!message.press2, !!message.pressR,
+          !!message.down2, !!message.downR, message.active !== false, ...eye, ...aim, message.floor || 0])
         : runtime.call('__invoke', [message.method]);
       self.postMessage({ id: message.id, ok: true, ...JSON.parse(text) });
     }

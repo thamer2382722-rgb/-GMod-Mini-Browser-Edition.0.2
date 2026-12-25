@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r19-addon-weapons';
+const VERSION = 'gmm-v102-r20-addon-viewmodels';
 
 const SHELL = [
   './',
@@ -26,7 +26,7 @@ const SHELL = [
   './src/lua-runtime.js?v=swep-2',
   './src/lua-worker.js?v=swep-2',
   './src/gma.js',
-  './src/gma-worker.js',
+  './src/gma-worker.js', './src/vtf.js', './src/source-mdl-anim.js', './src/source-model.js', './src/addon-weapon-view.js',
   './src/source-addon-loader.js',
   './src/vendor/source-engine/SourceModelLoader.js',
   './src/vendor/source-engine/MDLLoader.js',

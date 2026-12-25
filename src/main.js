@@ -1122,25 +1122,10 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
       // Existing GLB idle remains as a fallback if the SMD cannot be matched.
       loadGravgunIdleAnimation(gltf.scene).then((gravgunIdleClip) => {
         if (!gravgunIdleClip || !characterMixer) return;
-        const previousIdle = characterActions.idle;
-        const wasIdlePlaying = !!previousIdle && currentCharacterAction === previousIdle;
-
-        if (previousIdle) {
-          previousIdle.stop();
-          characterMixer.uncacheAction(previousIdle.getClip(), gltf.scene);
-        }
-
+        // Only used while the gravity gun is out; `idle` stays the model's own.
         const gravgunIdleAction = characterMixer.clipAction(gravgunIdleClip);
         gravgunIdleAction.setLoop(THREE.LoopRepeat, Infinity);
-        characterActions.idle = gravgunIdleAction;
-
-        // If the original idle was already active, explicitly switch the mixer
-        // to the new action. Updating characterActions.idle alone leaves the
-        // old action referenced by currentCharacterAction and playing forever.
-        if (wasIdlePlaying) {
-          currentCharacterAction = null;
-          playCharacterAnimation('idle');
-        }
+        characterActions.gunIdle = gravgunIdleAction;
 
         console.info('Gravity Gun idle animation is ready and assigned.');
       });
@@ -1424,82 +1409,61 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
   try{return await new Promise((resolve,reject)=>{const req=db.transaction('addons','readonly').objectStore('addons').get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
   finally{db.close();}
 }
- async function loadAddonWeapon(item){
+ // Seconds since start, shared with the Lua sandbox.
+let addonClock=0;
+async function loadAddonWeapon(item){
+  let view=null,runtime=null;
   try{
-    setSpawnStatus('Starting isolated Lua worker for '+item.name+'…');
+    setSpawnStatus('Starting '+item.name+'…');
     const addon=await readAddonRecord(item.addonId);
     if(!addon)throw new Error('The installed addon record could not be found.');
-    const runtimeModule=await import('./lua-runtime.js?v=swep-2');
-    const runtime=await runtimeModule.loadLuaSWEP(addon,item.weaponPath);
+    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=swep-3'),import('./addon-weapon-view.js?v=swep-3')]);
+    const problems=new Set();
+    view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>{problems.add(text);setSpawnStatus(text);}});
+    runtime=await runtimeModule.loadLuaSWEP(addon,item.weaponPath,{now:addonClock,durations:metadata=>view.loadViewModel(metadata.viewModel)});
     disposeAddonWeapon();
-    const runtimeId=String(item.addonId)+'::'+String(item.weaponName);
-    activeAddonSWEP={id:'addon:'+runtimeId,name:runtime.metadata.printName||item.name,runtime,addon,
-      input:{down1:false,press1:false,press2:false,pressR:false},busy:false,clock:0,sinceTick:1,problems:new Set(runtime.metadata.errors),view:null};
+    runtime.metadata.errors.forEach(text=>problems.add(text));
+    activeAddonSWEP={id:'addon:'+item.addonId+'::'+item.weaponName,name:runtime.metadata.printName||item.name,runtime,addon,view,
+      unit:viewModule.UNIT,input:{down1:false,press1:false,press2:false,pressR:false},busy:false,sinceTick:1,equipped:false,stripped:false,problems};
+    view.loadWorldModel(runtime.metadata.worldModel);
     const selector=document.getElementById('weapon-selector');
     const button=document.createElement('button');button.type='button';button.className='weapon-slot';
     button.dataset.equipWeapon=activeAddonSWEP.id;button.dataset.addonSlot='';
     const part=(tag,className,text)=>{const el=document.createElement(tag);el.className=className;el.textContent=text;return el;};
     const info=part('span','weapon-slot-info','');
     info.append(part('strong','',activeAddonSWEP.name),part('small','','Addon weapon · '+(addon.name||'')));
-    button.append(part('span','weapon-slot-number','3'),part('span','weapon-slot-icon','🔫'),info,part('span','weapon-slot-state','SELECT'));
+    const icon=part('span','weapon-slot-icon','🔫');
+    const picture=(addon.files||[]).find(file=>String(file.path).toLowerCase()==='materials/entities/'+String(item.weaponName).toLowerCase()+'.png');
+    if(picture){
+      const image=new Image(30,30),url=URL.createObjectURL(new Blob([picture.data],{type:'image/png'}));
+      image.onload=()=>URL.revokeObjectURL(url);image.src=url;icon.replaceChildren(image);
+    }
+    button.append(part('span','weapon-slot-number','3'),icon,info,part('span','weapon-slot-state','SELECT'));
     selector?.querySelector('.weapon-selector-slots')?.append(button);
     weaponSlotButtons.push(button);
     button.addEventListener('click',()=>selectWeapon(button.dataset.equipWeapon));
     selectWeapon(activeAddonSWEP.id);
-    setSpawnStatus(activeAddonSWEP.name+' equipped.'+(activeAddonSWEP.problems.size?' '+[...activeAddonSWEP.problems].join(' | '):''));
-    loadAddonViewModel(activeAddonSWEP);
-  }catch(error){setSpawnStatus('LUA SWEP ERROR: '+(error?.message||String(error)));}
- }
+    activeAddonSWEP.equipped=true;
+    setSpawnStatus(activeAddonSWEP.name+' equipped.'+(problems.size?' '+[...problems].join(' | '):''));
+    applyLuaWeaponEvents(runtime.initial.events);
+  }catch(error){
+    if(activeAddonSWEP?.runtime!==runtime){view?.dispose();runtime?.dispose();}
+    setSpawnStatus('LUA SWEP ERROR: '+(error?.message||String(error)));
+  }
+}
+function removeAddonSlot(){
+  const index=weaponSlotButtons.findIndex(entry=>'addonSlot' in entry.dataset);
+  if(index>=0)weaponSlotButtons.splice(index,1)[0].remove();
+}
 function disposeAddonWeapon(){
   const weapon=activeAddonSWEP;
   if(!weapon)return;
   if(activeWeapon===weapon.id)selectWeapon('physgun');
   weapon.runtime.dispose();
-  if(weapon.view)camera.remove(weapon.view);
-  const button=weaponSlotButtons.findIndex(entry=>'addonSlot' in entry.dataset);
-  if(button>=0)weaponSlotButtons.splice(button,1)[0].remove();
+  weapon.view.dispose();
+  removeAddonSlot();
   activeAddonSWEP=null;
-}
-// The addon's own view model: a GLB or Source MDL it ships. Stock game models
-// (for example models/weapons/c_smg1.mdl) are not included, so a block stands in.
-async function loadAddonViewModel(weapon){
-  const wanted=String(weapon.runtime.metadata.viewModel||'').replace(/\\/g,'/').toLowerCase();
-  const stem=wanted.replace(/\.[a-z0-9]+$/,'');
-  const files=weapon.addon.files||[];
-  const find=extension=>files.find(file=>stem&&String(file.path).toLowerCase()===stem+extension);
-  let model=null,note='';
-  try{
-    const glb=find('.glb')||find('.gltf');
-    if(glb){
-      const data=glb.data instanceof Blob?await glb.data.arrayBuffer():glb.data;
-      model=(await addonNpcLoader.parseAsync(data,'')).scene;
-    }else if(find('.mdl')){
-      model=await (await import('./source-addon-loader.js')).loadSourceModelFromAddon(weapon.addon,find('.mdl').path);
-    }else if(wanted)note='View model '+wanted+' is not inside this addon; showing a stand-in.';
-  }catch(error){note='View model failed to load: '+(error?.message||error);}
-  if(activeAddonSWEP!==weapon)return;
-  const holder=new THREE.Group();
-  if(model){
-    prepareAddonModel(model);
-    const size=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-    model.scale.multiplyScalar(0.55/(Math.max(size.x,size.y,size.z)||1));
-    model.position.sub(new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()));
-    holder.add(model);
-  }else{
-    holder.add(new THREE.Mesh(new THREE.BoxGeometry(.05,.07,.26),new THREE.MeshStandardMaterial({color:0x444c55,roughness:.6})));
-  }
-  holder.position.set(.3,-.27,-.62);
-  weapon.view=holder;camera.add(holder);
-  if(note)setSpawnStatus(note);
-}
-function playAddonSound(weapon,name){
-  const wanted='sound/'+String(name).replace(/\\/g,'/').replace(/^[*#@<>^)!?]+/,'').toLowerCase();
-  const file=(weapon.addon.files||[]).find(entry=>String(entry.path).toLowerCase()===wanted);
-  if(!file)return; // stock game sounds and sound scripts are not included in addons
-  const url=URL.createObjectURL(file.data instanceof Blob?file.data:new Blob([file.data]));
-  const audio=new Audio(url);
-  audio.addEventListener('ended',()=>URL.revokeObjectURL(url));
-  audio.play().catch(()=>URL.revokeObjectURL(url));
+  updateAmmoHud();
 }
 function updateAmmoHud(result){
   const hud=document.getElementById('ammo-hud');
@@ -1512,18 +1476,27 @@ function updateAmmoHud(result){
   }
   hud.hidden=!equipped||hud.dataset.used!=='true';
 }
-// Runs the equipped SWEP at about 20 Hz, or immediately when a button is pressed.
+// Ticks the SWEP, its timers and its entities at about 20 Hz, sooner on a button press.
 function updateAddonWeapon(dt){
+  addonClock+=dt;
   const weapon=activeAddonSWEP;
   if(!weapon)return;
-  const equipped=activeWeapon===weapon.id;
-  if(weapon.view)weapon.view.visible=equipped&&cameraMode==='first';
+  const equipped=!weapon.stripped&&activeWeapon===weapon.id;
+  if(equipped!==weapon.equipped){
+    weapon.equipped=equipped;
+    if(!weapon.stripped)weapon.runtime.invoke(equipped?'Deploy':'Holster').then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP ERROR: '+error.message));
+  }
+  weapon.view.update(dt,{equipped,firstPerson:cameraMode==='first',hand:rightHandBone||characterBody,yaw});
   updateAmmoHud();
-  if(!equipped||isDead){weapon.input.down1=weapon.input.press1=weapon.input.press2=weapon.input.pressR=false;return;}
-  weapon.clock+=dt;weapon.sinceTick+=dt;
+  if(!equipped||isDead)weapon.input.down1=weapon.input.press1=weapon.input.press2=weapon.input.pressR=false;
+  weapon.sinceTick+=dt;
   const {press1,press2,pressR}=weapon.input;
   if(weapon.busy||(weapon.sinceTick<0.05&&!press1&&!press2&&!pressR))return;
-  const message={now:weapon.clock,health,...weapon.input};
+  // The script works in Source units, Z up.
+  const unit=weapon.unit,aim=camera.getWorldDirection(new THREE.Vector3());
+  const message={now:addonClock,health,...weapon.input,downR:equipped&&keys.has('KeyR'),active:equipped&&!isDead,
+    eye:[player.position.x/unit,-player.position.z/unit,(player.position.y+1.65)/unit],
+    aim:[aim.x,-aim.z,aim.y],floor:player.position.y/unit};
   weapon.input.press1=weapon.input.press2=weapon.input.pressR=false;
   weapon.busy=true;weapon.sinceTick=0;
   weapon.runtime.step(message).then(result=>{
@@ -1531,47 +1504,47 @@ function updateAddonWeapon(dt){
     weapon.busy=false;
     if(result.health!==message.health){health=result.health;updateHealthHud();}
     updateAmmoHud(result);
+    weapon.view.syncEntities(result.ents||[]);
     applyLuaWeaponEvents(result.events);
   }).catch(error=>{
     setSpawnStatus('SWEP STOPPED: '+(error?.message||error));
     if(activeAddonSWEP===weapon)disposeAddonWeapon();
   });
 }
- function applyLuaWeaponEvents(events){
+function applyLuaWeaponEvents(events){
   const weapon=activeAddonSWEP;
+  if(!weapon)return;
   for(const event of events||[]){
     if(event.type==='bullet'){
       camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
       const start=camera.position.clone();
       for(let i=0;i<Math.min(event.count,16);i++){
-        const direction=physgunDirection.clone().addScalar(0).add(new THREE.Vector3().randomDirection().multiplyScalar(event.spread||0)).normalize();
+        const direction=physgunDirection.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(event.spread||0)).normalize();
         const geometry=new THREE.BufferGeometry().setFromPoints([start.clone().addScaledVector(direction,1),start.clone().addScaledVector(direction,60)]);
         const material=new THREE.LineBasicMaterial({color:0xffd27a,transparent:true,opacity:.9});
         const tracer=new THREE.Line(geometry,material);scene.add(tracer);
         setTimeout(()=>{scene.remove(tracer);geometry.dispose();material.dispose();},90);
       }
-    }else if(event.type==='entity'){
-      // Custom entities are not simulated: show a short-lived marker where one was created.
-      const geometry=new THREE.BoxGeometry(.12,.12,.5);
-      const material=new THREE.MeshStandardMaterial({color:0x9bafc4,roughness:.7});
-      const entity=new THREE.Mesh(geometry,material);
-      camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
-      entity.position.copy(camera.position).addScaledVector(physgunDirection,3);entity.quaternion.copy(camera.quaternion);
-      scene.add(entity);
-      setTimeout(()=>{scene.remove(entity);geometry.dispose();material.dispose();},1500);
-      weapon?.problems.add('entity "'+String(event.class)+'" is only a placeholder');
-      setSpawnStatus('Entity "'+String(event.class)+'" is not simulated; showing a placeholder.');
-    }else if(event.type==='sound'){
-      if(weapon)playAddonSound(weapon,event.name);
+    }else if(event.type==='animation')weapon.view.play(event.name);
+    else if(event.type==='sound')weapon.view.sound(event.name,event.id);
+    else if(event.type==='soundstop')weapon.view.stopSound(event.id);
+    else if(event.type==='decal')weapon.view.decal(event.material,event.pos);
+    else if(event.type==='effect')weapon.view.effect(event.points);
+    else if(event.type==='strip'){
+      // The script removed its own weapon; what it spawned keeps running.
+      weapon.stripped=true;
+      if(activeWeapon===weapon.id)selectWeapon('physgun');
+      removeAddonSlot();
+      setSpawnStatus(weapon.name+' was used up. Spawn it again from the menu.');
     }else if(event.type==='unsupported'){
-      weapon?.problems.add(event.name);
+      weapon.problems.add(event.name);
       setSpawnStatus('Unsupported Lua in this weapon: '+event.name);
     }else if(event.type==='error'){
-      weapon?.problems.add(event.name);
+      weapon.problems.add(event.name);
       setSpawnStatus('SWEP Lua error: '+event.name);
     }
   }
- }
+}
 function makeAddonFallbackTexture(){
    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
    const ctx=canvas.getContext('2d');
@@ -1640,7 +1613,7 @@ function makeAddonFallbackTexture(){
        try{
          setSpawnStatus('Source loader: reading MDL, VVD and VTX directly…');
          const sourceModule=await import('./source-addon-loader.js');
-         model=await sourceModule.loadSourceModelFromAddon(addon,item.filePath);
+         model=(await sourceModule.loadSourceModelFromAddon(addon,item.filePath)).group;
          sourceMode=true;
        }catch(error){
          sourceError=error;
@@ -1952,7 +1925,7 @@ weaponSelector?.addEventListener('click', event => {
 refreshWeaponSelector();
 window.addEventListener('pointerup', () => { if (activeAddonSWEP) activeAddonSWEP.input.down1 = false; });
 window.addEventListener('keydown', (event) => {
-  if (event.code === 'KeyR' && activeAddonSWEP && activeWeapon === activeAddonSWEP.id) activeAddonSWEP.input.pressR = true;
+  if (event.code === 'KeyR' && !event.repeat && activeAddonSWEP && activeWeapon === activeAddonSWEP.id) activeAddonSWEP.input.pressR = true;
 });
 
 const mobileGrabButton = document.getElementById('grab');
@@ -2152,7 +2125,6 @@ addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (event.code === 'KeyQ') spawnPhysgunProp();
   if (event.code === 'KeyR' && activeWeapon === 'physgun') unfreezeAimedPhysgunProp();
-  if (event.code === 'KeyR' && activeAddonSWEP && activeWeapon === activeAddonSWEP.id) activeAddonSWEP.runtime.invoke('Reload').then(applyLuaWeaponEvents).catch(error=>setSpawnStatus('SWEP RELOAD ERROR: '+error.message));
   if (event.code === 'Digit1' || event.code === 'Numpad1') selectWeapon('physgun');
   if (event.code === 'Digit2' || event.code === 'Numpad2') selectWeapon('hands');
   if (event.code === 'Escape' && weaponSelector?.classList.contains('open')) toggleWeaponSelector(false);
@@ -2699,7 +2671,10 @@ function animate() {
 
   // Two-handed set while the gravity gun is out, the normal set otherwise.
   const holdingGun = activeWeapon === 'physgun' && Boolean(characterActions.gunIdle);
-  const held = (name) => holdingGun ? 'gun' + name[0].toUpperCase() + name.slice(1) : name;
+  const held = (name) => {
+    const armed = 'gun' + name[0].toUpperCase() + name.slice(1);
+    return holdingGun && characterActions[armed] ? armed : name;
+  };
 
   if (!isDead && !landingPlaying) {
     // Shared animations have one cycle per 45 degrees; models with their own

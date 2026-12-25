@@ -65,8 +65,7 @@ export async function loadSourceModelFromAddon(addon, mdlPath) {
     });
     result.group.userData.sourceModel = true;
     result.group.userData.sourceModelPath = normalized;
-    result.group.userData.sourceModelAnimationsAvailable = false;
-    return result.group;
+    return result;
   } finally {
     for (const url of objectUrls) URL.revokeObjectURL(url);
   }

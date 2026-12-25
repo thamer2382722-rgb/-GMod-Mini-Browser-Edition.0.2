@@ -59,7 +59,8 @@ export class LuaSWEP {
   }
 }
 
-export async function loadLuaSWEP(addon, weaponFolder) {
+/** options.durations(metadata) -> {sequence: seconds}; options.now is the game clock in seconds. */
+export async function loadLuaSWEP(addon, weaponFolder, options = {}) {
   const files = (addon?.files || []).filter(file => /\.lua$/i.test(file.path || ''));
   const folder = String(weaponFolder || '').replace(/\\/g, '/').replace(/\/$/, '');
   // A weapon is either one file (lua/weapons/name.lua) or a folder.
@@ -71,7 +72,7 @@ export async function loadLuaSWEP(addon, weaponFolder) {
     const path = String(file.path || '').replace(/\\/g, '/');
     const lower = path.toLowerCase();
     // Keep the SWEP folder plus autorun/shared support scripts; cap source size.
-    if (!(lower.startsWith(prefix) || lower.startsWith('lua/autorun/') || lower.startsWith('lua/autorun/client/') || lower.startsWith('lua/autorun/server/'))) continue;
+    if (!(lower.startsWith(prefix) || lower.startsWith('lua/autorun/') || lower.startsWith('lua/entities/'))) continue;
     let source = '';
     const data = file.data ?? file.blob ?? file.content;
     if (typeof file.source === 'string') source = file.source;
@@ -88,12 +89,18 @@ export async function loadLuaSWEP(addon, weaponFolder) {
   if (!sourceFiles.some(file => file.path.toLowerCase().startsWith(prefix))) {
     throw new Error('No Lua source files were found in this SWEP folder.');
   }
-  const worker = new Worker(new URL('./lua-worker.js?v=swep-2', import.meta.url));
+  const worker = new Worker(new URL('./lua-worker.js?v=swep-3', import.meta.url));
   const runtime = new LuaSWEP(worker, null, folder);
   try {
     const result = await runtime.request('init', { files: sourceFiles, folder }, 12000);
     if (!result.ok) throw new Error(result.error || 'Lua initialization failed.');
     runtime.metadata = result.metadata;
+    const durations = await options.durations?.(result.metadata) || {};
+    const setup = await runtime.request('setup', { now: options.now || 0, durations }, 8000);
+    if (!setup.ok) throw new Error(setup.error || 'SWEP Initialize failed.');
+    // Events raised by Initialize/Deploy, and what they changed.
+    runtime.initial = setup;
+    runtime.metadata.holdType ||= setup.holdType;
     return runtime;
   } catch (error) {
     runtime.dispose();
