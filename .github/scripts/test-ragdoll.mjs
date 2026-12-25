@@ -120,7 +120,7 @@ for (const [x, z] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) {
   await page.waitForTimeout(1500);
   await page.evaluate(`__push(${x}, ${z}); __kill()`);
   const state = await settle(page);
-  check('stable death moving ' + x + ',' + z, state.speed < 0.3 && state.gap < 0.05 && state.lowest > -0.06, show({ speed: state.speed, gap: state.gap, lowest: state.lowest, over: state.over }));
+  check('stable death moving ' + x + ',' + z, state.speed < 0.3 && state.gap < 0.05 && state.lowest > -0.06, show({ speed: state.speed, gap: state.gap, lowest: state.lowest, over: state.over, joint: state.joint }));
   await page.evaluate('__respawn()');
 }
 check('no page errors', page.errors.length === 0, page.errors.join(' | '));

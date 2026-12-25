@@ -127,9 +127,19 @@ export class SourceRagdoll {
 
   /** Call before each physics step: joint limits and a little joint friction. */
   step(dt) {
+    // Once the fall is over, damp the last twitches and let the body sleep.
+    this.age = (this.age || 0) + dt;
+    if (this.age > 3 && !this.calmed) {
+      this.calmed = true;
+      for (const { body } of this.parts) { body.setLinearDamping(2); body.setAngularDamping(8); }
+    }
+    if (this.age > 6 && !this.slept) {
+      this.slept = true;
+      for (const { body } of this.parts) body.sleep(); // a touch from a prop wakes it
+    }
     for (const joint of this.joints) {
       const parent = joint.parent.body, child = joint.child.body;
-      if (parent.isSleeping() && child.isSleeping()) continue;
+      if (this.slept || (parent.isSleeping() && child.isSleeping())) continue;
       const share = parent.mass() / (parent.mass() + child.mass());
       const spinP = new THREE.Vector3().copy(parent.angvel()), spinC = new THREE.Vector3().copy(child.angvel());
       const relative = spinC.clone().sub(spinP);
@@ -138,7 +148,7 @@ export class SourceRagdoll {
       const size = error.length();
       if (size > 0.001) {
         const axis = error.divideScalar(size);
-        const speed = relative.add(change).dot(axis), wanted = -Math.min(LIMIT_STIFFNESS * size, 10);
+        const speed = relative.add(change).dot(axis), wanted = -Math.min(LIMIT_STIFFNESS * size, 6);
         if (speed > wanted) change.addScaledVector(axis, wanted - speed);
       }
       const anchor = new THREE.Vector3().copy(child.translation());
