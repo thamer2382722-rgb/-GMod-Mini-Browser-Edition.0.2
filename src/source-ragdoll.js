@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const INCH = 0.0254;
 const WORLD_GROUP = 15; // parts use collision bits 0-14
-const LIMIT_STIFFNESS = 14, JOINT_DAMPING = 2.5;
+const LIMIT_STIFFNESS = 10, JOINT_DAMPING = 3;
 const key = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 // The GLB export turned every bone's axes Z-up to Y-up: (x, y, z) -> (x, z, -y).
 const toModel = ([x, y, z]) => new THREE.Vector3(x, z, -y);
@@ -52,10 +52,13 @@ export class SourceRagdoll {
     const states = rig.parts.map(({ solid, bone }) => {
       const position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), scale = new THREE.Vector3();
       bone.matrixWorld.decompose(position, quaternion, scale);
+      // At the bind pose every body has the same rotation; bone = body * bind.
+      const bind = rig.parts.find((part) => part.bone === bone).bind;
+      quaternion.multiply(bind.clone().invert());
       const hulls = solid.hulls.map(({ vertices }) => {
         const points = new Float32Array(vertices.length * 3);
         vertices.forEach((vertex, i) => {
-          const local = toModel(vertex).multiplyScalar(INCH * scale.x);
+          const local = toModel(vertex).multiplyScalar(INCH * scale.x).applyQuaternion(bind);
           local.toArray(points, i * 3);
           lowest = Math.min(lowest, local.applyQuaternion(quaternion).add(position).y);
         });
@@ -91,9 +94,15 @@ export class SourceRagdoll {
       const at = (body) => new THREE.Vector3().copy(body.translation());
       const inverse = new THREE.Quaternion().copy(parent.body.rotation()).invert();
       const anchor = at(child.body).sub(at(parent.body)).applyQuaternion(inverse);
-      world.createImpulseJoint(RAPIER.JointData.spherical(anchor, { x: 0, y: 0, z: 0 }), parent.body, child.body, true);
-      const reference = parent.bind.clone().invert().multiply(child.bind);
-      return { parent, child, anchor, reference, min: limit.min, max: limit.max };
+      // Knees and elbows turn about one axis only (Source z): a true hinge.
+      const hinge = [0, 1].every((i) => limit.min[i] === 0 && limit.max[i] === 0);
+      const origin = { x: 0, y: 0, z: 0 };
+      const data = hinge
+        ? RAPIER.JointData.revolute(anchor, origin, toModel([0, 0, 1]).applyQuaternion(child.bind))
+        : RAPIER.JointData.spherical(anchor, origin);
+      const joint = world.createImpulseJoint(data, parent.body, child.body, true);
+      if (hinge) joint.setLimits(THREE.MathUtils.degToRad(limit.min[2]), THREE.MathUtils.degToRad(limit.max[2]));
+      return { parent, child, anchor, hinge, min: limit.min, max: limit.max };
     });
 
     // Parents are written before children.
@@ -105,13 +114,15 @@ export class SourceRagdoll {
   excess(joint) {
     const parent = new THREE.Quaternion().copy(joint.parent.body.rotation());
     const child = new THREE.Quaternion().copy(joint.child.body.rotation());
-    const delta = joint.reference.clone().invert().multiply(parent.invert().multiply(child));
+    // Child rotation relative to the parent, seen in the child bone's bind axes.
+    const bind = joint.child.bind;
+    const delta = bind.clone().invert().multiply(parent.invert().multiply(child)).multiply(bind);
     if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
     const sine = Math.hypot(delta.x, delta.y, delta.z);
     const scale = sine < 1e-6 ? 0 : THREE.MathUtils.radToDeg(2 * Math.atan2(sine, delta.w)) / sine;
     const angles = [delta.x * scale, -delta.z * scale, delta.y * scale];
     const over = angles.map((angle, i) => angle - Math.min(joint.max[i], Math.max(joint.min[i], angle)));
-    return { over, world: toModel(over).multiplyScalar(Math.PI / 180).applyQuaternion(child) };
+    return { over, world: toModel(over).multiplyScalar(Math.PI / 180).applyQuaternion(child.multiply(bind)) };
   }
 
   /** Call before each physics step: joint limits and a little joint friction. */
@@ -123,7 +134,7 @@ export class SourceRagdoll {
       const spinP = new THREE.Vector3().copy(parent.angvel()), spinC = new THREE.Vector3().copy(child.angvel());
       const relative = spinC.clone().sub(spinP);
       const change = relative.clone().multiplyScalar(-Math.min(1, JOINT_DAMPING * dt));
-      const { world: error } = this.excess(joint);
+      const error = joint.hinge ? new THREE.Vector3() : this.excess(joint).world;
       const size = error.length();
       if (size > 0.001) {
         const axis = error.divideScalar(size);
@@ -138,11 +149,11 @@ export class SourceRagdoll {
 
   /** Copies the bodies onto the bones. Unsimulated bones keep their last pose. */
   sync() {
-    for (const { bone, body } of this.order) {
+    for (const { bone, body, bind } of this.order) {
       bone.parent.updateWorldMatrix(true, false);
       if (/pelvis$/i.test(bone.name)) bone.position.copy(bone.parent.worldToLocal(new THREE.Vector3().copy(body.translation())));
       bone.quaternion.copy(bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
-        .multiply(new THREE.Quaternion().copy(body.rotation())));
+        .multiply(new THREE.Quaternion().copy(body.rotation()).multiply(bind)));
       bone.updateMatrixWorld(true);
     }
   }
