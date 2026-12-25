@@ -27,6 +27,13 @@ export function prepareRagdoll(model, phy) {
   return { model, bones, parts, joints: phy.joints, pairs: phy.pairs };
 }
 
+// Turn a body about the joint, not its own centre, so the joint solver keeps the change.
+function turnAbout(body, anchor, change, spin) {
+  const arm = new THREE.Vector3().copy(body.worldCom()).sub(anchor);
+  body.setLinvel(new THREE.Vector3().copy(body.linvel()).add(change.clone().cross(arm)), false);
+  body.setAngvel(spin.add(change), false);
+}
+
 export class SourceRagdoll {
   constructor(RAPIER, world, rig, { velocity = new THREE.Vector3(), floorY = null } = {}) {
     Object.assign(this, { RAPIER, world, rig });
@@ -123,10 +130,9 @@ export class SourceRagdoll {
         const speed = relative.add(change).dot(axis), wanted = -Math.min(LIMIT_STIFFNESS * size, 10);
         if (speed > wanted) change.addScaledVector(axis, wanted - speed);
       }
-      spinC.addScaledVector(change, share);
-      spinP.addScaledVector(change, share - 1);
-      child.setAngvel(spinC, false);
-      parent.setAngvel(spinP, false);
+      const anchor = new THREE.Vector3().copy(child.translation());
+      turnAbout(child, anchor, change.clone().multiplyScalar(share), spinC);
+      turnAbout(parent, anchor, change.multiplyScalar(share - 1), spinP);
     }
   }
 

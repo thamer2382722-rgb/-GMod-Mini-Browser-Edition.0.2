@@ -25,6 +25,7 @@ window.__state = () => {
       gap = Math.max(gap, anchor.distanceTo(new THREE.Vector3().copy(j.child.body.translation())));
       over = Math.max(over, ...ragdoll.excess(j).over.map(Math.abs));
     }
+    out.joint = ragdoll.joints.map((j) => j.child.solid.name.slice(17) + ':' + Math.round(Math.max(...ragdoll.excess(j).over.map(Math.abs)))).join(' ');
     Object.assign(out, { parts: ragdoll.parts.length, joints: ragdoll.joints.length, floor, hips: ragdoll.pelvis.y - floor, lowest: lowest - floor, speed, gap, over, bone });
   }
   return out;
