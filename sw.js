@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r22-ragdoll';
+const VERSION = 'gmm-v102-r23-addons';
 
 const SHELL = [
   './',
@@ -20,6 +20,7 @@ const SHELL = [
   './public/animations/source_male.json?v=3',
   './src/multiplayer.js',
   './src/addon-manager.js',
+  './src/addon-report.js',
   './src/addon-vfs.js',
   './src/vendor/lzma-decode.js',
   './src/addon-ai.js',

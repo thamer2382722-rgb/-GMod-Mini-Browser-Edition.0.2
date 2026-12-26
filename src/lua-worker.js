@@ -60,7 +60,16 @@ local events, reported, timers, now = {}, {}, {}, 0
 __sources, __folder, __durations = {}, '', {}
 SERVER, CLIENT = true, false
 
-local function emit(kind, data) data = data or {}; data.type = kind; events[#events + 1] = data end
+local soundScripts, entityMode = {}, false
+local function emit(kind, data)
+  data = data or {}; data.type = kind
+  local script = kind == 'sound' and soundScripts[string.lower(data.name)]
+  if script then
+    if type(script) == 'table' then script = script[math.random(#script)] end
+    data.name = tostring(script)
+  end
+  events[#events + 1] = data
+end
 local function unsupported(name)
   if not reported[name] then reported[name] = true; emit('unsupported', { name = name }) end
 end
@@ -183,7 +192,7 @@ timer = {
   Exists = function(name) for _, t in ipairs(timers) do if t.name == name then return true end end return false end }
 hook = { Add = function() unsupported('hook.Add (game events are not fired)') end, Remove = function() end, Run = function() end }
 game = { AddParticles = function() end, AddDecal = function(name, material) decals[name] = material end, SinglePlayer = function() return true end }
-sound = { Add = function() end, Play = function(n) emit('sound', { name = tostring(n) }) end }
+sound = { Add = function(t) if type(t) == 'table' and t.name and t.sound then soundScripts[string.lower(t.name)] = t.sound end end, Play = function(n) emit('sound', { name = tostring(n) }) end }
 language = { Add = function() end }
 killicon = { Add = function() end, AddFont = function() end }
 scripted_ents = { Register = function() end }
@@ -280,7 +289,8 @@ end
 
 local function entityClass(class)
   if classes[class] ~= nil then return classes[class] end
-  local found = false
+  local found, folder = false, __folder
+  __folder = 'lua/entities/' .. class .. '/'
   for _, path in ipairs({ 'lua/entities/' .. class .. '.lua', 'lua/entities/' .. class .. '/shared.lua', 'lua/entities/' .. class .. '/init.lua' }) do
     local source = __sources[path]
     if source then
@@ -291,7 +301,7 @@ local function entityClass(class)
     end
   end
   classes[class] = found and ENT or false
-  ENT = nil
+  ENT, __folder = nil, folder
   return classes[class]
 end
 
@@ -364,6 +374,17 @@ local function simulate(dt)
         e.__pos, e.__vel = pos, vel
       end
     end
+    if entityMode and not rawget(e, '__null') then
+      local d = e.__pos - (LocalPlayer():GetPos())
+      local near = LocalPlayer():Health() > 0 and d:Length2D() < 40 and d.z > -16 and d.z < 80
+      -- Walking into an entity stands in for the Use key, which phones do not have.
+      if near and not e.__touching then
+        if e.StartTouch then guardEntity(e, 'StartTouch', LocalPlayer()) end
+        if e.Use then guardEntity(e, 'Use', LocalPlayer(), LocalPlayer(), 1, 1) end
+      end
+      if near and e.Touch and not rawget(e, '__null') then guardEntity(e, 'Touch', LocalPlayer()) end
+      e.__touching = near
+    end
     if not rawget(e, '__null') and e.Think and now >= (e.__nextThink or 0) then guardEntity(e, 'Think') end
     if e.__removeAt and now >= e.__removeAt then e.__null = true end
     if rawget(e, '__null') then table.remove(entities, i) end
@@ -373,11 +394,72 @@ end
 local function entityStates()
   local out = {}
   for _, e in ipairs(entities) do
-    if e.__model then
-      out[#out + 1] = { id = e.__id, model = e.__model, pos = xyz(e.__pos), vel = xyz(e.__vel), ang = { e.__ang.p, e.__ang.y, e.__ang.r }, body = e.__body }
+    if e.__model or entityMode then
+      out[#out + 1] = { id = e.__id, model = e.__model or '', pos = xyz(e.__pos), vel = xyz(e.__vel), ang = { e.__ang.p, e.__ang.y, e.__ang.r }, body = e.__body }
     end
   end
   return out
+end
+
+-- Effects --------------------------------------------------------------------
+local effects, particles = {}, nil
+function EffectData()
+  local values = {}
+  return setmetatable({}, { __index = function(_, k)
+    local verb, key = k:sub(1, 3), k:sub(4)
+    if verb == 'Set' then return function(_, v) values[key] = v end end
+    if verb == 'Get' then return function()
+      if values[key] ~= nil then return values[key] end
+      if key == 'Origin' or key == 'Start' or key == 'Normal' then return Vector() end
+      if key == 'Angles' then return Angle() end
+      if key == 'Entity' then return NULL end
+      return 1 end end
+    return function() end
+  end })
+end
+local function noop() end
+local function particle(material, pos)
+  local p = { m = tostring(material), p = xyz(pos or Vector()), v = { 0, 0, 0 }, g = { 0, 0, 0 }, life = 1, s0 = 4, s1 = 4, c = { 255, 255, 255 }, a = 255 }
+  local set = {
+    SetVelocity = function(_, v) p.v = xyz(v) end, SetGravity = function(_, v) p.g = xyz(v) end,
+    SetDieTime = function(_, n) p.life = n end, SetStartSize = function(_, n) p.s0 = n end,
+    SetEndSize = function(_, n) p.s1 = n end, SetStartAlpha = function(_, n) p.a = n end,
+    SetColor = function(_, r, g, b) if type(r) == 'table' then r, g, b = r.r, r.g, r.b end p.c = { r, g, b } end }
+  if particles and #particles < 60 then particles[#particles + 1] = p end
+  return setmetatable({}, { __index = function(_, k) return set[k] or noop end })
+end
+function ParticleEmitter()
+  return setmetatable({ Add = function(_, m, pos) return particle(m, pos) end }, { __index = function() return noop end })
+end
+local function effectClass(name)
+  if effects[name] ~= nil then return effects[name] end
+  local folder = __folder
+  local path = 'lua/effects/' .. name .. '.lua'
+  if not __sources[path] then path = 'lua/effects/' .. name .. '/init.lua' end
+  local found = false
+  if __sources[path] then
+    __folder, EFFECT = 'lua/effects/' .. name .. '/', {}
+    local chunk, err = load(__sources[path], '@' .. path, 't')
+    local ok, failure = pcall(chunk or error, err)
+    if ok then found = EFFECT else emit('error', { name = 'effect ' .. name .. ': ' .. tostring(failure) }) end
+    EFFECT, __folder = nil, folder
+  end
+  effects[name] = found
+  return found
+end
+function util.Effect(name, data)
+  name = string.lower(tostring(name))
+  local def = effectClass(name)
+  if not def then emit('burst', { name = name, pos = xyz(data and data:GetOrigin() or Vector()) }); return end
+  local self = setmetatable({}, { __index = function(_, k)
+    if def[k] ~= nil then return def[k] end
+    if type(k) == 'string' and k:match('^Set%u') then return noop end
+  end })
+  particles = {}
+  local ok, err = pcall(self.Init or noop, self, data or EffectData())
+  if not ok then emit('error', { name = 'effect ' .. name .. ': ' .. tostring(err) }) end
+  if #particles > 0 then emit('particles', { list = particles }) end
+  particles = nil
 end
 
 -- The player -----------------------------------------------------------------
@@ -440,7 +522,11 @@ function P:GetViewModel()
 end
 function P:GetAmmoCount() return SWEP.__reserve or 0 end
 function P:RemoveAmmo(n) SWEP.__reserve = math.max(0, (SWEP.__reserve or 0) - n) end
-function P:GiveAmmo(n) SWEP.__reserve = (SWEP.__reserve or 0) + n end
+function P:GiveAmmo(n, kind)
+  if entityMode then emit('ammo', { count = tonumber(n) or 0, name = tostring(kind) }) return end
+  SWEP.__reserve = (SWEP.__reserve or 0) + n
+end
+function P:Give(class) emit('give', { class = string.lower(tostring(class)) }) end
 function P:SetAmmo(n) SWEP.__reserve = n end
 setmetatable(P, { __index = function(_, k)
   if type(k) == 'string' and k:match('^%u') then return missing('Player:' .. k) end end })
@@ -504,7 +590,7 @@ function W:IsValid() return true end
 SWEP = { Primary = {}, Secondary = {} }
 weapons = { Register = function(def, name) SWEP = def; SWEP.ClassName = name end, GetStored = function() return SWEP end }
 
-for _, name in ipairs({ 'render', 'surface', 'draw', 'vgui', 'cam', 'concommand', 'constraint', 'physenv', 'file', 'http', 'sql', 'input', 'gui', 'team', 'engine', 'ParticleEffect', 'ParticleEmitter', 'EffectData' }) do
+for _, name in ipairs({ 'render', 'surface', 'draw', 'vgui', 'cam', 'concommand', 'constraint', 'physenv', 'file', 'http', 'sql', 'input', 'gui', 'team', 'engine', 'ParticleEffect' }) do
   _G[name] = missing(name)
 end
 util = setmetatable(util, { __index = function(_, k) return missing('util.' .. k) end })
@@ -566,7 +652,18 @@ function __setup(t, durations)
 end
 
 local last
-function __step(t, hp, down1, press1, press2, pressR, down2, downR, active, x, y, z, ax, ay, az, floor)
+function __spawn(class, x, y, z)
+  entityMode = true
+  local e = ents.Create(class)
+  if IsValid(e) then
+    e:SetPos(Vector(x, y, z))
+    guardEntity(e, 'Spawn')
+  end
+  return state()
+end
+
+function __step(t, hp, down1, press1, press2, pressR, down2, downR, active, x, y, z, ax, ay, az, floor, give)
+  if give > 0 then SWEP.__reserve = (SWEP.__reserve or 0) + give end
   local dt = math.min(t - (last or t), 0.1)
   last, now, P.hp, floorZ = t, t, hp, floor
   P.pos, P.aim, P.holding = Vector(x, y, z), Vector(ax, ay, az), active and not SWEP.__stripped
@@ -649,11 +746,18 @@ async function buildRuntime(files, folder) {
   const base = single ? target.slice(0, target.lastIndexOf('/') + 1) : target + '/';
   lua.lua_pushstring(L, to_luastring(base));
   lua.lua_setglobal(L, to_luastring('__folder'));
-  const entry = single ? [target]
+  // Autorun scripts register sounds and ammo; one that fails must not stop the weapon.
+  for (const path of [...sources.keys()].sort()) {
+    if (/^lua\/autorun\/(server\/)?[^/]+\.lua$/.test(path)) run(sources.get(path), path);
+  }
+
+  const isEntity = target.startsWith('lua/entities/');
+  const className = target.split('/').pop().replace(/\.lua$/, '');
+  const entry = isEntity ? [] : single ? [target]
     : [sources.has(base + 'init.lua') ? base + 'init.lua' : base + 'shared.lua'].filter((path) => sources.has(path));
-  if (!entry.length) throw new Error('No init.lua or shared.lua in ' + target);
+  if (!isEntity && !entry.length) throw new Error('No init.lua or shared.lua in ' + target);
   // Server init normally include()s shared.lua itself; load it first if it does not.
-  if (!single && entry[0].endsWith('init.lua') && sources.has(base + 'shared.lua')
+  if (!single && !isEntity && entry[0].endsWith('init.lua') && sources.has(base + 'shared.lua')
       && !/include\s*\(\s*["']shared\.lua/i.test(sources.get(entry[0]))) entry.unshift(base + 'shared.lua');
 
   const errors = [];
@@ -708,7 +812,8 @@ async function buildRuntime(files, folder) {
   }
   const setup = (now, durations) => call('__setup', [now,
     Object.entries(durations).map(([name, seconds]) => name.replace(/[=;]/g, '') + '=' + Number(seconds).toFixed(3)).join(';')]);
-  return { metadata, call, setup };
+  const spawn = (position) => call('__spawn', [className, ...position]);
+  return { metadata, call, setup, spawn, isEntity };
 }
 
 self.onmessage = async (event) => {
@@ -717,12 +822,14 @@ self.onmessage = async (event) => {
     if (message.type === 'init') {
       runtime = await buildRuntime(message.files || [], message.folder || '');
       self.postMessage({ id: message.id, ok: true, metadata: runtime.metadata });
+    } else if (runtime && message.type === 'spawn') {
+      self.postMessage({ id: message.id, ok: true, ...JSON.parse(runtime.spawn(message.position)) });
     } else if (runtime && ['setup', 'step', 'invoke'].includes(message.type)) {
       const eye = message.eye || [0, 0, 64], aim = message.aim || [1, 0, 0];
       const text = message.type === 'setup' ? runtime.setup(message.now || 0, message.durations || {})
         : message.type === 'step'
         ? runtime.call('__step', [message.now, message.health, !!message.down1, !!message.press1, !!message.press2, !!message.pressR,
-          !!message.down2, !!message.downR, message.active !== false, ...eye, ...aim, message.floor || 0])
+          !!message.down2, !!message.downR, message.active !== false, ...eye, ...aim, message.floor || 0, message.give || 0])
         : runtime.call('__invoke', [message.method]);
       self.postMessage({ id: message.id, ok: true, ...JSON.parse(text) });
     }

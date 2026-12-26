@@ -43,6 +43,12 @@ export class LuaSWEP {
     if (!result.ok) throw new Error(result.error || 'Lua SWEP action failed.');
     return result.events || [];
   }
+  /** Spawns this entity runtime's class at a Source position. */
+  async spawn(position) {
+    const result = await this.request('spawn', { position }, 4000);
+    if (!result.ok) throw new Error(result.error || 'Entity spawn failed.');
+    return result;
+  }
   /** One game tick: runs Think, timers and whichever buttons are pressed. */
   async step(input) {
     const result = await this.request('step', input, 1500);
@@ -72,7 +78,7 @@ export async function loadLuaSWEP(addon, weaponFolder, options = {}) {
     const path = String(file.path || '').replace(/\\/g, '/');
     const lower = path.toLowerCase();
     // Keep the SWEP folder plus autorun/shared support scripts; cap source size.
-    if (!(lower.startsWith(prefix) || lower.startsWith('lua/autorun/') || lower.startsWith('lua/entities/'))) continue;
+    if (!(lower.startsWith(prefix) || lower.startsWith('lua/autorun/') || lower.startsWith('lua/entities/') || lower.startsWith('lua/effects/'))) continue;
     let source = '';
     const data = file.data ?? file.blob ?? file.content;
     if (typeof file.source === 'string') source = file.source;
@@ -89,7 +95,7 @@ export async function loadLuaSWEP(addon, weaponFolder, options = {}) {
   if (!sourceFiles.some(file => file.path.toLowerCase().startsWith(prefix))) {
     throw new Error('No Lua source files were found in this SWEP folder.');
   }
-  const worker = new Worker(new URL('./lua-worker.js?v=swep-3', import.meta.url));
+  const worker = new Worker(new URL('./lua-worker.js?v=addons-2', import.meta.url));
   const runtime = new LuaSWEP(worker, null, folder);
   try {
     const result = await runtime.request('init', { files: sourceFiles, folder }, 12000);

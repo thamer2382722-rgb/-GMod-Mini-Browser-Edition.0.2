@@ -27,6 +27,40 @@ try{
  if(!result.metadata.methods.SecondaryAttack)throw new Error('SecondaryAttack was not registered by the Lua VM.');
  if(!result.events.some(event=>event.type==='bullet'&&event.damage===23))throw new Error('PrimaryAttack did not produce the expected browser bullet event.');
  if(!result.events.some(event=>event.type==='sound'&&event.name==='test.fire'))throw new Error('PrimaryAttack did not produce the expected sound event.');
+ const addons=await page.evaluate(async()=>{
+  const {loadLuaSWEP}=await import('./src/lua-runtime.js');
+  const {describeAddon,spawnableEntities}=await import('./src/addon-report.js');
+  const file=(path,source)=>({path,data:new TextEncoder().encode(source).buffer});
+  const files=[
+   file('lua/autorun/sounds.lua','sound.Add({ name = "Test.Zap", sound = "weapons/zap.wav" })'),
+   file('lua/weapons/weapon_zap.lua','function SWEP:PrimaryAttack() self:EmitSound("Test.Zap"); local d = EffectData(); d:SetOrigin(Vector(1,2,3)); util.Effect("zap", d); util.Effect("Explosion", d) end'),
+   file('lua/effects/zap/init.lua','function EFFECT:Init(d) local e = ParticleEmitter(d:GetOrigin()); for i = 1, 3 do local p = e:Add("sprites/x", d:GetOrigin()); p:SetVelocity(Vector(0,0,10)); p:SetDieTime(2) end; e:Finish() end'),
+   file('lua/entities/sent_med/shared.lua','ENT.PrintName = "Med"\nENT.Spawnable = true'),
+   file('lua/entities/sent_med/init.lua','include("shared.lua")\nfunction ENT:Use(ply) ply:SetHealth(ply:Health() + 25); ply:GiveAmmo(5, "Pistol"); ply:Give("weapon_zap"); self:Remove() end'),
+   file('lua/entities/sent_broken.lua','ENT.Spawnable = true\ninclude("gone.lua")'),
+   {path:'models/x.mdl',data:new ArrayBuffer(4)},
+  ];
+  const weapon=await loadLuaSWEP({files},'lua/weapons/weapon_zap.lua');
+  const fired=await weapon.invoke('PrimaryAttack');weapon.dispose();
+  const entity=await loadLuaSWEP({files},'lua/entities/sent_med');
+  const spawned=await entity.spawn([500,0,16]);
+  const base={health:50,active:true,eye:[0,0,64],aim:[1,0,0],floor:0};
+  const away=await entity.step({...base,now:1});
+  const onIt=await entity.step({...base,now:2,eye:[500,0,64]});
+  entity.dispose();
+  return {fired,spawned,away,onIt,report:describeAddon({files}),menu:spawnableEntities(files)};
+ });
+ const expect=(ok,what)=>{if(!ok)throw new Error(what+': '+JSON.stringify(addons));};
+ const of=(events,type)=>events.find(event=>event.type===type);
+ expect(of(addons.fired,'sound')?.name==='weapons/zap.wav','sound script name not resolved');
+ expect(of(addons.fired,'particles')?.list.length===3,'custom effect made no particles');
+ expect(of(addons.fired,'burst')?.name==='explosion','stock effect not reported');
+ expect(addons.spawned.ents.length===1&&addons.away.health===50&&addons.away.ents.length===1,'entity did not spawn or was used from afar');
+ expect(addons.onIt.health===75&&addons.onIt.ents.length===0,'pickup did not heal and disappear');
+ expect(of(addons.onIt.events,'ammo')?.count===5&&of(addons.onIt.events,'give')?.class==='weapon_zap','pickup did not give ammo and weapon');
+ expect(addons.menu.sent_med?.name==='Med'&&addons.menu.sent_broken,'spawn menu entries wrong');
+ expect(/1 weapon · 2 entities · 1 effect · 1 model/.test(addons.report)&&/Missing: x\.vvd \.vtx, gone\.lua/.test(addons.report),'content report wrong');
+ console.log('ADDON ENTITY/EFFECT/REPORT PASS',addons.report);
  if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
  console.log('LUA SWEP RUNTIME PASS',JSON.stringify(result.metadata));
 }finally{await browser.close();}

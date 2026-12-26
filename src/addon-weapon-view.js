@@ -139,7 +139,12 @@ export class AddonWeaponView {
         this.entities.set(state.id, entry);
         this.scene.add(entry.object);
         const holder = entry.object;
-        this.instance(state.model).then((object) => { if (object && !this.disposed) holder.add(object); });
+        (state.model ? this.instance(state.model) : Promise.resolve(null)).then((object) => {
+          if (this.disposed) return;
+          // Entities mostly use stock GMod models, which addons do not ship.
+          if (object) holder.add(object);
+          else if (this.standIn) holder.add(new THREE.Mesh(new THREE.BoxGeometry(.35, .35, .35), new THREE.MeshStandardMaterial({ color: 0x6fbf73 })));
+        });
       }
       entry.object.position.copy(toGame(state.pos));
       const [pitch, yaw, roll] = state.ang.map(THREE.MathUtils.degToRad);
@@ -166,25 +171,51 @@ export class AddonWeaponView {
     this.fading.push({ object: mesh, age: 0, life: 20, opacity: 1 });
   }
 
+  puff() {
+    if (this.puffTexture) return this.puffTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext('2d');
+    const gradient = context.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(255,255,255,.8)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 64);
+    return (this.puffTexture = new THREE.CanvasTexture(canvas));
+  }
+
+  /** Particles a lua/effects script asked for (Source units). */
+  particles(list) {
+    for (const p of list) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puff(), transparent: true, depthWrite: false,
+        color: new THREE.Color(...p.c.map((value) => value / 255)) }));
+      sprite.position.copy(toGame(p.p));
+      this.scene.add(sprite);
+      this.fading.push({ object: sprite, age: 0, life: Math.min(Math.max(p.life, 0.05), 8), opacity: Math.min(1, p.a / 255),
+        velocity: toGame(p.v), gravity: toGame(p.g), size: [p.s0, p.s1].map((value) => value * 2 * UNIT) });
+      // shortcut: particle .vmt textures are not used; load them per material if effects need their look.
+    }
+    while (this.fading.length > 140) this.remove(this.fading.shift().object);
+  }
+
+  /** Stand-in for a stock GMod effect such as Explosion or Sparks. */
+  burst(name, pos) {
+    const smoke = /smoke|dust/.test(name), big = /explosion|bang/.test(name);
+    this.particles(Array.from({ length: big ? 24 : 8 }, () => {
+      const spread = big ? 250 : 80;
+      return { p: pos, v: [0, 1, 2].map(() => (Math.random() - 0.5) * spread), g: [0, 0, smoke ? 20 : -200],
+        life: smoke ? 1.5 : 0.5, s0: big ? 16 : 3, s1: big ? 32 : 1, c: smoke ? [160, 160, 160] : [255, 180, 60], a: 220 };
+    }));
+  }
+
   /** Plain mist where the script sent a client effect: at the first point, drifting to the second. */
   effect(points) {
     if (!points?.length) return;
-    if (!this.puffTexture) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 64;
-      const context = canvas.getContext('2d');
-      const gradient = context.createRadialGradient(32, 32, 2, 32, 32, 32);
-      gradient.addColorStop(0, 'rgba(255,255,255,.8)');
-      gradient.addColorStop(1, 'rgba(255,255,255,0)');
-      context.fillStyle = gradient;
-      context.fillRect(0, 0, 64, 64);
-      this.puffTexture = new THREE.CanvasTexture(canvas);
-    }
     const from = toGame(points[0]);
     const far = points[1] && Math.hypot(...points[1]) > 2;
     const to = far ? toGame(points[1]) : from.clone();
     for (let i = 0; i < 6; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puffTexture, transparent: true, depthWrite: false, opacity: 0 }));
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puff(), transparent: true, depthWrite: false, opacity: 0 }));
       sprite.position.copy(from);
       const target = to.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(0.45));
       this.scene.add(sprite);
@@ -239,7 +270,12 @@ export class AddonWeaponView {
       item.age += dt;
       if (item.age >= item.life) { this.remove(item.object); return false; }
       const left = 1 - item.age / item.life;
-      if (item.from) {
+      if (item.velocity) {
+        item.velocity.addScaledVector(item.gravity, dt);
+        item.object.position.addScaledVector(item.velocity, dt);
+        item.object.scale.setScalar(THREE.MathUtils.lerp(item.size[1], item.size[0], left));
+        item.object.material.opacity = item.opacity * left;
+      } else if (item.from) {
         item.object.position.lerpVectors(item.from, item.to, 1 - Math.exp(-item.age * 4));
         item.object.scale.setScalar(0.12 + item.age * 0.55);
         item.object.material.opacity = item.opacity * left * Math.min(1, item.age * 8);
