@@ -1478,7 +1478,7 @@ async function loadAddonWeapon(item,{restoring=false}={}){
     if(!restoring)setSpawnStatus('Starting '+item.name+'…');
     const addon=await readAddonRecord(item.addonId);
     if(!addon||addon.disabled){rememberWeapon(item,false);throw new Error('The addon is no longer installed or is unmounted.');}
-    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=addons-2'),import('./addon-weapon-view.js?v=addons-2')]);
+    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=addons-3'),import('./addon-weapon-view.js?v=addons-3')]);
     const problems=new Set();
     view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>{problems.add(text);setSpawnStatus(text);}});
     view.view.visible=false;
@@ -1534,7 +1534,7 @@ async function spawnAddonEntity(item){
       setSpawnStatus('Starting '+item.name+'…');
       const addon=await readAddonRecord(item.addonId);
       if(!addon||addon.disabled)throw new Error('The addon is no longer installed or is unmounted.');
-      const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=addons-2'),import('./addon-weapon-view.js?v=addons-2')]);
+      const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=addons-3'),import('./addon-weapon-view.js?v=addons-3')]);
       view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>setSpawnStatus(text)});
       view.standIn=true;
       runtime=await runtimeModule.loadLuaSWEP(addon,item.weaponPath,{now:addonClock});
@@ -1659,6 +1659,7 @@ function applyLuaWeaponEvents(weapon,events){
     }else if(event.type==='animation')weapon.view.play(event.name);
     else if(event.type==='sound')weapon.view.sound(event.name,event.id);
     else if(event.type==='soundstop')weapon.view.stopSound(event.id);
+    else if(event.type==='soundvolume')weapon.view.soundVolume(event.id,event.volume);
     else if(event.type==='decal')weapon.view.decal(event.material,event.pos);
     else if(event.type==='effect')weapon.view.effect(event.points);
     else if(event.type==='particles')weapon.view.particles(event.list);

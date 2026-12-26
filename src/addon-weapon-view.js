@@ -143,6 +143,7 @@ export class AddonWeaponView {
           if (this.disposed) return;
           // Entities mostly use stock GMod models, which addons do not ship.
           if (object) holder.add(object);
+          else if (state.sprite && this.addSprite(holder, state.sprite)) return;
           else if (this.standIn) holder.add(new THREE.Mesh(new THREE.BoxGeometry(.35, .35, .35), new THREE.MeshStandardMaterial({ color: 0x6fbf73 })));
         });
       }
@@ -182,6 +183,18 @@ export class AddonWeaponView {
     context.fillStyle = gradient;
     context.fillRect(0, 0, 64, 64);
     return (this.puffTexture = new THREE.CanvasTexture(canvas));
+  }
+
+  addSprite(holder, path) {
+    const file = addonFiles(this.addon).get('materials/' + normalized(path));
+    if (!file) return false;
+    const url = URL.createObjectURL(new Blob([file.data], { type: 'image/png' }));
+    const map = new THREE.TextureLoader().load(url, () => URL.revokeObjectURL(url));
+    map.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true }));
+    sprite.scale.setScalar(64 * UNIT);
+    holder.add(sprite);
+    return true;
   }
 
   /** Particles a lua/effects script asked for (Source units). */
@@ -230,11 +243,20 @@ export class AddonWeaponView {
     if (!file) return; // stock game sounds are not included in addons
     const url = URL.createObjectURL(file.data instanceof Blob ? file.data : new Blob([file.data]));
     const audio = new Audio(url);
+    // A 'smpl' chunk marks a looping WAV; only sounds the script can stop may loop.
+    if (id !== undefined) {
+      new Response(file.data).arrayBuffer().then((data) => { audio.loop = new TextDecoder('latin1').decode(data).includes('smpl'); });
+      this.stopSound(id);
+    }
     const entry = { audio, id };
     const done = () => { URL.revokeObjectURL(url); this.sounds.delete(entry); };
     this.sounds.add(entry);
     audio.addEventListener('ended', done);
     audio.play().catch(done);
+  }
+
+  soundVolume(id, volume) {
+    for (const entry of this.sounds) if (entry.id === id) entry.audio.volume = Math.min(1, Math.max(0, volume));
   }
 
   stopSound(id) {
@@ -290,7 +312,7 @@ export class AddonWeaponView {
     this.scene.remove(this.world);
     for (const entry of this.entities.values()) this.scene.remove(entry.object);
     this.fading.forEach((item) => this.remove(item.object));
-    this.sounds.forEach((entry) => entry.audio.pause());
+    this.sounds.forEach((entry) => { entry.audio.loop = false; entry.audio.pause(); });
     this.entities.clear();
     this.sounds.clear();
     this.fading = [];

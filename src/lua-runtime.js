@@ -95,7 +95,7 @@ export async function loadLuaSWEP(addon, weaponFolder, options = {}) {
   if (!sourceFiles.some(file => file.path.toLowerCase().startsWith(prefix))) {
     throw new Error('No Lua source files were found in this SWEP folder.');
   }
-  const worker = new Worker(new URL('./lua-worker.js?v=addons-2', import.meta.url));
+  const worker = new Worker(new URL('./lua-worker.js?v=addons-3', import.meta.url));
   const runtime = new LuaSWEP(worker, null, folder);
   try {
     const result = await runtime.request('init', { files: sourceFiles, folder }, 12000);

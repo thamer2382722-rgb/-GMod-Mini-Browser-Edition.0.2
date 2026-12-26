@@ -61,6 +61,18 @@ try{
  expect(addons.menu.sent_med?.name==='Med'&&addons.menu.sent_broken,'spawn menu entries wrong');
  expect(/1 weapon · 2 entities · 1 effect · 1 model/.test(addons.report)&&/Missing: x\.vvd \.vtx, gone\.lua/.test(addons.report),'content report wrong');
  console.log('ADDON ENTITY/EFFECT/REPORT PASS',addons.report);
+ const nyan=await page.evaluate(async()=>{
+  const {loadLuaSWEP}=await import('./src/lua-runtime.js');
+  const file=(path,source)=>({path,data:new TextEncoder().encode(source).buffer});
+  const weapon=await loadLuaSWEP({files:[
+   file('lua/weapons/weapon_t.lua','resource.AddWorkshop("1"); game.AddAmmoType({}); SWEP.Kind = WEAPON_EQUIP2\nif GAMEMODE.Name == "x" then end\nfunction SWEP:PrimaryAttack() timer.Destroy("a" .. self:EntIndex()); local e = ents.Create("bomb"); e:SetPos(Vector(200,0,64)); e:Spawn(); self.s = CreateSound(self.Owner, "a.wav"); self.s:Play(); self.s:ChangeVolume(0) end'),
+   file('lua/entities/bomb.lua','local m = Material("x/cat.png")\nfunction ENT:Initialize() self:SetModel("models/x.mdl"); self:PhysicsInitSphere(6); self:GetPhysicsObject():AddVelocity(self:GetForward() * 100) end'),
+  ]},'lua/weapons/weapon_t.lua');
+  const result=await weapon.step({now:1,health:100,active:true,press1:true,down1:true,eye:[0,0,64],aim:[1,0,0],floor:0});
+  weapon.dispose();return result;
+ });
+ if(nyan.ents[0]?.sprite!=='x/cat.png'||!nyan.events.some(e=>e.type==='soundvolume'&&e.volume===0)||nyan.events.some(e=>e.type==='error'))throw new Error('TTT-style weapon failed: '+JSON.stringify(nyan));
+ console.log('TTT-STYLE WEAPON PASS');
  if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
  console.log('LUA SWEP RUNTIME PASS',JSON.stringify(result.metadata));
 }finally{await browser.close();}

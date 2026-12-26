@@ -181,17 +181,24 @@ function util.TraceLine(t)
   return { Hit = false, HitWorld = false, Entity = NULL, HitPos = to, HitNormal = Vector(0, 0, 1) }
 end
 util.TraceHull = util.TraceLine
+function util.BlastDamage(_, _, pos, radius, damage)
+  local far = LocalPlayer():WorldSpaceCenter():Distance(pos)
+  if far < radius then LocalPlayer():TakeDamage(math.floor(damage * (1 - far / radius))) end
+end
 function util.Decal(name, from, to)
   local tr = util.TraceLine({ start = from, endpos = to })
   if tr.Hit then emit('decal', { material = decals[name] or tostring(name), pos = xyz(tr.HitPos) }) end
 end
+resource = { AddWorkshop = function() end, AddFile = function() end, AddSingleFile = function() end }
+GAMEMODE = { Name = 'Sandbox' }
 timer = {
   Simple = function(d, f) timers[#timers + 1] = { at = now + d, f = f } end,
   Create = function(name, d, reps, f) timer.Remove(name); timers[#timers + 1] = { at = now + d, f = f, name = name, d = d, left = reps == 0 and math.huge or reps } end,
   Remove = function(name) for i = #timers, 1, -1 do if timers[i].name == name then table.remove(timers, i) end end end,
+  Destroy = function(name) timer.Remove(name) end,
   Exists = function(name) for _, t in ipairs(timers) do if t.name == name then return true end end return false end }
 hook = { Add = function() unsupported('hook.Add (game events are not fired)') end, Remove = function() end, Run = function() end }
-game = { AddParticles = function() end, AddDecal = function(name, material) decals[name] = material end, SinglePlayer = function() return true end }
+game = { AddAmmoType = function() end, AddParticles = function() end, AddDecal = function(name, material) decals[name] = material end, SinglePlayer = function() return true end }
 sound = { Add = function(t) if type(t) == 'table' and t.name and t.sound then soundScripts[string.lower(t.name)] = t.sound end end, Play = function(n) emit('sound', { name = tostring(n) }) end }
 language = { Add = function() end }
 killicon = { Add = function() end, AddFont = function() end }
@@ -209,8 +216,9 @@ local soundIds = 0
 function CreateSound(_, name)
   soundIds = soundIds + 1
   local id = soundIds
-  local patchObject = {}
-  function patchObject:Play() emit('sound', { name = tostring(name), id = id }) end
+  local patchObject, volume = {}, 1
+  function patchObject:Play() volume = 1; emit('sound', { name = tostring(name), id = id }) end
+  function patchObject:ChangeVolume(v) if v ~= volume then volume = v; emit('soundvolume', { id = id, volume = v }) end end
   patchObject.PlayEx = patchObject.Play
   function patchObject:Stop() emit('soundstop', { id = id }) end
   patchObject.FadeOut = patchObject.Stop
@@ -237,6 +245,10 @@ function E:IsNextBot() return false end
 function E:IsWeapon() return false end
 function E:Health() return 0 end
 function E:GetClass() return self.__class end
+function E:EntIndex() return self.__id or 0 end
+function E:GetForward() return self.__ang:Forward() end
+function E:GetRight() return self.__ang:Right() end
+function E:GetUp() return self.__ang:Up() end
 function E:SetPos(v) self.__pos = Vector(v.x, v.y, v.z) end
 function E:GetPos() return self.__pos end
 E.WorldSpaceCenter = E.GetPos
@@ -253,6 +265,7 @@ function E:NextThink(t) self.__nextThink = t end
 function E:Remove() self.__null = true end
 function E:Activate() end
 function E:PhysicsInit() self.__physics = true end
+E.PhysicsInitSphere, E.PhysicsInitBox = E.PhysicsInit, E.PhysicsInit
 function E:GetPhysicsObject()
   local e = self
   return setmetatable({
@@ -287,6 +300,7 @@ local function nwvars(object)
   end
 end
 
+local pictures = {}
 local function entityClass(class)
   if classes[class] ~= nil then return classes[class] end
   local found, folder = false, __folder
@@ -295,6 +309,7 @@ local function entityClass(class)
     local source = __sources[path]
     if source then
       if not found then ENT, found = {}, true end
+      pictures[class] = pictures[class] or source:match('Material%s*%(%s*["\']([^"\']+%.png)["\']')
       local chunk, err = load(source, '@' .. path, 't')
       local ok, failure = pcall(chunk or error, err)
       if not ok then emit('error', { name = 'entity ' .. class .. ': ' .. tostring(failure) }) end
@@ -308,6 +323,14 @@ end
 ents = {}
 function ents.Create(name)
   local class = string.lower(tostring(name))
+  if class == 'env_explosion' then
+    local x = { __pos = Vector() }
+    return setmetatable(x, { __index = function(_, k)
+      if k == 'SetPos' then return function(_, v) x.__pos = v end end
+      if k == 'Fire' then return function(_, input) if input == 'Explode' then emit('burst', { name = 'explosion', pos = xyz(x.__pos) }) end end end
+      return function() end
+    end })
+  end
   local def = entityClass(class)
   if not def and class ~= 'prop_physics' then unsupported('entity class ' .. class); return NULL end
   if #entities >= 40 then return NULL end
@@ -395,7 +418,7 @@ local function entityStates()
   local out = {}
   for _, e in ipairs(entities) do
     if e.__model or entityMode then
-      out[#out + 1] = { id = e.__id, model = e.__model or '', pos = xyz(e.__pos), vel = xyz(e.__vel), ang = { e.__ang.p, e.__ang.y, e.__ang.r }, body = e.__body }
+      out[#out + 1] = { id = e.__id, model = e.__model or '', pos = xyz(e.__pos), vel = xyz(e.__vel), ang = { e.__ang.p, e.__ang.y, e.__ang.r }, body = e.__body, sprite = pictures[e.__class] }
     end
   end
   return out
@@ -499,9 +522,10 @@ function P:LagCompensation() end
 function P:SetAnimation() end
 function P:ViewPunch() end
 function P:MuzzleFlash() end
-P.keys, P.pressed, P.holding = {}, {}, true
+P.keys, P.pressed, P.released, P.holding = {}, {}, {}, true
 function P:KeyDown(k) return P.keys[k] == true end
 function P:KeyPressed(k) return P.pressed[k] == true end
+function P:KeyReleased(k) return P.released[k] == true end
 nwvars(P)
 player = setmetatable({ GetAll = function() return { P } end }, { __index = function(_, k) return missing('player.' .. k) end })
 function ents.FindInSphere(pos, radius)
@@ -537,6 +561,7 @@ local W = {}
 function W:GetOwner() return P end
 function W:GetClass() return self.ClassName end
 function W:IsWeapon() return true end
+function W:EntIndex() return 1 end
 function W:SetHoldType(t) self.__holdtype = t end
 function W:GetHoldType() return self.__holdtype or '' end
 W.SetWeaponHoldType = W.SetHoldType
@@ -667,7 +692,10 @@ function __step(t, hp, down1, press1, press2, pressR, down2, downR, active, x, y
   local dt = math.min(t - (last or t), 0.1)
   last, now, P.hp, floorZ = t, t, hp, floor
   P.pos, P.aim, P.holding = Vector(x, y, z), Vector(ax, ay, az), active and not SWEP.__stripped
+  local held = P.keys
   P.keys = { IN_ATTACK = down1 or press1, IN_ATTACK2 = down2 or press2, IN_RELOAD = downR or pressR }
+  P.released = {}
+  for k, was in pairs(held) do P.released[k] = was and not P.keys[k] or nil end
   P.pressed = { IN_ATTACK = press1, IN_ATTACK2 = press2, IN_RELOAD = pressR }
   for i = #timers, 1, -1 do
     local job = timers[i]
