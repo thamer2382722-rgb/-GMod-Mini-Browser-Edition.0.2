@@ -4,6 +4,7 @@ import * as THREE from 'three';
 const INCH = 0.0254;
 const WORLD_GROUP = 15; // parts use collision bits 0-14
 const LIMIT_STIFFNESS = 10, JOINT_DAMPING = 3;
+const LEAF_SLACK = Math.PI / 6;
 const key = (name) => String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
 // The GLB export turned every bone's axes Z-up to Y-up: (x, y, z) -> (x, z, -y).
 const toModel = ([x, y, z]) => new THREE.Vector3(x, z, -y);
@@ -102,7 +103,8 @@ export class SourceRagdoll {
         : RAPIER.JointData.spherical(anchor, origin);
       const joint = world.createImpulseJoint(data, parent.body, child.body, true);
       if (hinge) joint.setLimits(THREE.MathUtils.degToRad(limit.min[2]), THREE.MathUtils.degToRad(limit.max[2]));
-      return { parent, child, anchor, hinge, min: limit.min, max: limit.max };
+      const leaf = !rig.joints.some((other) => other.parent === limit.child);
+      return { parent, child, anchor, hinge, leaf, min: limit.min, max: limit.max };
     });
 
     // Parents are written before children.
@@ -146,6 +148,13 @@ export class SourceRagdoll {
       const change = relative.clone().multiplyScalar(-Math.min(1, JOINT_DAMPING * dt));
       const error = joint.hinge ? new THREE.Vector3() : this.excess(joint).world;
       const size = error.length();
+      // Feet, hands and head are too light to win against the floor through
+      // velocity alone, so turn them back directly (their origin is the joint).
+      if (joint.leaf && size > LEAF_SLACK) {
+        const back = new THREE.Quaternion().setFromAxisAngle(
+          error.clone().divideScalar(size), -Math.min(size - LEAF_SLACK, 0.05));
+        child.setRotation(back.multiply(new THREE.Quaternion().copy(child.rotation())), false);
+      }
       if (size > 0.001) {
         const axis = error.divideScalar(size);
         const speed = relative.add(change).dot(axis), wanted = -Math.min(LIMIT_STIFFNESS * size, 6);
