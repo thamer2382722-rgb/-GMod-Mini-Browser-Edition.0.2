@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r24-addons';
+const VERSION = 'gmm-v102-r25-shaders';
 
 const SHELL = [
   './',
@@ -21,6 +21,7 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-report.js',
+  './src/shaders/gmod-visual-effects.js',
   './src/addon-vfs.js',
   './src/vendor/lzma-decode.js',
   './src/addon-ai.js',

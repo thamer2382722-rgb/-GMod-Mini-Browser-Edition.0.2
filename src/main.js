@@ -2,6 +2,7 @@ import { parsePHY } from './phy.js';
 import { prepareRagdoll, SourceRagdoll } from './source-ragdoll.js';
 import { getAddon, forEachAddon } from './addon-library.js';
 import { spawnableEntities } from './addon-report.js';
+import { createSky, setupSunShadow, updateShaders, applyGModVisualEffects } from './shaders/gmod-visual-effects.js?v=shaders-1';
 import './addon-vfs.js';
 
 import * as THREE from 'three';
@@ -58,89 +59,9 @@ const MAX_STEP_HEIGHT = 0.6;
 
 const scene = new THREE.Scene();
 
-// Classic Garry's Mod Flatgrass-style sky.
-// Flatgrass uses env_skypaint ("painted"): deep blue fading to cyan,
-// a warm horizon glow near the sun, and very subtle moving cloud wisps.
-// Recreated procedurally for Three.js; no external texture download required.
-function createClassicSkyTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
-
-  const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  sky.addColorStop(0, '#17447f');
-  sky.addColorStop(0.22, '#347db5');
-  sky.addColorStop(0.48, '#75b5d2');
-  sky.addColorStop(0.68, '#b5dce2');
-  sky.addColorStop(1, '#dce9e7');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Soft orange-red horizon glow, strongest toward the sun.
-  const horizonGlow = ctx.createRadialGradient(
-    1510, 690, 12, 1510, 690, 520
-  );
-  horizonGlow.addColorStop(0, 'rgba(255,190,135,0.48)');
-  horizonGlow.addColorStop(0.35, 'rgba(255,164,130,0.24)');
-  horizonGlow.addColorStop(1, 'rgba(255,164,130,0)');
-  ctx.fillStyle = horizonGlow;
-  ctx.fillRect(850, 250, 1198, 774);
-
-  // Very faint, stretched cloud bands like the subtle env_skypaint cloud layer.
-  let seed = 2382722;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  for (let i = 0; i < 42; i++) {
-    const x = random() * canvas.width;
-    const y = 260 + random() * 390;
-    const length = 90 + random() * 300;
-    const bend = (random() - 0.5) * 34;
-    ctx.beginPath();
-    ctx.moveTo(x - length * 0.5, y);
-    ctx.bezierCurveTo(
-      x - length * 0.18, y - bend,
-      x + length * 0.18, y + bend,
-      x + length * 0.5, y + (random() - 0.5) * 10
-    );
-    ctx.strokeStyle = 'rgba(255,255,255,' + (0.07 + random() * 0.075) + ')';
-    ctx.lineWidth = 9 + random() * 17;
-    ctx.lineCap = 'round';
-    ctx.shadowColor = 'rgba(255,255,255,0.16)';
-    ctx.shadowBlur = 30;
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const texture = new THREE.CanvasTexture(canvas);
-  // Horizontal repetition lets the subtle cloud layer drift without a visible edge.
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  return texture;
-}
-
-const classicSkyTexture = createClassicSkyTexture();
 scene.background = new THREE.Color(0x75b5d2);
 // Keep distant map geometry blended into the lower, pale sky.
 scene.fog = new THREE.Fog(0xeaf1f3, 180, 900);
-const classicSky = new THREE.Mesh(
-  new THREE.SphereGeometry(950, 32, 20),
-  new THREE.MeshBasicMaterial({
-    map: classicSkyTexture,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false
-  })
-);
-classicSky.renderOrder = -1000;
-scene.add(classicSky);
-
 const camera = new THREE.PerspectiveCamera(
   75,
   innerWidth / innerHeight,
@@ -165,6 +86,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Slightly richer material response and more natural highlight roll-off.
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+const classicSky = createSky(renderer, scene);
 
 document.body.appendChild(renderer.domElement);
 
@@ -172,17 +94,13 @@ document.body.appendChild(renderer.domElement);
 // LIGHTING
 // =====================================
 
-const hemisphereLight = new THREE.HemisphereLight(0xd9edff, 0x65744b, 1.35);
+const hemisphereLight = new THREE.HemisphereLight(0xd9edff, 0x65744b, 0.8);
 scene.add(hemisphereLight);
 
 const sun = new THREE.DirectionalLight(0xfff4df, 1.75);
 sun.position.set(-25, 45, 20);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-sun.shadow.camera.left = -55;
-sun.shadow.camera.right = 55;
-sun.shadow.camera.top = 55;
-sun.shadow.camera.bottom = -55;
+setupSunShadow(renderer, sun);
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 220;
 sun.shadow.bias = -0.00015;
@@ -201,7 +119,7 @@ function applyMapLighting(mapId) {
   if (mapId === 'construct') {
     hemisphereLight.color.setRGB(114 / 255, 136 / 255, 148 / 255);
     hemisphereLight.groundColor.setHex(0x596b58);
-    hemisphereLight.intensity = 1.55;
+    hemisphereLight.intensity = 0.95;
     sun.color.setRGB(242 / 255, 234 / 255, 218 / 255);
     sun.intensity = 2.05;
     // The BSP's -56 degree sun pitch corresponds to a high daylight sun.
@@ -214,7 +132,7 @@ function applyMapLighting(mapId) {
   } else {
     hemisphereLight.color.setHex(0xd9edff);
     hemisphereLight.groundColor.setHex(0x65744b);
-    hemisphereLight.intensity = 1.35;
+    hemisphereLight.intensity = 0.8;
     sun.color.setHex(0xfff4df);
     sun.intensity = 1.75;
     scene.fog.color.setHex(0xeaf1f3);
@@ -1478,7 +1396,7 @@ async function loadAddonWeapon(item,{restoring=false}={}){
     if(!restoring)setSpawnStatus('Starting '+item.name+'…');
     const addon=await readAddonRecord(item.addonId);
     if(!addon||addon.disabled){rememberWeapon(item,false);throw new Error('The addon is no longer installed or is unmounted.');}
-    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=addons-3'),import('./addon-weapon-view.js?v=addons-3')]);
+    const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=shaders-1'),import('./addon-weapon-view.js?v=shaders-1')]);
     const problems=new Set();
     view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>{problems.add(text);setSpawnStatus(text);}});
     view.view.visible=false;
@@ -1534,7 +1452,7 @@ async function spawnAddonEntity(item){
       setSpawnStatus('Starting '+item.name+'…');
       const addon=await readAddonRecord(item.addonId);
       if(!addon||addon.disabled)throw new Error('The addon is no longer installed or is unmounted.');
-      const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=addons-3'),import('./addon-weapon-view.js?v=addons-3')]);
+      const [runtimeModule,viewModule]=await Promise.all([import('./lua-runtime.js?v=shaders-1'),import('./addon-weapon-view.js?v=shaders-1')]);
       view=new viewModule.AddonWeaponView({addon,scene,camera,onProblem:text=>setSpawnStatus(text)});
       view.standIn=true;
       runtime=await runtimeModule.loadLuaSWEP(addon,item.weaponPath,{now:addonClock});
@@ -2154,6 +2072,7 @@ async function switchSandboxMap(mapId) {
     if (previousMap?.visual) scene.remove(previousMap.visual);
     mapData = nextMap;
     mapData.id = mapId;
+    applyGModVisualEffects(mapData.visual);
     applyMapLighting(mapId);
 
     stopPlayerRagdoll();
@@ -2214,6 +2133,7 @@ loadFlatgrassMap(scene, { renderer })
   .then((result) => {
     mapData = result;
     mapData.id = 'flatgrass';
+    applyGModVisualEffects(mapData.visual);
 
     player.position.copy(mapData.spawn.position);
 
@@ -2898,20 +2818,9 @@ function animate() {
     body: characterBody
   });
 
-  // Keep the shadow camera centered around the player so Construct's
-  // shadows remain useful while exploring the large map.
-  sun.position.set(
-    player.position.x - 25,
-    player.position.y + 45,
-    player.position.z + 20
-  );
-  sun.target.position.copy(player.position);
-  sun.target.updateMatrixWorld();
-  sun.updateMatrixWorld();
-
-  // Keep the sky centered on the camera and let its cloud layer drift slowly.
+  // Shadows follow the player; the sky stays centred on the camera.
+  updateShaders(performance.now() / 1000, sun, player.position);
   classicSky.position.copy(camera.position);
-  classicSkyTexture.offset.x = (classicSkyTexture.offset.x + dt * 0.012) % 1;
 
   renderer.render(scene, camera);
 }

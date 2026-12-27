@@ -27,24 +27,46 @@ export async function loadAddonMaterial(addon, name) {
     if (!vmt) return null;
     const source = new TextDecoder().decode(await bufferOf(vmt)).replace(/\/\/.*$/gm, '');
     const value = (param) => source.match(new RegExp('"?\\$' + param + '"?\\s+"?([^"\\r\\n]+)', 'i'))?.[1].trim();
-    const base = value('basetexture');
-    const vtf = base && addonFiles(addon).get('materials/' + clean(base) + '.vtf');
-    const additive = value('additive') === '1';
-    const material = new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, shininess: value('phong') === '1' ? 60 : 8 });
-    if (vtf) {
+    const on = (param) => value(param) === '1';
+    const load = async (name, colorSpace) => {
+      const vtf = name && addonFiles(addon).get('materials/' + clean(name).replace(/\.vtf$/, '') + '.vtf');
+      if (!vtf) return null;
       const image = decodeVTF(await bufferOf(vtf));
       const texture = new THREE.DataTexture(image.data, image.width, image.height);
-      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.colorSpace = colorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.magFilter = THREE.LinearFilter;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.generateMipmaps = true;
       texture.needsUpdate = true;
-      material.map = texture;
+      return texture;
+    };
+    // Phong exponent -> roughness; $envmap makes the surface noticeably reflective.
+    const reflective = !!value('envmap');
+    const shine = on('phong') ? Math.min(1, Math.max(0.2, Math.sqrt(2 / ((parseFloat(value('phongexponent')) || 20) + 2)))) : 0.85;
+    const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide,
+      roughness: reflective ? Math.min(shine, 0.3) : shine, metalness: reflective ? 0.35 : 0 });
+    material.map = await load(value('basetexture'), THREE.SRGBColorSpace);
+    // shortcut: $ssbump maps are skipped; they need Source's three-basis lighting.
+    if (!on('ssbump')) material.normalMap = await load(value('bumpmap') || value('normalmap'), THREE.NoColorSpace);
+    if (material.normalMap) material.normalScale.set(1, -1); // Source uses DirectX-style green
+    const tint = (value('color2') || value('color') || '').match(/[\d.]+/g);
+    if (tint?.length >= 3) material.color.setRGB(...tint.slice(0, 3).map((n) => Math.min(1, n > 1 ? n / 255 : +n)), THREE.SRGBColorSpace);
+    if (on('selfillum')) {
+      material.emissive.set(0xffffff);
+      material.emissiveMap = material.map;
+      // The base texture's alpha says which pixels glow.
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.a;');
+      };
+      material.customProgramCacheKey = () => 'gmod-selfillum';
     }
-    if (additive) { material.blending = THREE.AdditiveBlending; material.transparent = true; material.depthWrite = false; }
-    else if (value('translucent') === '1') material.transparent = true;
-    if (value('alphatest') === '1') material.alphaTest = 0.5;
+    const alpha = parseFloat(value('alpha'));
+    if (alpha < 1) { material.opacity = alpha; material.transparent = true; }
+    if (on('additive')) { material.blending = THREE.AdditiveBlending; material.transparent = true; material.depthWrite = false; }
+    else if (on('translucent')) material.transparent = true;
+    if (on('alphatest')) material.alphaTest = parseFloat(value('alphatestreference')) || 0.5;
     return material;
   })().catch((error) => { console.warn('Addon material ' + key + ':', error); return null; }));
   return cache.get(key);
@@ -66,7 +88,7 @@ export async function loadAddonModel(addon, path) {
       const material = await loadAddonMaterial(addon, clean(folder + texture));
       if (material) return material;
     }
-    return new THREE.MeshPhongMaterial({ color: 0x9aa4ad, side: THREE.DoubleSide });
+    return new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.8, side: THREE.DoubleSide });
   }));
   let bones = null;
   const parts = [];
