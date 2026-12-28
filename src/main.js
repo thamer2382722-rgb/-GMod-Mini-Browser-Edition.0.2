@@ -12,8 +12,8 @@ const earlyStartupStatus = document.getElementById('menu-status');
 if (earlyStartupStatus) earlyStartupStatus.textContent = 'GAME SCRIPT STARTED — INITIALIZING…';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
-import { retargetSharedAnimations, hasEmbeddedLocomotion, canonicalBoneName } from './source-anim-retarget.js?v=3';
-import { getSelectedPlayerModelUrl } from './player-model.js?v=3';
+import { retargetSharedAnimations, canonicalBoneName } from './source-anim-retarget.js?v=4';
+import { getSelectedPlayerModelUrl } from './player-model.js?v=4';
 
 import {
   integrateCharacter,
@@ -1061,31 +1061,28 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
         characterActions.death.clampWhenFinished = true;
       }
 
-      // Models without their own walk/run clips use the shared Source library.
-      if (!hasEmbeddedLocomotion(clips)) {
-        retargetSharedAnimations(gltf.scene).then((shared) => {
-          if (!shared || !characterMixer) return useGravgunIdle();
-          characterMixer.stopAllAction();
-          currentCharacterAction = null;
-          landingPlaying = false;
-          for (const [name, clip] of Object.entries(shared)) {
-            characterActions[name] = characterMixer.clipAction(clip);
-          }
-          for (const name of ['land', 'gunLand']) {
-            characterActions[name].setLoop(THREE.LoopOnce, 1);
-            characterActions[name].clampWhenFinished = true;
-          }
-          measureGunHold(shared.gunIdle);
-          attachThirdPersonGunToHand();
-          playCharacterAnimation('idle');
-          console.info('Shared Source animations applied.');
-        }).catch((error) => {
-          console.warn('Shared Source animations unavailable:', error);
-          useGravgunIdle();
-        });
-      } else {
+      // Every humanoid model uses the shared Male 07 set; its own clips are the
+      // fallback for skeletons that cannot be retargeted.
+      retargetSharedAnimations(gltf.scene).then((shared) => {
+        if (!shared || !characterMixer) return useGravgunIdle();
+        characterMixer.stopAllAction();
+        currentCharacterAction = null;
+        landingPlaying = false;
+        for (const [name, clip] of Object.entries(shared)) {
+          characterActions[name] = characterMixer.clipAction(clip);
+        }
+        for (const name of ['land', 'gunLand']) {
+          characterActions[name].setLoop(THREE.LoopOnce, 1);
+          characterActions[name].clampWhenFinished = true;
+        }
+        measureGunHold(shared.gunIdle);
+        attachThirdPersonGunToHand();
+        playCharacterAnimation('idle');
+        console.info('Shared Source animations applied.');
+      }).catch((error) => {
+        console.warn('Shared Source animations unavailable:', error);
         useGravgunIdle();
-      }
+      });
 
       function useGravgunIdle() {
       // Load the separate Half-Life 2 Gravity Gun idle pose.
@@ -1098,7 +1095,7 @@ getSelectedPlayerModelUrl().then((selectedModelUrl) => gltfLoader.load(
         characterActions.gunIdle = gravgunIdleAction;
 
         console.info('Gravity Gun idle animation is ready and assigned.');
-      });
+      }).catch(() => {}); // already warned; e.g. a model with no skeleton
       }
 
       // Normal animations loop continuously.

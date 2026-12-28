@@ -314,8 +314,3 @@ export function retargetSharedAnimations(root) {
     return clipCache.get(rig.signature);
   });
 }
-
-/** True when a GLB ships its own locomotion clips; those are always preferred. */
-export function hasEmbeddedLocomotion(clips = []) {
-  return clips.some((clip) => /walk|run/i.test(clip.name));
-}

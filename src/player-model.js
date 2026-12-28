@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { retargetSharedAnimations, hasEmbeddedLocomotion } from './source-anim-retarget.js?v=3';
+import { retargetSharedAnimations } from './source-anim-retarget.js?v=4';
 
 const DB_NAME = 'gmod-player-models';
 const STORE = 'models';
@@ -151,27 +151,22 @@ async function loadPreview(url, name) {
         currentRoot.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
         scene.add(currentRoot);
         frameModel(currentRoot);
-        if (!hasEmbeddedLocomotion(gltf.animations)) {
-          const root = currentRoot;
-          retargetSharedAnimations(root).then((shared) => {
-            if (token !== loadToken) return;
-            if (!shared) {
-              playEmbedded(root, gltf.animations, name);
-            } else {
-              mixer = new THREE.AnimationMixer(root);
-              showAnimationButtons(shared);
-              status(name + ' · SHARED SOURCE ANIMATIONS');
-            }
-            resolve();
-          }).catch((error) => {
-            if (token === loadToken) playEmbedded(root, gltf.animations, name);
-            console.warn(error);
-            resolve();
-          });
-          return;
-        }
-        playEmbedded(currentRoot, gltf.animations, name);
-        resolve();
+        const root = currentRoot;
+        retargetSharedAnimations(root).then((shared) => {
+          if (token !== loadToken) return;
+          if (!shared) {
+            playEmbedded(root, gltf.animations, name);
+          } else {
+            mixer = new THREE.AnimationMixer(root);
+            showAnimationButtons(shared);
+            status(name + ' · SHARED SOURCE ANIMATIONS');
+          }
+          resolve();
+        }).catch((error) => {
+          if (token === loadToken) playEmbedded(root, gltf.animations, name);
+          console.warn(error);
+          resolve();
+        });
       } catch (error) { reject(error); }
     }, undefined, reject);
   });

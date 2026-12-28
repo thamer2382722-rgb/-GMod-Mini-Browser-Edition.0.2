@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v102-r26-character';
+const VERSION = 'gmm-v103-r27-anim-all';
 
 const SHELL = [
   './',
@@ -11,12 +11,12 @@ const SHELL = [
   './src/addons.css',
   './src/startup-menu.css',
   './src/player-model.css',
-  './src/player-model.js?v=3',
+  './src/player-model.js?v=4',
   './src/map-button-fix.css',
   './src/touch-controls.css',
   './src/touch-controls.js',
   './src/main.js',
-  './src/source-anim-retarget.js?v=3',
+  './src/source-anim-retarget.js?v=4',
   './public/animations/source_male.json?v=3',
   './src/multiplayer.js',
   './src/addon-manager.js',
