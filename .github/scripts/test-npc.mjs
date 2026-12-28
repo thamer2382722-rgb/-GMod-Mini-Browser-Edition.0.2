@@ -15,14 +15,18 @@ window.__npcs = () => citizens.map((n) => {
 });
 window.__walk = () => citizens.forEach((n, i) => { n.state = 'walk'; n.timer = 20; n.heading = i * 3; });
 window.__drop = () => citizens.forEach((n) => { n.group.position.y += 6; });
-window.__aim = (i) => {
-  const at = citizens[i].group.position.clone(); at.y += 1;
+window.__face = (i, distance) => { // put citizen i straight ahead of the camera
+  const n = citizens[i], d = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+  n.group.position.copy(player.position).addScaledVector(d, distance); n.state = 'idle'; n.timer = 30; n.looked = 2;
+  citizens.forEach((o, j) => { if (j !== i) { o.group.position.copy(player.position).addScaledVector(d, -12); o.state = 'idle'; o.timer = 30; } });
   camera.position.copy(player.position); camera.position.y += 1.6;
-  camera.lookAt(at);
-  const before = citizens[i].state = 'idle';
-  shootCitizen(camera.getWorldDirection(new THREE.Vector3()));
-  return citizens[i].state !== before;
+  camera.lookAt(n.group.position.x, n.group.position.y + 1, n.group.position.z);
 };
+const press = (type) => document.getElementById('grab').dispatchEvent(new PointerEvent(type, { pointerId: 1, bubbles: true }));
+window.__grab = () => { __face(0, 4); Element.prototype.setPointerCapture = () => {}; press('pointerdown'); return citizens[0].held; };
+window.__release = () => { press('pointerup'); return citizens[0].held; };
+window.__lift = () => { pitch = 0.5; };
+window.__punch = (i) => { selectWeapon('hands'); __face(i, 1.6); Element.prototype.setPointerCapture = () => {}; press('pointerdown'); press('pointerup'); return citizens[i].state; };
 window.__undo = () => { undoLastSpawn(); return citizens.length; };
 window.__look = () => { const p = citizens[0].group.position; cameraMode = 'third'; yaw = Math.atan2(player.position.x - p.x, player.position.z - p.z); pitch = -0.1; };
 `;
@@ -56,10 +60,19 @@ check('they walk around', await until(`__npcs().every((n, i) => n.action === 'wa
 check('still on the ground while walking', (await npcs()).every((n) => Math.abs(n.lift) < 0.05));
 await page.evaluate('__drop()');
 check('gravity brings them back down', (await npcs()).every((n) => n.lift > 1) && await until('__npcs().every((n) => Math.abs(n.lift) < 0.02)'));
+await page.evaluate('__face(0, 0.8)');
+check('touching makes it step back', await until("__npcs()[0].state === 'retreat' && __npcs()[0].away > 0.95"), show((await npcs())[0]));
+check('stepping back is not running', (await npcs())[0].action === 'walk');
+check('physics gun picks it up', await page.evaluate('__grab()'));
+await page.evaluate('__lift()');
+check('it hangs in the air while held', await until('__npcs()[0].lift > 0.4'), show((await npcs())[0]));
+check('being grabbed does not make it run', !['flee'].includes((await npcs())[0].state));
+check('release lets go', await page.evaluate('__release()') === false);
+check('it falls back to the ground', await until('Math.abs(__npcs()[0].lift) < 0.02'), show((await npcs())[0]));
+check('still not running after release', (await npcs())[0].state !== 'flee');
 for (const i of [0, 1]) {
-  const before = (await npcs())[i].away;
-  check('a shot hits citizen ' + i, await page.evaluate(`__aim(${i})`));
-  check('citizen ' + i + ' runs away', await until(`__npcs()[${i}].action === 'run' && __npcs()[${i}].away > ${before} + 3`), show((await npcs())[i]));
+  check('a punch hits citizen ' + i, await page.evaluate(`__punch(${i})`) === 'flee');
+  check('citizen ' + i + ' runs away', await until(`__npcs()[${i}].action === 'run' && __npcs()[${i}].away > 5`), show((await npcs())[i]));
 }
 await page.evaluate('__look()');
 await page.waitForTimeout(1500);

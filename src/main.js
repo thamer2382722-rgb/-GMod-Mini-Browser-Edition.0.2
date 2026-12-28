@@ -14,7 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
 import { retargetSharedAnimations, canonicalBoneName } from './source-anim-retarget.js?v=4';
 import { getSelectedPlayerModelUrl } from './player-model.js?v=4';
-import { createNpc, removeNpc, hitNpc, pickNpc, updateNpc } from './npc.js?v=1';
+import { createNpc, removeNpc, hitNpc, pickNpc, updateNpc } from './npc.js?v=2';
 
 import {
   integrateCharacter,
@@ -174,6 +174,7 @@ const physgunProps = [];
 let heldPhysgunProp = null;
 let physgunPrimary = false;
 let physgunHoldDistance = 5.5;
+let heldNpc = null;
 let physgunMobileRotate = false;
 let activeWeapon = 'physgun';
 let activeAddonSWEP = null; // the selected addon weapon, or null
@@ -1202,11 +1203,24 @@ function beginPhysgunHold() {
     }
     heldPhysgunProp?.body.wakeUp();
   }
+  if (!heldPhysgunProp && !heldNpc) {
+    heldNpc = aimNpc(camera.getWorldDirection(new THREE.Vector3()));
+    if (heldNpc) {
+      heldNpc.held = true;
+      physgunHoldDistance = THREE.MathUtils.clamp(camera.position.distanceTo(heldNpc.group.position.clone().setY(heldNpc.group.position.y + 0.9)), 2, 20);
+    }
+  }
+}
+
+function releaseNpc() {
+  if (heldNpc) heldNpc.held = false;
+  heldNpc = null;
 }
 
 function endPhysgunHold() {
   physgunPrimary = false;
   heldPhysgunProp = null;
+  releaseNpc();
 }
 
 function freezeHeldPhysgunProp() {
@@ -1244,7 +1258,9 @@ function rotateHeldPhysgunProp(deltaX, deltaY) {
 function updatePhysgun(dt) {
   camera.updateMatrixWorld(true);
   camera.getWorldDirection(physgunDirection);
-  if (physgunPrimary && !heldPhysgunProp) beginPhysgunHold();
+  if (physgunPrimary && !heldPhysgunProp && !heldNpc) beginPhysgunHold();
+  if (heldNpc && (isDead || !physgunPrimary)) releaseNpc();
+  heldNpc?.holdAt.copy(camera.position).addScaledVector(physgunDirection, physgunHoldDistance);
 
   if (heldPhysgunProp) {
     const body = heldPhysgunProp.body;
@@ -1752,18 +1768,23 @@ function makeAddonFallbackTexture(){
      const npc=await createNpc(RAPIER,ragdollWorld,scene,item.model,position,characterTurn);
      if(map!==mapData){removeNpc(ragdollWorld,npc);return;}
      citizens.push(npc);
-     recordSpawnUndo(item.name,()=>{removeNpc(ragdollWorld,npc);const i=citizens.indexOf(npc);if(i>=0)citizens.splice(i,1);},'npc');
-     setSpawnStatus('Spawned '+item.name+'. Press FIRE while aiming at them to make them run.');
+     recordSpawnUndo(item.name,()=>{if(heldNpc===npc)releaseNpc();removeNpc(ragdollWorld,npc);const i=citizens.indexOf(npc);if(i>=0)citizens.splice(i,1);},'npc');
+     setSpawnStatus('Spawned '+item.name+'. GRAB picks them up; punch them with Hands to make them run.');
    }catch(error){console.warn(error);setSpawnStatus('Could not spawn '+item.name+': '+(error?.message||error));}
  }
- function clearCitizens(){for(const npc of citizens.splice(0))removeNpc(ragdollWorld,npc);}
- // A "hit" is a shot or physgun FIRE aimed at an NPC with no wall in between.
- function shootCitizen(direction){
+ function clearCitizens(){releaseNpc();for(const npc of citizens.splice(0))removeNpc(ragdollWorld,npc);}
+ // The NPC under the crosshair with no wall in between.
+ function aimNpc(direction){
    camera.updateMatrixWorld(true);
    npcRay.set(camera.position,direction);
    const wall=mapData?npcRay.intersectObjects(mapData.collisionMeshes,false)[0]:null;
-   const npc=pickNpc(citizens,npcRay.ray,Math.min(60,wall?.distance??60));
-   if(npc)hitNpc(npc,player.position);
+   return pickNpc(citizens,npcRay.ray,Math.min(60,wall?.distance??60));
+ }
+ function shootCitizen(direction){const npc=aimNpc(direction);if(npc)hitNpc(npc);}
+ function punchCitizen(){
+   if(isDead||activeWeapon!=='hands')return;
+   const npc=aimNpc(camera.getWorldDirection(new THREE.Vector3()));
+   if(npc&&npc.group.position.distanceTo(player.position)<2.2)hitNpc(npc);
  }
  const spawnCatalog={
    npcs:[
@@ -1975,7 +1996,7 @@ function refreshWeaponSelector() {
   const touchAction=document.getElementById('grab');
   const secondaryAction=document.getElementById('freeze');
   const reloadAction=document.getElementById('rotate');
-  if(touchAction)touchAction.textContent=addonEquipped?'FIRE':'GRAB';
+  if(touchAction)touchAction.textContent=addonEquipped?'FIRE':activeWeapon==='hands'?'PUNCH':'GRAB';
   if(secondaryAction)secondaryAction.textContent=addonEquipped?'SECONDARY':'FREEZE';
   if(reloadAction){reloadAction.textContent=addonEquipped?'RELOAD':'ROTATE';reloadAction.setAttribute('aria-label',addonEquipped?'Reload weapon':'Rotate held prop');reloadAction.setAttribute('aria-pressed',addonEquipped?'false':String(physgunMobileRotate));reloadAction.classList.toggle('is-active',!addonEquipped&&physgunMobileRotate);}
 }
@@ -2030,7 +2051,7 @@ if (mobileGrabButton) {
     if (activeAddonSWEP && activeWeapon === activeAddonSWEP.id) {
       activeAddonSWEP.input.down1 = activeAddonSWEP.input.press1 = true;
     } else {
-      if (activeWeapon === 'physgun') shootCitizen(camera.getWorldDirection(new THREE.Vector3()));
+      punchCitizen();
       beginPhysgunHold();
     }
   });
@@ -2069,10 +2090,9 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
     }
     return;
   }
-  if (event.button === 0 && activeWeapon === 'physgun') {
-    if (event.pointerType !== 'touch') shootCitizen(camera.getWorldDirection(new THREE.Vector3()));
-    beginPhysgunHold();
-  }
+  if (event.button === 0 && activeWeapon === 'physgun') beginPhysgunHold();
+  // A touch look-drag must not count as a punch.
+  if (event.button === 0 && event.pointerType !== 'touch') punchCitizen();
   if (event.button === 2 && activeWeapon === 'physgun') freezeHeldPhysgunProp();
 });
 addEventListener('pointerup', (event) => {
@@ -2081,7 +2101,7 @@ addEventListener('pointerup', (event) => {
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 addEventListener('blur', endPhysgunHold);
 addEventListener('wheel', (event) => {
-  if (heldPhysgunProp) {
+  if (heldPhysgunProp || heldNpc) {
     physgunHoldDistance = THREE.MathUtils.clamp(
       physgunHoldDistance + Math.sign(event.deltaY) * 0.7, 2.5, 18
     );
@@ -2719,7 +2739,7 @@ function animate() {
     }
     if (mapData) {
       const solid = [player.position, ...citizens.map((n) => n.group.position)];
-      for (const npc of citizens) updateNpc(npc, dt, mapData, solid, physgunProps);
+      for (const npc of citizens) updateNpc(npc, dt, mapData, solid, physgunProps.filter((prop) => prop !== heldPhysgunProp));
     }
     for (const prop of physgunProps) {
       const p = prop.body.translation();

@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v104-r28-npc';
+const VERSION = 'gmm-v105-r29-npc-ai';
 
 const SHELL = [
   './',
@@ -17,7 +17,7 @@ const SHELL = [
   './src/touch-controls.js',
   './src/main.js',
   './src/source-anim-retarget.js?v=4',
-  './src/npc.js?v=1',
+  './src/npc.js?v=2',
   './public/animations/source_male.json?v=3',
   './src/multiplayer.js',
   './src/addon-manager.js',

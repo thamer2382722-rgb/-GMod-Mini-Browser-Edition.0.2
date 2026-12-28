@@ -1,4 +1,5 @@
-// Citizen NPCs: wander, flee when hit, and use the same map collision as the player.
+// Citizen NPCs: wander, notice the player, step back when touched, flee when hit,
+// and use the same map collision as the player.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { integrateCharacter } from './character-loader.js';
@@ -27,7 +28,7 @@ export async function createNpc(RAPIER, world, scene, type, position, yawOffset)
   world.createCollider(RAPIER.ColliderDesc.capsule(0.6, 0.3), body);
   scene.add(group);
   return { type, group, mixer, clips, body, state: 'idle', timer: 1, heading: 0,
-    vy: 0, action: null, spawn: position.clone() };
+    wary: 0, rethink: 0, looked: 0, held: false, holdAt: new THREE.Vector3(), vy: 0, action: null, spawn: position.clone() };
 }
 
 export function removeNpc(world, npc) {
@@ -35,12 +36,35 @@ export function removeNpc(world, npc) {
   try { world.removeRigidBody(npc.body); } catch { /* world already rebuilt */ }
 }
 
-/** Scare the NPC away from `from`, with a small physical hop. */
-export function hitNpc(npc, from) {
+/** Scare the NPC: it runs, with a small physical hop, and stays wary afterwards. */
+export function hitNpc(npc) {
+  if (npc.held) return;
   npc.state = 'flee';
   npc.timer = FLEE_SECONDS;
-  npc.heading = Math.atan2(npc.group.position.x - from.x, npc.group.position.z - from.z);
+  npc.rethink = 0;
+  npc.wary = 25;
   if (npc.vy === 0) npc.vy = 3.5;
+}
+
+// The open direction closest to `wanted`: probes a few metres for walls and drops.
+function clearHeading(npc, map, wanted) {
+  const p = npc.group.position;
+  let best = wanted, bestScore = -Infinity;
+  for (const turn of [0, 0.5, -0.5, 1.1, -1.1, 1.8, -1.8, 2.6, -2.6, Math.PI]) {
+    const h = wanted + turn, step = { x: Math.sin(h), z: Math.cos(h) };
+    const probe = p.clone();
+    let clear = 0;
+    while (clear < 5) {
+      const [sx, sz] = map.slide(probe, step.x, step.z);
+      const floor = map.groundHeight(probe.x + sx, probe.y, probe.z + sz, 1);
+      if (Math.hypot(sx, sz) < 0.8 || floor === null || probe.y - floor > 1) break;
+      probe.set(probe.x + sx, floor, probe.z + sz);
+      clear++;
+    }
+    const score = clear - Math.abs(turn) * 0.6;
+    if (score > bestScore) { best = h; bestScore = score; }
+  }
+  return best;
 }
 
 /** Ray test against each NPC's body; returns the nearest NPC or null. */
@@ -69,35 +93,80 @@ function play(npc, name) {
 
 export function updateNpc(npc, dt, map, others, props = []) {
   const p = npc.group.position;
+  if (npc.held) {
+    // Carried by the physics gun: follow the aim point, still stopped by walls.
+    const k = Math.min(1, dt * 10);
+    const [sx, sz] = map.slide(p, (npc.holdAt.x - p.x) * k, (npc.holdAt.z - p.z) * k);
+    p.x += sx; p.z += sz;
+    const under = map.groundHeight(p.x, p.y, p.z, 1);
+    p.y += (npc.holdAt.y - 0.9 - p.y) * k;
+    if (under !== null && p.y < under) p.y = under;
+    npc.vy = 0;
+    npc.state = 'idle';
+    npc.timer = 1;
+    finish(npc, dt, 'idle');
+    return;
+  }
+
   for (const prop of props) {
     const v = prop.body.linvel(), t = prop.body.translation();
     if (Math.hypot(v.x, v.y, v.z) > 3 && Math.hypot(t.x - p.x, t.z - p.z) < 0.9
-      && t.y > p.y - 0.3 && t.y < p.y + 2.1) hitNpc(npc, t);
+      && t.y > p.y - 0.3 && t.y < p.y + 2.1) hitNpc(npc);
   }
 
+  const player = others[0];
+  const near = Math.abs(p.y - player.y) < 1.8 ? Math.hypot(player.x - p.x, player.z - p.z) : Infinity;
+  const toPlayer = Math.atan2(player.x - p.x, player.z - p.z);
   npc.timer -= dt;
-  if (npc.timer <= 0) {
-    npc.state = npc.state === 'idle' ? 'walk' : 'idle';
-    npc.timer = 1.5 + Math.random() * 3.5;
-    if (npc.state === 'walk') npc.heading = Math.random() * Math.PI * 2;
+  npc.rethink -= dt;
+  npc.wary = Math.max(0, npc.wary - dt);
+
+  if (npc.state !== 'flee') {
+    // Touched (or approached after being hit): step back while facing the player.
+    if (near < (npc.wary ? 4 : 0.9)) {
+      npc.state = 'retreat';
+      npc.timer = 0.7;
+    } else if (near < 3.5 && !npc.looked && npc.state !== 'retreat') {
+      npc.state = 'watch';
+      npc.timer = npc.looked = 2.5;
+    } else if (near > 6) npc.looked = 0;
   }
 
-  const speed = npc.state === 'flee' ? RUN : npc.state === 'walk' ? WALK : 0;
-  let dx = Math.sin(npc.heading) * speed * dt;
-  let dz = Math.cos(npc.heading) * speed * dt;
-  if (speed) {
-    const [sx, sz] = map.slide(p, dx, dz);
-    // Turn away from walls, and from drops while calmly walking.
-    const ahead = map.groundHeight(p.x + Math.sin(npc.heading) * 0.8, p.y, p.z + Math.cos(npc.heading) * 0.8, 1);
-    const drop = npc.state === 'walk' && (ahead === null || p.y - ahead > 1);
-    if (drop || Math.hypot(sx, sz) < Math.hypot(dx, dz) * 0.4) {
-      npc.heading += Math.PI / 2 + Math.random() * Math.PI;
+  if (npc.timer <= 0) {
+    if (npc.state === 'idle') {
+      npc.state = 'walk';
+      npc.timer = 3 + Math.random() * 4;
+      // Wander, but drift back when far from home.
+      const home = Math.hypot(npc.spawn.x - p.x, npc.spawn.z - p.z) > 20;
+      npc.heading = clearHeading(npc, map, home ? Math.atan2(npc.spawn.x - p.x, npc.spawn.z - p.z)
+        : Math.random() * Math.PI * 2);
+    } else {
+      npc.state = 'idle';
+      npc.timer = 1 + Math.random() * 3;
     }
-    dx = drop ? 0 : sx;
-    dz = drop ? 0 : sz;
   }
-  p.x += dx;
-  p.z += dz;
+
+  let speed = 0, move = npc.heading, face = null;
+  if (npc.state === 'walk' || npc.state === 'flee') {
+    speed = npc.state === 'flee' ? RUN : WALK;
+    if (npc.rethink <= 0) {
+      npc.rethink = 0.35;
+      npc.heading = clearHeading(npc, map, npc.state === 'flee' ? toPlayer + Math.PI : npc.heading);
+    }
+    move = face = npc.heading;
+  } else if (npc.state === 'retreat') {
+    speed = WALK;
+    move = toPlayer + Math.PI;
+    face = toPlayer;
+  } else if (npc.state === 'watch') face = toPlayer;
+
+  if (speed) {
+    const [sx, sz] = map.slide(p, Math.sin(move) * speed * dt, Math.cos(move) * speed * dt);
+    const floor = map.groundHeight(p.x + sx, p.y, p.z + sz, 1);
+    // Never stroll off a ledge; running in panic may.
+    if (npc.state === 'flee' || (floor !== null && p.y - floor <= 1)) { p.x += sx; p.z += sz; }
+    else npc.rethink = 0;
+  }
 
   // Stay solid against the player and other citizens.
   for (const o of others) {
@@ -117,8 +186,14 @@ export function updateNpc(npc, dt, map, others, props = []) {
   if (!grounded && npc.vy < 0 && floor !== null && p.y < floor) { p.y = floor; npc.vy = 0; }
   if (p.y < npc.spawn.y - 60) { p.copy(npc.spawn); npc.vy = 0; }
 
-  if (speed) npc.group.rotation.y = Math.atan2(-Math.sin(npc.heading), -Math.cos(npc.heading));
-  play(npc, npc.state === 'flee' ? 'run' : npc.state === 'walk' ? 'walk' : 'idle');
+  if (face !== null) npc.group.rotation.y = Math.atan2(-Math.sin(face), -Math.cos(face));
+  finish(npc, dt, npc.state === 'flee' ? 'run' : speed ? 'walk' : 'idle', npc.state === 'retreat' ? -1 : 1);
+}
+
+function finish(npc, dt, clip, direction = 1) {
+  play(npc, clip);
+  if (npc.action) npc.action.timeScale = direction; // -1 plays the walk backwards
   npc.mixer.update(dt);
+  const p = npc.group.position;
   npc.body.setNextKinematicTranslation({ x: p.x, y: p.y + 0.9, z: p.z });
 }

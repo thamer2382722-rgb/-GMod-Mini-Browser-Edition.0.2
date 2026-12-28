@@ -686,7 +686,7 @@ canvas {
 .weapon-slot-state{grid-column:3;font-size:8px;font-weight:900;color:#315b7d}
 #weapon-selector-status{margin:8px 2px 4px;font-size:10px;color:#445563}
 #weapon-selector-close{width:100%;padding:7px;border:1px solid #8b969f;background:linear-gradient(#f7f8f9,#c6cdd2);color:#263746;font-weight:900;font-size:10px}
-body.hands-equipped #grab,body.hands-equipped #freeze{opacity:.42;pointer-events:none}
+body.hands-equipped #freeze{opacity:.42;pointer-events:none}
 @media(max-width:650px){#weapon-selector{bottom:calc(68px + env(safe-area-inset-bottom));width:calc(100vw - 20px);padding:8px}.weapon-slot{padding:8px 5px;grid-template-columns:17px 27px minmax(0,1fr);gap:2px 4px}.weapon-slot-icon{font-size:21px}.weapon-slot-info strong{font-size:9px}.weapon-slot-info small{font-size:8px}}
 @media(pointer:coarse){#toolbar button:not(#camera-toggle):not(#spawn-menu-open):not(#weapon-select-open){display:none!important}#spawn-menu-open,#weapon-select-open{display:block!important;min-width:82px!important;height:42px!important;padding:0 8px!important;font-size:10px!important}}
 
