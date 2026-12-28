@@ -14,6 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadGravgunIdleAnimation } from './gravgun-animation.js';
 import { retargetSharedAnimations, canonicalBoneName } from './source-anim-retarget.js?v=4';
 import { getSelectedPlayerModelUrl } from './player-model.js?v=4';
+import { createNpc, removeNpc, hitNpc, pickNpc, updateNpc } from './npc.js?v=1';
 
 import {
   integrateCharacter,
@@ -1569,6 +1570,7 @@ function applyLuaWeaponEvents(weapon,events){
         const geometry=new THREE.BufferGeometry().setFromPoints([start.clone().addScaledVector(direction,1),start.clone().addScaledVector(direction,60)]);
         const material=new THREE.LineBasicMaterial({color:0xffd27a,transparent:true,opacity:.9});
         const tracer=new THREE.Line(geometry,material);scene.add(tracer);
+        shootCitizen(direction);
         setTimeout(()=>{scene.remove(tracer);geometry.dispose();material.dispose();},90);
       }
     }else if(event.type==='animation')weapon.view.play(event.name);
@@ -1733,8 +1735,40 @@ function makeAddonFallbackTexture(){
    try{entry.undo();setSpawnStatus('Undid: '+entry.label+'.');}
    catch(error){setSpawnStatus('UNDO ERROR: '+(error?.message||String(error)));}
  }
+ const citizens=[];
+ const npcRay=new THREE.Raycaster();
+ async function spawnCitizen(item){
+   if(!ragdollWorld||!mapData){setSpawnStatus('Physics is not ready yet. Try again when the world is loaded.');return;}
+   camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+   const flat=new THREE.Vector3(physgunDirection.x,0,physgunDirection.z).normalize();
+   const [dx,dz]=mapData.slide(player.position,flat.x*4,flat.z*4);
+   const position=player.position.clone().add(new THREE.Vector3(dx,0,dz));
+   const floor=mapData.groundHeight(position.x,position.y+2,position.z,0);
+   if(floor!==null)position.y=floor;
+   position.y+=.5; // dropped in, so gravity visibly settles it
+   const map=mapData;
+   setSpawnStatus('Spawning '+item.name+'…');
+   try{
+     const npc=await createNpc(RAPIER,ragdollWorld,scene,item.model,position,characterTurn);
+     if(map!==mapData){removeNpc(ragdollWorld,npc);return;}
+     citizens.push(npc);
+     recordSpawnUndo(item.name,()=>{removeNpc(ragdollWorld,npc);const i=citizens.indexOf(npc);if(i>=0)citizens.splice(i,1);},'npc');
+     setSpawnStatus('Spawned '+item.name+'. Press FIRE while aiming at them to make them run.');
+   }catch(error){console.warn(error);setSpawnStatus('Could not spawn '+item.name+': '+(error?.message||error));}
+ }
+ function clearCitizens(){for(const npc of citizens.splice(0))removeNpc(ragdollWorld,npc);}
+ // A "hit" is a shot or physgun FIRE aimed at an NPC with no wall in between.
+ function shootCitizen(direction){
+   camera.updateMatrixWorld(true);
+   npcRay.set(camera.position,direction);
+   const wall=mapData?npcRay.intersectObjects(mapData.collisionMeshes,false)[0]:null;
+   const npc=pickNpc(citizens,npcRay.ray,Math.min(60,wall?.distance??60));
+   if(npc)hitNpc(npc,player.position);
+ }
  const spawnCatalog={
    npcs:[
+     {name:'Male 07',desc:'Citizen: wanders, flees when hit',icon:'👨',kind:'citizen',model:'male_07',color:0x4b83bd},
+     {name:'Female 01',desc:'Citizen: wanders, flees when hit',icon:'👩',kind:'citizen',model:'female_01',color:0xbd4b83},
      {name:'Citizen',desc:'Friendly civilian dummy',icon:'🧍',kind:'npc',color:0x4b83bd},
      {name:'Combine Soldier',desc:'Combine-style dummy NPC',icon:'🪖',kind:'npc',color:0x627b73},
      {name:'Zombie',desc:'Undead dummy NPC',icon:'🧟',kind:'npc',color:0x718b50},
@@ -1870,6 +1904,7 @@ function makeAddonFallbackTexture(){
    setSpawnStatus('Spawned '+kind.replace('prop-','')+'. Use the Physics Gun to grab it.');
  }
  function spawnMenuItem(item){
+   if(item.kind==='citizen'){spawnCitizen(item);return;}
    if(item.kind==='npc'||item.kind==='npc-small'){spawnNpc(item);return;}
    if(item.kind.startsWith('prop-')){spawnMenuProp(item.kind,item.color);return;}
    if(item.kind==='map'){switchSandboxMap(item.mapId || 'flatgrass');return;}
@@ -1994,7 +2029,10 @@ if (mobileGrabButton) {
     mobileGrabButton.setPointerCapture(event.pointerId);
     if (activeAddonSWEP && activeWeapon === activeAddonSWEP.id) {
       activeAddonSWEP.input.down1 = activeAddonSWEP.input.press1 = true;
-    } else beginPhysgunHold();
+    } else {
+      if (activeWeapon === 'physgun') shootCitizen(camera.getWorldDirection(new THREE.Vector3()));
+      beginPhysgunHold();
+    }
   });
   const releaseGrab = (event) => {
     event.preventDefault();
@@ -2031,7 +2069,10 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
     }
     return;
   }
-  if (event.button === 0 && activeWeapon === 'physgun') beginPhysgunHold();
+  if (event.button === 0 && activeWeapon === 'physgun') {
+    if (event.pointerType !== 'touch') shootCitizen(camera.getWorldDirection(new THREE.Vector3()));
+    beginPhysgunHold();
+  }
   if (event.button === 2 && activeWeapon === 'physgun') freezeHeldPhysgunProp();
 });
 addEventListener('pointerup', (event) => {
@@ -2084,6 +2125,7 @@ async function switchSandboxMap(mapId) {
     airborneStartY = null;
 
     rebuildMapPhysicsColliders();
+    clearCitizens();
     setSpawnStatus('Loaded ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '!');
     console.info('Map switched:', mapId, 'spawn:', mapData.spawn.position);
   } catch (error) {
@@ -2674,6 +2716,10 @@ function animate() {
     } else {
       ragdollWorld.timestep = dt;
       ragdollWorld.step();
+    }
+    if (mapData) {
+      const solid = [player.position, ...citizens.map((n) => n.group.position)];
+      for (const npc of citizens) updateNpc(npc, dt, mapData, solid, physgunProps);
     }
     for (const prop of physgunProps) {
       const p = prop.body.translation();

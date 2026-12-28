@@ -3,7 +3,7 @@ name: Ragdoll in-game test
 on:
   push:
     branches: [main, 'ragdoll-**']
-    paths: ['src/**', 'public/models/male_07.*', '.github/scripts/test-ragdoll.mjs', '.github/workflows/ragdoll-test.yml']
+    paths: ['src/**', 'public/models/male_07.*', '.github/scripts/test-ragdoll.mjs', '.github/scripts/test-npc.mjs', '.github/workflows/ragdoll-test.yml']
   workflow_dispatch:
 
 jobs:
@@ -22,3 +22,4 @@ jobs:
           python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/server.log 2>&1 &
           sleep 2
           node .github/scripts/test-ragdoll.mjs
+          node .github/scripts/test-npc.mjs
