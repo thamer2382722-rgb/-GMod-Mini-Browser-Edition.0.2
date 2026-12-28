@@ -1,4 +1,28 @@
-import screenfull from 'https://cdn.jsdelivr.net/npm/screenfull@6.0.2/+esm';
+let screenfull;
+
+try {
+  const module = await import('https://cdn.jsdelivr.net/npm/screenfull@6.0.2/+esm');
+  screenfull = module.default;
+} catch (error) {
+  console.warn('[Fullscreen] Screenfull.js CDN unavailable; using native Fullscreen API.', error);
+  screenfull = {
+    get isEnabled() {
+      return Boolean(document.documentElement.requestFullscreen);
+    },
+    get isFullscreen() {
+      return Boolean(document.fullscreenElement);
+    },
+    request(element) {
+      return element.requestFullscreen();
+    },
+    exit() {
+      return document.exitFullscreen();
+    },
+    on(eventName, callback) {
+      if (eventName === 'change') document.addEventListener('fullscreenchange', callback);
+    }
+  };
+}
 
 const button = document.getElementById('fullscreen-toggle');
 const target = document.documentElement;
@@ -50,7 +74,6 @@ if (button) {
 screenfull.on('change', setLabel);
 setLabel();
 
-// Future website-viewer code can call this directly from its Open button click handler.
-// Fullscreen must be requested synchronously within a trusted user gesture.
+// Call this directly inside the trusted click handler that opens an in-game website.
 window.gmodRequestFullscreen = enterFullscreen;
 window.gmodExitFullscreen = exitFullscreen;
