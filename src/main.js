@@ -2781,8 +2781,9 @@ function animate() {
   if (ragdollWorld) {
     if (ragdoll) {
       // Smaller steps keep the joints tight.
-      ragdollWorld.timestep = dt / 2;
-      for (let i = 0; i < 2; i++) { ragdoll.step(dt / 2); ragdollWorld.step(); }
+      // shortcut: phones get one step for speed; use two again if joints ever look loose.
+      ragdollWorld.timestep = dt / RAGDOLL_STEPS;
+      for (let i = 0; i < RAGDOLL_STEPS; i++) { ragdoll.step(dt / RAGDOLL_STEPS); ragdollWorld.step(); }
     } else {
       ragdollWorld.timestep = dt;
       ragdollWorld.step();
@@ -2943,6 +2944,7 @@ function animate() {
 }
 
 // Trade resolution for speed until the game holds 40+ fps, and take it back when there is room.
+const RAGDOLL_STEPS = matchMedia('(pointer: coarse)').matches ? 1 : 2;
 const MAX_PIXEL_RATIO = Math.min(devicePixelRatio, 1.25);
 let pixelRatio = MAX_PIXEL_RATIO, fpsFrames = 0, fpsSince = 0, fpsLast = 0;
 function keepFrameRate(now) {
