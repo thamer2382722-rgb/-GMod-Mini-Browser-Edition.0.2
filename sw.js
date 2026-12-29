@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v107-r31-map-menu';
+const VERSION = 'gmm-v108-r32-speed';
 // Large menu artwork is cached as it is shown and kept across versions.
 const BACKGROUND_CACHE = 'gmm-menu-backgrounds';
 
@@ -28,7 +28,7 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-report.js',
-  './src/shaders/gmod-visual-effects.js',
+  './src/shaders/gmod-visual-effects.js?v=2',
   './src/addon-vfs.js',
   './src/vendor/lzma-decode.js',
   './src/addon-ai.js',
@@ -42,7 +42,8 @@ const SHELL = [
   './src/vendor/source-engine/VVDLoader.js',
   './src/vendor/source-engine/VTXLoader.js',
   './src/vendor/source-engine/VMTLoader.js',
-  './src/map-loader.js',
+  './src/map-loader.js?v=2',
+  './src/map-grid.js?v=1',
   './src/character-loader.js',
   './src/gravgun-animation.js',
   './gravgun-preview.html'

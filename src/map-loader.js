@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createRayGrid, splitForCulling } from './map-grid.js?v=1';
 
 export async function loadFlatgrassMap(
   scene,
@@ -36,6 +37,7 @@ export async function loadFlatgrassMap(
   }
 
   // ---- VISUAL MAP ----
+  splitForCulling(visual.scene);
 
   const aniso = renderer
     ? Math.min(4, renderer.capabilities.getMaxAnisotropy())
@@ -117,7 +119,7 @@ export async function loadFlatgrassMap(
   });
 
   collision.scene.updateMatrixWorld(true);
-
+  const cast = createRayGrid(collisionMeshes);
   const ray = new THREE.Raycaster();
 
   const down = new THREE.Vector3(0, -1, 0);
@@ -131,10 +133,8 @@ export async function loadFlatgrassMap(
     origin.set(x, y + stepUp, z);
 
     ray.set(origin, down);
-    ray.near = 0;
-    ray.far = 2000;
 
-    const hits = ray.intersectObjects(collisionMeshes, false);
+    const hits = cast(ray.ray, 2000);
 
     return hits.length ? hits[0].point.y : null;
   }
@@ -161,17 +161,12 @@ export async function loadFlatgrassMap(
       );
 
       ray.set(origin, dir);
-      ray.near = 0;
-      ray.far = len + RADIUS;
 
-      const hit = ray.intersectObjects(
-        collisionMeshes,
-        false
-      )[0];
+      const hit = cast(ray.ray, len + RADIUS)[0];
 
-      if (!hit || !hit.face) continue;
+      if (!hit) continue;
 
-      wallNormal.copy(hit.face.normal);
+      wallNormal.copy(hit.normal);
 
       if (wallNormal.dot(dir) > 0) {
         wallNormal.negate();
@@ -232,6 +227,7 @@ export async function loadConstructMap(
     ? Math.min(4, renderer.capabilities.getMaxAnisotropy())
     : 1;
   const collisionMeshes = [];
+  splitForCulling(visual);
 
   visual.traverse((object) => {
     if (!object.isMesh) return;
@@ -331,13 +327,12 @@ export async function loadConstructMap(
   // directly into a thin or double-sided floor mesh.
   const spawnY = spawnHit.point.y + 2.0;
 
+  const cast = createRayGrid(collisionMeshes);
   function groundHeight(x, y, z, stepUp = 0.6) {
     origin.set(x, y + stepUp, z);
     ray.set(origin, down);
-    ray.near = 0;
-    ray.far = Math.max(4000, (bounds.max.y - bounds.min.y) * 3 + 200);
-    const hits = ray.intersectObjects(collisionMeshes, false);
-    const hit = hits.find(isWalkableHit);
+    const hit = cast(ray.ray, Math.max(4000, (bounds.max.y - bounds.min.y) * 3 + 200))
+      .find((h) => h.normal.y > 0.55);
     return hit ? hit.point.y : null;
   }
 
@@ -349,11 +344,9 @@ export async function loadConstructMap(
     for (const height of RAY_HEIGHTS) {
       origin.set(position.x, position.y + height, position.z);
       ray.set(origin, direction);
-      ray.near = 0;
-      ray.far = len + RADIUS;
-      const hit = ray.intersectObjects(collisionMeshes, false)[0];
-      if (!hit || !hit.face) continue;
-      normal.copy(hit.face.normal);
+      const hit = cast(ray.ray, len + RADIUS)[0];
+      if (!hit) continue;
+      normal.copy(hit.normal);
       if (normal.dot(direction) > 0) normal.negate();
       if (normal.y > 0.7) continue;
       normal.y = 0;
