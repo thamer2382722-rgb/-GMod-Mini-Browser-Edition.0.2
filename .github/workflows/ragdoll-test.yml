@@ -3,7 +3,7 @@ name: Ragdoll in-game test
 on:
   push:
     branches: [main, 'ragdoll-**']
-    paths: ['src/**', 'index.html', 'sw.js', 'public/backgrounds/**', 'public/models/male_07.*', '.github/scripts/test-ragdoll.mjs', '.github/scripts/test-npc.mjs', '.github/scripts/test-menu.mjs', '.github/scripts/test-perf.mjs', '.github/workflows/ragdoll-test.yml']
+    paths: ['src/**', 'index.html', 'sw.js', 'public/backgrounds/**', 'public/models/male_07.*', '.github/scripts/test-ragdoll.mjs', '.github/scripts/test-npc.mjs', '.github/scripts/test-menu.mjs', '.github/scripts/test-perf.mjs', '.github/scripts/play.mjs', '.github/workflows/ragdoll-test.yml']
   workflow_dispatch:
 
 jobs:
@@ -25,3 +25,4 @@ jobs:
           node .github/scripts/test-npc.mjs
           node .github/scripts/test-menu.mjs
           node .github/scripts/test-perf.mjs
+          node .github/scripts/play.mjs
