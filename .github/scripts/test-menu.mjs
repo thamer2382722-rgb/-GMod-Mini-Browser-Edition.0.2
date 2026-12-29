@@ -14,7 +14,7 @@ if (process.env.ROUTE) (await import(process.env.ROUTE)).default(context);
 const page = await context.newPage();
 const errors = [], broken = [];
 page.on('pageerror', (error) => errors.push(error.message));
-page.on('response', (response) => { if (response.url().includes('/public/') && !response.ok()) broken.push(response.url()); });
+page.on('response', (response) => { if (response.url().includes('/public/') && response.status() >= 400) broken.push(response.url()); });
 await page.clock.install();
 await page.goto('http://127.0.0.1:4173/index.html');
 const shown = () => page.evaluate(() => document.querySelector('.menu-background.visible')?.style.backgroundImage || '');
