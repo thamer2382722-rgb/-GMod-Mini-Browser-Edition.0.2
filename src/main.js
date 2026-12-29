@@ -2,7 +2,7 @@ import { parsePHY } from './phy.js';
 import { prepareRagdoll, SourceRagdoll } from './source-ragdoll.js';
 import { getAddon, forEachAddon } from './addon-library.js';
 import { spawnableEntities } from './addon-report.js';
-import { createSky, setupSunShadow, updateShaders, applyGModVisualEffects } from './shaders/gmod-visual-effects.js?v=2';
+import { createSky, setupSunShadow, updateShaders, applyGModVisualEffects } from './shaders/gmod-visual-effects.js?v=3';
 import './addon-vfs.js';
 
 import * as THREE from 'three';
@@ -82,8 +82,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 
 renderer.shadowMap.enabled = true;
-// Soft shadows cost several times more texture reads; phones get the plain filter.
-renderer.shadowMap.type = matchMedia('(pointer: coarse)').matches ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Slightly richer material response and more natural highlight roll-off.
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2938,24 +2937,7 @@ function animate() {
   // The menu covers the whole screen, so there is nothing to see behind it.
   if (isGameStarted()) {
     renderer.render(scene, camera);
-    keepFrameRate(performance.now());
   }
-}
-
-// Trade resolution for speed until the game holds 40+ fps, and take it back when there is room.
-const MAX_PIXEL_RATIO = Math.min(devicePixelRatio, 1.25);
-let pixelRatio = MAX_PIXEL_RATIO, fpsFrames = 0, fpsSince = 0, fpsLast = 0;
-function keepFrameRate(now) {
-  if (now - fpsLast > 500) { fpsSince = now; fpsFrames = 0; } // first frame, or back after a pause
-  fpsLast = now;
-  fpsFrames++;
-  if (now - fpsSince < 1500) return;
-  const fps = fpsFrames * 1000 / (now - fpsSince);
-  fpsSince = now;
-  fpsFrames = 0;
-  const next = fps < 43 ? Math.max(0.5, pixelRatio - 0.15)
-    : fps > 56 ? Math.min(MAX_PIXEL_RATIO, pixelRatio + 0.05) : pixelRatio;
-  if (next !== pixelRatio) renderer.setPixelRatio(pixelRatio = next);
 }
 
 animate();

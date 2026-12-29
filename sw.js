@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v110-r34-speed';
+const VERSION = 'gmm-v111-r35-quality';
 // Large menu artwork is cached as it is shown and kept across versions.
 const BACKGROUND_CACHE = 'gmm-menu-backgrounds';
 
@@ -28,7 +28,7 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-report.js',
-  './src/shaders/gmod-visual-effects.js?v=2',
+  './src/shaders/gmod-visual-effects.js?v=3',
   './src/addon-vfs.js',
   './src/vendor/lzma-decode.js',
   './src/addon-ai.js',

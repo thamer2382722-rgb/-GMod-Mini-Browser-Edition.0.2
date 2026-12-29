@@ -64,7 +64,7 @@ for (const id of ['flatgrass', 'construct']) {
   await page.waitForTimeout(8000);
   console.log('INFO', id, JSON.stringify(await page.evaluate('__info()')));
 }
-check('resolution drops when frames are slow', (await page.evaluate('__info()')).ratio < 1);
+check('full picture quality', (await page.evaluate('__info()')).ratio === 1);
 if (!process.env.ROUTE) { // the local stand-in has no physics
   await page.evaluate('__die()');
   await page.waitForTimeout(1500);

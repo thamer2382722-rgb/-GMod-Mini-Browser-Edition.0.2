@@ -71,7 +71,7 @@ export function createSky(renderer, scene) {
 
 /** Sharper shadows on capable devices; call once. */
 export function setupSunShadow(renderer, sun) {
-  const weak = matchMedia('(pointer: coarse)').matches || renderer.capabilities.maxTextureSize < 4096 || (navigator.deviceMemory || 8) < 4;
+  const weak = renderer.capabilities.maxTextureSize < 4096 || (navigator.deviceMemory || 8) < 4;
   sun.shadow.mapSize.setScalar(weak ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40 });
   sun.shadow.camera.updateProjectionMatrix();
