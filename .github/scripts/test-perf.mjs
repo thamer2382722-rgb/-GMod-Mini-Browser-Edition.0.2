@@ -39,6 +39,7 @@ window.__walls = () => { // a long walk against walls stays out of them
 };
 window.__info = () => ({ triangles: renderer.info.render.triangles, calls: renderer.info.render.calls, ratio: renderer.getPixelRatio() });
 window.__die = () => { triggerPlayerDeath(); };
+window.__ccd = (on) => ragdoll.parts.forEach((p) => p.body.enableCcd(on));
 window.__physics = () => { const t = performance.now(); for (let i = 0; i < 60; i++) { ragdoll?.step(1 / 120); ragdollWorld.step(); } return (performance.now() - t) / 60; };
 `;
 
@@ -69,6 +70,10 @@ if (!process.env.ROUTE) { // the local stand-in has no physics
   await page.evaluate('__die()');
   await page.waitForTimeout(1500);
   console.log('INFO ragdoll physics ms per step', await page.evaluate('__physics()'));
+  for (const on of [false, true, false]) {
+    await page.evaluate(`__ccd(${on})`);
+    console.log('INFO ccd', on, await page.evaluate('__physics()'));
+  }
 }
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
