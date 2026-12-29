@@ -69,6 +69,10 @@ if (!process.env.ROUTE) { // the local stand-in has no physics
   await page.evaluate('__die()');
   await page.waitForTimeout(1500);
   console.log('INFO ragdoll physics ms per step', await page.evaluate('__physics()'));
+  for (const on of [false, true, false]) {
+    await page.evaluate(`__ccd(${on})`);
+    console.log('INFO ccd', on, await page.evaluate('__physics()'));
+  }
 }
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
