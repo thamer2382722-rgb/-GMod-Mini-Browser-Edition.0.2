@@ -39,8 +39,6 @@
 #startup-menu .mp-join-row .mp-input{min-width:0}
 #startup-menu .mp-status{margin:12px 0 0;padding:8px;border-left:3px solid #a8c2ce;color:#d1dce1;background:#0b151b;font-size:10px;line-height:1.5}
 #startup-menu #menu-settings-panel{max-height:88vh}
-/* The map list opens on top of the menu. */
-#map-selector{z-index:1100}
 @media(prefers-reduced-motion:reduce){#startup-menu .menu-background{transition:none}}
 #rotate-overlay{display:none;position:fixed;inset:0;z-index:1000;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:24px;text-align:center;color:#f4f6f7;background:radial-gradient(ellipse at center,#263d49,#081017 75%);font-family:Tahoma,Verdana,Arial,sans-serif}
 #rotate-overlay .rotate-phone-icon{font-size:62px;line-height:1;transform:rotate(90deg);color:#d6e5ec;text-shadow:0 0 18px #7bc4e9}

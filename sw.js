@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v106-r30-classic-menu';
+const VERSION = 'gmm-v107-r31-map-menu';
 // Large menu artwork is cached as it is shown and kept across versions.
 const BACKGROUND_CACHE = 'gmm-menu-backgrounds';
 
@@ -15,7 +15,10 @@ const SHELL = [
   './src/menu-backgrounds.js?v=1',
   './src/player-model.css',
   './src/player-model.js?v=4',
-  './src/map-button-fix.css',
+  './src/map-button-fix.css?v=2',
+  './src/map-menu.css?v=1',
+  './public/maps/thumbs/gm_construct.jpg',
+  './public/maps/thumbs/gm_flatgrass.jpg',
   './src/touch-controls.css',
   './src/touch-controls.js',
   './src/main.js',

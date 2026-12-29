@@ -1,0 +1,30 @@
+/* Garry's Mod "Start New Game" screen. */
+#map-selector{position:fixed;inset:0;z-index:1100;box-sizing:border-box;display:grid;grid-template:"side maps settings" minmax(0,1fr) "bar bar bar" auto/minmax(130px,190px) minmax(0,1fr) minmax(150px,240px);gap:8px 8px;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));background:#0009;font-family:Helvetica,Arial,sans-serif;color:#333}
+#map-selector.map-selector-hidden{display:none}
+.ng-side,.ng-maps,.ng-settings{box-sizing:border-box;min-height:0;overflow:auto;padding:8px;border-radius:4px;background:#eeeef0;box-shadow:0 2px 8px #0008}
+.ng-side{grid-area:side;display:flex;flex-direction:column;gap:2px}
+#map-selector input,#map-selector select{box-sizing:border-box;width:100%;min-height:36px;margin-bottom:6px;padding:4px 8px;border:1px solid #bbb;border-radius:3px;background:#fff;color:#333;font-size:14px}
+.ng-category{display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:0 8px;border:0;border-radius:3px;background:none;color:#333;font:700 14px Helvetica,Arial,sans-serif;text-align:left}
+.ng-category.active{background:#2f9bea;color:#fff}
+.ng-maps{grid-area:maps}
+.ng-maps h2{margin:0 0 8px;padding-bottom:5px;border-bottom:1px solid #ccc;font-size:18px}
+.ng-grid{display:flex;flex-wrap:wrap;gap:8px}
+.map-choice{position:relative;width:clamp(100px,26vmin,160px);aspect-ratio:1;padding:0;overflow:hidden;border:3px solid #fff;border-radius:4px;background:#666;box-shadow:0 1px 4px #0007;-webkit-touch-callout:none;user-select:none}
+.map-choice[hidden]{display:none}
+.map-choice img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.map-choice span{position:absolute;left:0;right:0;bottom:0;padding:3px 2px;background:#000b;color:#fff;font:700 12px Helvetica,Arial,sans-serif;text-align:center}
+.map-choice.selected{border-color:#2f9bea;box-shadow:0 0 0 3px #2f9bea,0 0 14px #2f9bea}
+.map-choice.favourite:after{content:"★";position:absolute;top:2px;right:5px;color:#ffd83d;text-shadow:0 1px 3px #000}
+#map-selector-status{margin:10px 0 0;font-size:12px}
+.ng-settings{grid-area:settings;display:flex;flex-direction:column;gap:8px}
+#map-chosen{font-size:15px;text-align:center;overflow-wrap:anywhere}
+#map-start{margin-top:auto;min-height:48px;flex:none;border:1px solid #3c8c1e;border-radius:4px;background:linear-gradient(#8fd94f,#55b327);color:#fff;font:700 18px Helvetica,Arial,sans-serif;text-shadow:0 1px 2px #0008}
+#map-start:active{filter:brightness(.9)}
+.ng-bar{grid-area:bar;display:flex;justify-content:space-between;align-items:center;margin:0 -8px;padding:4px 12px max(4px,env(safe-area-inset-bottom));background:#222;color:#fff;font:700 14px Helvetica,Arial,sans-serif}
+.ng-bar button{min-height:40px;border:0;background:none;color:#fff;font:inherit}
+@media(orientation:portrait){
+#map-selector{grid-template:"side" auto "maps" minmax(0,1fr) "settings" auto "bar" auto/minmax(0,1fr)}
+.ng-side{flex-direction:row;flex-wrap:wrap}
+.ng-side input{flex-basis:100%}
+#map-start{margin-top:0}
+}

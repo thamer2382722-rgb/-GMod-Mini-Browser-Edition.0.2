@@ -57,6 +57,7 @@ async function play(model) {
   await page.waitForFunction('!!window.__state', null, { timeout: 120000 });
   await page.click('#menu-play');
 await page.click('[data-map-id="flatgrass"]');
+await page.click('#map-start');
   await page.waitForFunction('Boolean(window.__ready && __ready())', null, { timeout: 180000 });
   return page;
 }

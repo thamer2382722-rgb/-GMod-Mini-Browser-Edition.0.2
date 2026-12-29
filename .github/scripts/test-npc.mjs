@@ -45,6 +45,7 @@ await page.goto('http://127.0.0.1:4173/index.html');
 await page.waitForFunction('!!window.__ready', null, { timeout: 120000 });
 await page.click('#menu-play');
 await page.click('[data-map-id="flatgrass"]');
+await page.click('#map-start');
 await page.waitForFunction('__ready()', null, { timeout: 180000 });
 const npcs = () => page.evaluate('__npcs()');
 const until = (expression) => page.waitForFunction(expression, null, { timeout: 90000 }).then(() => true, () => false);

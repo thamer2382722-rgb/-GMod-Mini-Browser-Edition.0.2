@@ -59,8 +59,26 @@ check('Quit explains how to leave', (await page.textContent('#menu-status')).inc
 
 await page.waitForFunction(() => !document.getElementById('menu-status').textContent.includes('LOADING'), null, { timeout: 180000 });
 await page.click('#menu-play');
-check('Start New Game opens map selection', await visible('#map-selector .map-selector-window'));
+check('Start New Game opens map selection', await visible('#map-selector .ng-grid'));
+await page.fill('#map-search', 'construct');
+check('search filters maps', await visible('[data-map-id="construct"]') && !await visible('[data-map-id="flatgrass"]'));
+await page.fill('#map-search', '');
+await page.click('[data-map-id="construct"]', { button: 'right' });
+await page.click('[data-category="Favourites"]');
+check('favourites category', await visible('[data-map-id="construct"]') && !await visible('[data-map-id="flatgrass"]'));
+await page.click('[data-category="Sandbox"]');
+for (const [width, height] of [[915, 412], [412, 915], [1920, 1080]]) {
+  await page.setViewportSize({ width, height });
+  await page.waitForTimeout(500);
+  check(`map screen fits ${width}x${height}`, await page.evaluate(() => {
+    const box = document.getElementById('map-start').getBoundingClientRect();
+    return box.bottom <= innerHeight && box.right <= innerWidth;
+  }));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-map-${width}.png` });
+}
+await page.setViewportSize({ width: 915, height: 412 });
 await page.click('[data-map-id="flatgrass"]');
+await page.click('#map-start');
 check('choosing a map starts the game', await page.waitForFunction(() => document.getElementById('startup-menu').classList.contains('menu-hidden') && document.getElementById('map-selector').classList.contains('map-selector-hidden'), null, { timeout: 60000 }).then(() => true, () => false));
 check('touch controls are visible in game', await visible('#move-pad') && await visible('#jump'));
 check('backgrounds are released in game', await page.evaluate(() => [...document.querySelectorAll('.menu-background')].every((layer) => !layer.style.backgroundImage)));

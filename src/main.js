@@ -543,7 +543,7 @@ async function connectPrivateRoom(createNew) {
     }
     if (multiplayerStatus) multiplayerStatus.textContent = 'CONNECTED! ROOM CODE: ' + code + ' — SHARE THIS CODE WITH FRIENDS.';
     if (mapReady) {
-      startupMenu?.classList.add('menu-hidden');
+      enterGame();
       if (multiplayerPanel) multiplayerPanel.hidden = true;
       keys.clear();
     } else if (multiplayerStatus) {
@@ -2165,9 +2165,45 @@ function openMapSelector() {
   mapSelector.classList.remove('map-selector-hidden');
   mapSelector.setAttribute('aria-hidden', 'false');
   document.exitPointerLock?.();
-  const current = mapData?.id === 'construct' ? 'gm_construct' : 'gm_flatgrass';
-  const status = document.getElementById('map-selector-status');
-  if (status) status.textContent = 'Current map: ' + current;
+  const inGame = isGameStarted();
+  chooseMap(mapData?.id === 'construct' ? 'construct' : 'flatgrass');
+  document.getElementById('map-selector-close').textContent = inGame ? '◀ Back to Game' : '◀ Back to Main Menu';
+  document.getElementById('map-players').hidden = inGame;
+  document.getElementById('map-selector-status').textContent = 'Current map: gm_' + (mapData?.id || 'flatgrass');
+}
+const mapCards = [...document.querySelectorAll('[data-map-id]')];
+let chosenMap = 'flatgrass';
+let mapCategory = 'Sandbox';
+let favouriteMaps = [];
+try { favouriteMaps = JSON.parse(localStorage.getItem('gmod-favourite-maps')) || []; } catch (_) {}
+function chooseMap(mapId) {
+  chosenMap = mapId;
+  for (const card of mapCards) card.classList.toggle('selected', card.dataset.mapId === mapId);
+  document.getElementById('map-chosen').textContent = 'gm_' + mapId;
+}
+function filterMaps() {
+  const query = document.getElementById('map-search').value.trim().toLowerCase();
+  for (const card of mapCards) {
+    const favourite = favouriteMaps.includes(card.dataset.mapId);
+    card.classList.toggle('favourite', favourite);
+    card.hidden = (mapCategory === 'Favourites' && !favourite) || !('gm_' + card.dataset.mapId).includes(query);
+  }
+  document.getElementById('map-category').textContent = mapCategory;
+  document.getElementById('map-favourite-count').textContent = favouriteMaps.length;
+}
+async function startChosenMap() {
+  const starting = !isGameStarted();
+  if (starting && !mapReady) return;
+  const multiplayerStart = starting && document.getElementById('map-players').value === 'multi';
+  document.getElementById('map-selector-status').textContent = 'Loading gm_' + chosenMap + '…';
+  if (starting && !multiplayerStart) enterGame(); // first, so the orientation lock still has the tap gesture
+  await switchSandboxMap(chosenMap);
+  if (starting) closeMapSelector();
+  if (multiplayerStart) {
+    // The room is created or joined in the existing multiplayer panel.
+    document.getElementById('menu-multiplayer')?.click();
+    setMultiplayerMode('private');
+  }
 }
 function closeMapSelector() {
   if (!mapSelector) return;
@@ -2176,20 +2212,26 @@ function closeMapSelector() {
 }
 document.getElementById('map-select-open')?.addEventListener('click', openMapSelector);
 document.getElementById('map-selector-close')?.addEventListener('click', closeMapSelector);
-mapSelector?.addEventListener('click', event => {
-  if (event.target === mapSelector) closeMapSelector();
-});
-document.querySelectorAll('[data-map-id]').forEach(button => {
-  button.addEventListener('click', async () => {
-    const mapId = button.dataset.mapId;
-    const starting = !isGameStarted();
-    const status = document.getElementById('map-selector-status');
-    if (status) status.textContent = 'Loading ' + (mapId === 'construct' ? 'gm_construct' : 'gm_flatgrass') + '…';
-    if (starting) enterGame(); // first, so the orientation lock still has the tap gesture
-    await switchSandboxMap(mapId);
-    if (starting) closeMapSelector();
+for (const card of mapCards) {
+  card.addEventListener('click', () => chooseMap(card.dataset.mapId));
+  card.addEventListener('dblclick', startChosenMap);
+  // Right-click, or long-press on touch, adds and removes a favourite.
+  card.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    const id = card.dataset.mapId;
+    favouriteMaps = favouriteMaps.includes(id) ? favouriteMaps.filter(other => other !== id) : [...favouriteMaps, id];
+    try { localStorage.setItem('gmod-favourite-maps', JSON.stringify(favouriteMaps)); } catch (_) {}
+    filterMaps();
   });
+}
+for (const button of document.querySelectorAll('[data-category]')) button.addEventListener('click', () => {
+  mapCategory = button.dataset.category;
+  for (const other of document.querySelectorAll('[data-category]')) other.classList.toggle('active', other === button);
+  filterMaps();
 });
+document.getElementById('map-search')?.addEventListener('input', filterMaps);
+document.getElementById('map-start')?.addEventListener('click', startChosenMap);
+filterMaps();
 addEventListener('keydown', event => {
   if (event.code === 'Escape' && mapSelector && !mapSelector.classList.contains('map-selector-hidden')) closeMapSelector();
 });
