@@ -13,7 +13,7 @@
   <title>GMod Mini Browser Edition — Beta v0.1</title>
   <link rel="stylesheet" href="./src/style.css?v=npc-2" />
   <link rel="stylesheet" href="./src/addons.css" />
-  <link rel="stylesheet" href="./src/startup-menu.css?v=live-menu-landscape-3" />
+  <link rel="stylesheet" href="./src/startup-menu.css?v=classic-1" />
   <link rel="stylesheet" href="./src/player-model.css?v=player-model-2" />
   <link rel="stylesheet" href="./src/map-button-fix.css" />
   <link rel="stylesheet" href="./src/touch-controls.css?v=gdroid-2-menu-overlay-fix" />
@@ -29,28 +29,25 @@
 </head>
 <body>
   <section id="startup-menu" aria-label="Main menu">
-    <div class="menu-backdrop" aria-hidden="true"></div>
+    <div class="menu-background" aria-hidden="true"></div>
+    <div class="menu-background" aria-hidden="true"></div>
     <div class="menu-content">
-      <header class="menu-brand">
-        <div class="menu-mark" aria-hidden="true">g</div>
-        <div class="menu-brand-name">garry’s mod</div>
-      </header>
+      <header class="menu-brand">garry’s mod</header>
       <div class="menu-layout">
         <nav class="menu-buttons" aria-label="Main menu options">
-          <button id="menu-play" class="menu-button menu-play" type="button"><span>▣</span> START NEW GAME</button>
-          <button id="menu-player-model" class="menu-button" type="button"><span>◈</span> PLAYER MODEL</button>
-          <button id="menu-multiplayer" class="menu-button" type="button"><span>◉</span> FIND MULTIPLAYER GAME</button>
-          <button id="menu-addons" class="menu-button" type="button"><span>✚</span> ADDONS</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▤</span> DEMOS</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▣</span> SAVES</button>
-          <button class="menu-button source-menu-inactive" type="button" disabled><span>▧</span> DUPES</button>
-          <button id="menu-settings" class="menu-button" type="button"><span>⚙</span> OPTIONS</button>
-          <a id="menu-credits" class="menu-button" href="./CREDITS.md"><span>©</span> CREDITS</a>
-          <button id="menu-quit" class="menu-button menu-quit" type="button"><span>×</span> QUIT</button>
-          <p id="menu-status" role="status">LOADING SANDBOX…</p>
+          <button id="menu-play" class="menu-button" type="button">Start New Game</button>
+          <button id="menu-multiplayer" class="menu-button" type="button">Find Multiplayer Game</button>
+          <button id="menu-addons" class="menu-button" type="button">Addons</button>
+          <span class="menu-unavailable">Demos <small>not available yet</small></span>
+          <span class="menu-unavailable">Saves <small>not available yet</small></span>
+          <button id="menu-player-model" class="menu-button" type="button">Player Model</button>
+          <i class="menu-gap"></i>
+          <button id="menu-settings" class="menu-button" type="button">Options</button>
+          <button id="menu-quit" class="menu-button" type="button">Quit</button>
+          <p id="menu-status" role="status">Loading sandbox…</p>
         </nav>
-        <div class="menu-feature" aria-hidden="true"></div>
       </div>
+      <footer class="menu-footer"><a id="menu-credits" href="./CREDITS.md">Credits</a><span>Beta v0.1</span></footer>
       <section id="menu-multiplayer-panel" class="multiplayer-panel" hidden aria-label="Multiplayer">
         <header class="multiplayer-panel-heading"><div><strong>MULTIPLAYER</strong><small>FIND YOUR NEXT SANDBOX</small></div><button id="menu-multiplayer-close" class="menu-small-button" type="button">BACK</button></header>
         <nav class="multiplayer-tabs" aria-label="Connection type">
@@ -129,13 +126,6 @@
           </aside>
         </div>
       </section>
-      <footer class="menu-footer source-menu-footer">
-        <div class="source-menu-selectors">
-          <label><span>🎮</span><select aria-label="Game mode" disabled><option>SANDBOX</option></select></label>
-          <label><span>◎</span><select aria-label="Language" disabled><option>ENGLISH</option></select></label>
-          <label><span>◆</span><select aria-label="Mounted game" disabled><option>OTHER GAMES</option><option>GARRY’S MOD</option></select></label>
-        </div>
-      </footer>
     </div>
   </section>
   <div id="rotate-overlay" role="status" aria-live="polite"><div class="rotate-phone-icon">▱</div><strong>PLEASE ROTATE YOUR PHONE</strong><span>This game is designed for landscape mode.</span><button id="rotate-continue" type="button">CONTINUE ANYWAY</button></div>
@@ -345,10 +335,11 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=npc-2"></script>
+  <script type="module" src="./src/main.js?v=menu-1"></script>
   <script type="module" src="./src/addon-manager.js?v=shaders-1"></script>
   <script type="module" src="./src/addon-ai.js?v=shaders-1"></script>
   <script type="module" src="./src/touch-controls.js?v=gdroid-1"></script>
+  <script type="module" src="./src/menu-backgrounds.js?v=1"></script>
   <script type="module" src="./src/fullscreen.js?v=screenfull-1"></script>
 </body>
 </html>

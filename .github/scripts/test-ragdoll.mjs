@@ -55,7 +55,8 @@ async function play(model) {
   page.on('console', (message) => { if (/ragdoll/i.test(message.text())) console.log('  console:', message.text()); });
   await page.goto('http://127.0.0.1:4173/index.html');
   await page.waitForFunction('!!window.__state', null, { timeout: 120000 });
-  await page.click('#startup-menu .menu-button >> nth=0', { force: true });
+  await page.click('#menu-play');
+await page.click('[data-map-id="flatgrass"]');
   await page.waitForFunction('Boolean(window.__ready && __ready())', null, { timeout: 180000 });
   return page;
 }

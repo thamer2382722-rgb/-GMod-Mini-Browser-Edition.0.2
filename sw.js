@@ -2,7 +2,9 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v105-r29-npc-ai';
+const VERSION = 'gmm-v106-r30-classic-menu';
+// Large menu artwork is cached as it is shown and kept across versions.
+const BACKGROUND_CACHE = 'gmm-menu-backgrounds';
 
 const SHELL = [
   './',
@@ -10,6 +12,7 @@ const SHELL = [
   './src/style.css?v=swep-2',
   './src/addons.css',
   './src/startup-menu.css',
+  './src/menu-backgrounds.js?v=1',
   './src/player-model.css',
   './src/player-model.js?v=4',
   './src/map-button-fix.css',
@@ -60,7 +63,7 @@ self.addEventListener('activate', event => {
       .then(keys =>
         Promise.all(
           keys
-            .filter(key => key !== VERSION)
+            .filter(key => key !== VERSION && key !== BACKGROUND_CACHE)
             .map(key => caches.delete(key))
         )
       )
@@ -124,6 +127,17 @@ self.addEventListener('fetch', event => {
   const sameOrigin = url.origin === self.location.origin;
 
   if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) {
+    return;
+  }
+
+  if (url.pathname.includes('/public/backgrounds/')) {
+    event.respondWith(caches.open(BACKGROUND_CACHE).then(async cache => {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone());
+      return response;
+    }));
     return;
   }
 

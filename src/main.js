@@ -462,6 +462,10 @@ menuPlayButton?.addEventListener('click', () => {
     setStartupStatus(mapError ? 'WORLD FAILED TO LOAD — REFRESH TO RETRY' : 'LOADING SANDBOX…');
     return;
   }
+  openMapSelector(); // choosing a map starts the game
+});
+
+function enterGame() {
   // Orientation locking is only permitted by some browsers after a user gesture.
   try {
     const lockPromise = screen.orientation?.lock?.('landscape');
@@ -471,7 +475,7 @@ menuPlayButton?.addEventListener('click', () => {
   startupMenu?.classList.add('menu-hidden');
   document.getElementById('addons-open')?.blur();
   keys.clear();
-});
+}
 
 document.getElementById('rotate-continue')?.addEventListener('click', () => {
   document.getElementById('rotate-overlay')?.remove();
@@ -2176,11 +2180,14 @@ mapSelector?.addEventListener('click', event => {
   if (event.target === mapSelector) closeMapSelector();
 });
 document.querySelectorAll('[data-map-id]').forEach(button => {
-  button.addEventListener('click', () => {
+  button.addEventListener('click', async () => {
     const mapId = button.dataset.mapId;
+    const starting = !isGameStarted();
     const status = document.getElementById('map-selector-status');
     if (status) status.textContent = 'Loading ' + (mapId === 'construct' ? 'gm_construct' : 'gm_flatgrass') + '…';
-    switchSandboxMap(mapId);
+    if (starting) enterGame(); // first, so the orientation lock still has the tap gesture
+    await switchSandboxMap(mapId);
+    if (starting) closeMapSelector();
   });
 });
 addEventListener('keydown', event => {
