@@ -31,7 +31,10 @@ export async function loadAddonMaterial(addon, name) {
     const load = async (name, colorSpace) => {
       const vtf = name && addonFiles(addon).get('materials/' + clean(name).replace(/\.vtf$/, '') + '.vtf');
       if (!vtf) return null;
-      const image = decodeVTF(await bufferOf(vtf));
+      // A format the decoder lacks must cost only this texture, not the whole model or map.
+      let image;
+      try { image = decodeVTF(await bufferOf(vtf)); }
+      catch (error) { console.warn('Addon texture skipped:', name, error.message); return null; }
       const texture = new THREE.DataTexture(image.data, image.width, image.height);
       texture.colorSpace = colorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
