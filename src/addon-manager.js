@@ -2,6 +2,7 @@
 import { mountAddon, unmountAddon, isAddonMounted } from './addon-vfs.js';
 import { installAddon, deleteAddon } from './addon-library.js';
 import { describeAddon } from './addon-report.js';
+import { manifestOf } from './addon-assets.js';
 const panel=document.getElementById('addons-panel');
 const openButton=document.getElementById('addons-open');
 const closeButton=document.getElementById('addons-close');
@@ -573,6 +574,30 @@ async function importParsed(parsed,sourceName){
   if(result.duplicate)return 'ALREADY INSTALLED: '+result.record.name+'.';
   return 'IMPORTED: '+record.name+' — '+record.fileCount+' files ('+(record.total/1024/1024).toFixed(2)+' MB).'+(parsed.warnings?.length?' WARNING: '+parsed.warnings.join(' '):'');
 }
+// An already extracted addon folder. Android browsers without folder picking use ZIP instead.
+const folderInput=document.getElementById('gma-folder'),folderButton=document.getElementById('gma-folder-import');
+if(folderInput&&'webkitdirectory' in folderInput)folderButton.hidden=false;
+folderButton?.addEventListener('click',()=>folderInput.click());
+folderInput?.addEventListener('change',async()=>{
+  const chosen=[...folderInput.files||[]];if(!chosen.length)return;
+  try{
+    statusBox.textContent='Reading folder…';
+    const folder=chosen[0].webkitRelativePath.split('/')[0]||'Imported folder';
+    const total=chosen.reduce((sum,file)=>sum+file.size,0);
+    if(total>250*1024*1024)throw new Error('Folder exceeds the 250 MB safety limit.');
+    const roots=/(^|\/)(lua|models|materials|sound|maps|gamemodes)\//i;
+    const files=[];
+    for(const file of chosen){
+      const parts=file.webkitRelativePath.split('/').slice(1).join('/'),at=parts.search(roots);
+      if(at<0)continue;
+      files.push({path:parts.slice(parts[at]==='/'?at+1:at),size:file.size,data:await file.arrayBuffer()});
+    }
+    if(!files.length)throw new Error('No Garry’s Mod addon folders (lua, models, materials, sound, maps) were found.');
+    statusBox.textContent=await importParsed({name:folder,description:'Imported from an extracted addon folder.',author:'',version:1,addonVersion:1,steamId:'0',required:[],files,total:files.reduce((sum,file)=>sum+file.size,0)},folder+' · folder')+' Open INSTALLED to inspect.';
+  }catch(error){statusBox.textContent='Import failed: '+(error?.message||String(error));}
+  folderInput.value='';
+  refreshList();
+});
 // Every chosen file is installed on its own; a bad one does not stop the others.
 fileInput?.addEventListener('change',async()=>{
   const chosen=[...fileInput.files||[]];if(!chosen.length)return;
@@ -597,6 +622,6 @@ fileInput?.addEventListener('change',async()=>{
   importButton.disabled=false;fileInput.value='';
   refreshList();
 });
-async function refreshList(){try{const addons=await transact('readonly',s=>s.getAll());count.textContent=String(addons.length);list.replaceChildren();if(!addons.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No addons installed yet.';list.append(p);return;}for(const addon of addons.sort((a,b)=>b.importedAt-a.importedAt)){try{const card=document.createElement('article');card.className='addon-entry';const title=document.createElement('strong');title.textContent=addon.name;const meta=document.createElement('small');meta.textContent=addon.sourceName+' · '+addon.fileCount+' files · '+(addon.total/1024/1024).toFixed(2)+' MB'+(addon.author?' · by '+addon.author:'');const desc=document.createElement('small');desc.textContent=addon.description||'No description supplied.';const report=document.createElement('small');report.textContent=describeAddon(addon);const files=document.createElement('small');files.textContent='Files: '+addon.files.slice(0,5).map(f=>f.path).join(', ')+(addon.files.length>5?' …':'');const mount=document.createElement('button');const syncMountLabel=()=>{mount.textContent=isAddonMounted(addon.id)?'UNMOUNT':'MOUNT ADDON';};syncMountLabel();mount.addEventListener('click',async()=>{mount.disabled=true;try{if(isAddonMounted(addon.id)){await unmountAddon(addon.id);if(statusBox)statusBox.textContent='UNMOUNTED: '+addon.name;}else{const result=await mountAddon(addon.id);if(statusBox)statusBox.textContent='MOUNTED: '+result.name+' — '+result.fileCount+' virtual files. No files were extracted to your device.';}syncMountLabel();}catch(error){if(statusBox)statusBox.textContent='MOUNT FAILED: '+(error?.message||String(error));}finally{mount.disabled=false;}});const remove=document.createElement('button');remove.textContent='UNINSTALL';remove.addEventListener('click',async()=>{await unmountAddon(addon.id);await deleteAddon(addon.id);refreshList();});card.append(title,meta,desc,report,files,mount,remove);list.append(card);}catch(error){console.warn('Addon card failed:',addon?.name,error);}}}catch(error){list.textContent='Could not load addon library: '+error.message;}}
+async function refreshList(){try{const addons=await transact('readonly',s=>s.getAll());count.textContent=String(addons.length);list.replaceChildren();if(!addons.length){const p=document.createElement('p');p.className='addons-empty';p.textContent='No addons installed yet.';list.append(p);return;}for(const addon of addons.sort((a,b)=>b.importedAt-a.importedAt)){try{const card=document.createElement('article');card.className='addon-entry';const title=document.createElement('strong');title.textContent=addon.name;const meta=document.createElement('small');meta.textContent=addon.sourceName+' · '+addon.fileCount+' files · '+(addon.total/1024/1024).toFixed(2)+' MB'+(addon.author?' · by '+addon.author:'');const desc=document.createElement('small');desc.textContent=addon.description||'No description supplied.';const report=document.createElement('small');report.textContent=describeAddon(addon);manifestOf(addon).then(m=>{const roles={};for(const model of m.models)roles[model.role]=(roles[model.role]||0)+1;const list=(title,items)=>items.length?' | '+title+': '+items.slice(0,6).join(', ')+(items.length>6?' … ('+items.length+')':''):'';report.textContent+=(m.models.length?' | Models as: '+Object.entries(roles).map(([role,n])=>n+' '+role).join(', '):'')+list('Missing files',m.missing)+list('Unsupported',m.unsupported);}).catch(error=>console.warn('Addon scan failed:',addon.name,error));const files=document.createElement('small');files.textContent='Files: '+addon.files.slice(0,5).map(f=>f.path).join(', ')+(addon.files.length>5?' …':'');const mount=document.createElement('button');const syncMountLabel=()=>{mount.textContent=isAddonMounted(addon.id)?'UNMOUNT':'MOUNT ADDON';};syncMountLabel();mount.addEventListener('click',async()=>{mount.disabled=true;try{if(isAddonMounted(addon.id)){await unmountAddon(addon.id);if(statusBox)statusBox.textContent='UNMOUNTED: '+addon.name;}else{const result=await mountAddon(addon.id);if(statusBox)statusBox.textContent='MOUNTED: '+result.name+' — '+result.fileCount+' virtual files. No files were extracted to your device.';}syncMountLabel();}catch(error){if(statusBox)statusBox.textContent='MOUNT FAILED: '+(error?.message||String(error));}finally{mount.disabled=false;}});const remove=document.createElement('button');remove.textContent='UNINSTALL';remove.addEventListener('click',async()=>{await unmountAddon(addon.id);await deleteAddon(addon.id);refreshList();});card.append(title,meta,desc,report,files,mount,remove);list.append(card);}catch(error){console.warn('Addon card failed:',addon?.name,error);}}}catch(error){list.textContent='Could not load addon library: '+error.message;}}
 window.addEventListener('gmod-addon-mounts-changed',()=>refreshList());
 refreshList();

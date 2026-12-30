@@ -173,6 +173,7 @@
         <div class="workshop-divider"><span>OR IMPORT A FILE YOU ALREADY HAVE</span></div>
         <p class="addons-intro">Import a Garry’s Mod .GMA addon or a standard .ZIP exported by Gmad. ZIP files are extracted in-browser with their original folder paths preserved.</p>
         <button id="gma-import" class="addon-primary">＋ IMPORT .GMA / ZIP</button><input id="gma-file" type="file" accept=".gma,.zip,application/octet-stream" multiple hidden>
+        <button id="gma-folder-import" class="addon-primary" type="button" hidden>＋ IMPORT EXTRACTED FOLDER</button><input id="gma-folder" type="file" webkitdirectory hidden>
         <div id="gma-status" role="status">Source Engine assets and Lua scripts may need conversion before they work in the browser.</div>
       </div>
       <div id="addons-installed" class="addons-page" hidden><section class="addon-ai-panel"><strong>ADDON COMPATIBILITY AI</strong><p>Scan installed addons, connect related assets, and build a browser-compatibility report.</p><button id="addon-ai-scan" type="button">SCAN & PREPARE ALL ADDONS</button><div id="addon-ai-status" role="status">Ready to inspect your installed addons.</div></section><div id="addons-list"><p class="addons-empty">No addons installed yet.</p></div></div>
@@ -347,8 +348,8 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=quality-1"></script>
-  <script type="module" src="./src/addon-manager.js?v=shaders-1"></script>
+  <script type="module" src="./src/main.js?v=addons-1"></script>
+  <script type="module" src="./src/addon-manager.js?v=addons-1"></script>
   <script type="module" src="./src/addon-ai.js?v=shaders-1"></script>
   <script type="module" src="./src/touch-controls.js?v=gdroid-1"></script>
   <script type="module" src="./src/menu-backgrounds.js?v=1"></script>

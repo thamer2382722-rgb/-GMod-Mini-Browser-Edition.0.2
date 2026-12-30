@@ -1,6 +1,7 @@
 // Plays the game like a phone player, with real physics, and prints screenshots into the log.
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
+import { makeBSP, makeGMA } from './lib/test-bsp.mjs';
 
 const hook = `
 window.__ready = () => mapReady && isGameStarted() && Boolean(ragdollWorld);
@@ -58,6 +59,18 @@ await tap('[data-map-id="construct"]');
 await tap('#map-start');
 await page.waitForFunction("__state().map === 'construct'", null, { timeout: 120000 });
 await step('7-construct');
+// An imported addon map: it must show up, load, and hold the player up.
+await page.setInputFiles('#gma-file', { name: 'testmap.gma', mimeType: 'application/octet-stream', buffer: makeGMA('Test map', { 'maps/gm_test.bsp': makeBSP({ displacement: true }) }) });
+await page.waitForFunction(() => document.getElementById('gma-status').textContent.includes('IMPORTED'), null, { timeout: 90000 });
+await tap('#map-select-open');
+await tap('.map-choice:has-text("gm_test")');
+await tap('#map-start');
+await page.waitForFunction("__state().map.startsWith('addon:')", null, { timeout: 120000 });
+if (await page.locator('#map-selector:not(.map-selector-hidden)').count()) await tap('#map-selector-close');
+await hold('KeyW', 1500);
+await step('8-addon-map');
+const height = (await page.evaluate('__state()')).pos[1];
+if (!(height > -0.5 && height < 3)) errors.push('The player is not standing on the addon map floor: y=' + height);
 console.log('ERRORS', JSON.stringify(errors));
 await browser.close();
 if (errors.length) process.exit(1);

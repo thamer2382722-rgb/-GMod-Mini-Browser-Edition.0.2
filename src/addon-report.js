@@ -50,7 +50,7 @@ export function describeAddon(addon) {
   ].filter(([, count]) => count);
   const plural = (word, count) => count === 1 ? word : word.endsWith('y') ? word.slice(0, -1) + 'ies' : word + 's';
   let report = counts.map(([word, count]) => count + ' ' + plural(word, count)).join(' · ') || 'No recognized content';
-  const notRun = counts.filter(([word]) => ['tool', 'NPC script', 'map', 'particle file'].includes(word)).map(([word]) => word + 's');
+  const notRun = counts.filter(([word]) => ['tool', 'NPC script', 'particle file'].includes(word)).map(([word]) => word + 's');
   if (notRun.length) report += ' | Stored but not supported: ' + notRun.join(', ');
   if (addon.required?.length) report += ' | Requires: ' + addon.required.join(', ');
   if (missing.length) report += ' | Missing: ' + [...new Set(missing)].slice(0, 6).join(', ') + (new Set(missing).size > 6 ? '…' : '');

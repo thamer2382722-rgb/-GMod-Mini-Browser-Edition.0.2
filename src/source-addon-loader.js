@@ -24,9 +24,10 @@ export async function loadSourceModelFromAddon(addon, mdlPath) {
 
   const objectUrls = [];
   const virtualFiles = new Map();
+  const wanted = stem.toLowerCase() + '.';
   for (const file of files) {
     const path = String(file.path || '').replace(/\\/g, '/');
-    if (!path) continue;
+    if (!path.toLowerCase().startsWith(wanted) && !/\.vmt$/i.test(path)) continue;
     const raw = bytesOf(file.data ?? file.blob ?? file.content);
     if (!raw) continue;
     const url = URL.createObjectURL(raw instanceof Blob ? raw : new Blob([raw]));

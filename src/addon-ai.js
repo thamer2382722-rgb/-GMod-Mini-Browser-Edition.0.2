@@ -6,7 +6,6 @@ const scanButton=document.getElementById('addon-ai-scan');
 const status=document.getElementById('addon-ai-status');
 const results=document.getElementById('addon-ai-results');
 const DB_NAME='gmod-mini-addon-library';
-const DB_VERSION=1;
 const LEGACY={name:'GMA importer',db:'gmod-mini-addons',store:'addons'};
 const ext=path=>(String(path||'').split('.').pop()||'').toLowerCase();
 const base=path=>(String(path||'').split('/').pop()||'').replace(/\.[^.]+$/,'').toLowerCase();
@@ -15,7 +14,7 @@ function openDb(name,version){return new Promise((resolve,reject)=>{const req=in
 function readStore(db,store){if(!db.objectStoreNames.contains(store))return Promise.resolve([]);return new Promise((resolve,reject)=>{const req=db.transaction(store,'readonly').objectStore(store).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});}
 async function readAddons(){
  const found=[];
- try{const db=await openDb(DB_NAME,DB_VERSION);try{for(const addon of await readStore(db,'addons'))found.push({...addon,_source:'Addon library'});}finally{db.close();}}catch(error){if(error?.name!=='NotFoundError')throw error;}
+ try{const db=await openDb(DB_NAME);try{for(const addon of await readStore(db,'addons'))found.push({...addon,_source:'Addon library'});}finally{db.close();}}catch(error){if(error?.name!=='NotFoundError')throw error;}
  try{const db=await openDb(LEGACY.db);try{for(const addon of await readStore(db,LEGACY.store))found.push({...addon,_source:'Legacy GMA library'});}finally{db.close();}}catch(error){if(error?.name!=='NotFoundError')throw error;}
  return found;
 }
@@ -73,7 +72,7 @@ function analyzeAddon(addon){
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function savePreparedBundle(addon,bundle){
  if(!addon.id)return false;
- try{const db=await openDb(DB_NAME,DB_VERSION);if(!db.objectStoreNames.contains('addons')){db.close();return false;}
+ try{const db=await openDb(DB_NAME);if(!db.objectStoreNames.contains('addons')){db.close();return false;}
  await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readwrite');const store=tx.objectStore('addons');const req=store.get(addon.id);req.onsuccess=()=>{if(!req.result)return;req.result.weaponCompatibility=bundle;store.put(req.result);};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();return true;
  }catch(error){console.warn('Could not save weapon preparation:',error);return false;}
 }

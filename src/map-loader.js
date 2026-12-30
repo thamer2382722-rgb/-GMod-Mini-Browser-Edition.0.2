@@ -215,14 +215,16 @@ export async function loadFlatgrassMap(
 
 
 // Loads the single-file converted gm_construct.glb.
-// Its visible meshes are also used for raycast movement collision.
 export async function loadConstructMap(
   scene,
   { base = './public/maps/', renderer = null } = {}
 ) {
-  const loader = new GLTFLoader();
-  const gltf = await loader.loadAsync(base + 'gm_construct.glb');
-  const visual = gltf.scene;
+  const gltf = await new GLTFLoader().loadAsync(base + 'gm_construct.glb');
+  return mapFromScene(scene, gltf.scene, { id: 'construct', renderer });
+}
+
+// Any visual scene in metres, Y up, whose visible meshes are also its collision.
+export function mapFromScene(scene, visual, { id, renderer = null, spawn = null }) {
   const aniso = renderer
     ? Math.min(4, renderer.capabilities.getMaxAnisotropy())
     : 1;
@@ -247,7 +249,7 @@ export async function loadConstructMap(
   });
 
   if (!collisionMeshes.length) {
-    throw new Error('gm_construct.glb contains no mesh geometry.');
+    throw new Error('The map contains no mesh geometry.');
   }
 
   scene.add(visual);
@@ -256,7 +258,7 @@ export async function loadConstructMap(
   const bounds = new THREE.Box3().setFromObject(visual);
   if (bounds.isEmpty()) {
     scene.remove(visual);
-    throw new Error('Could not calculate gm_construct map bounds.');
+    throw new Error('Could not calculate the map bounds.');
   }
 
   // Find a real walkable surface near the center of the converted map.
@@ -295,7 +297,7 @@ export async function loadConstructMap(
   let spawnHit = null;
   let spawnX = centerX;
   let spawnZ = centerZ;
-  for (let ring = 0; ring <= 8 && !spawnHit; ring++) {
+  for (let ring = 0; !spawn && ring <= 8 && !spawnHit; ring++) {
     const radius = ring * 4;
     const samples = ring === 0 ? [[0, 0]] : [];
     if (ring > 0) {
@@ -317,15 +319,17 @@ export async function loadConstructMap(
     }
   }
 
-  if (!spawnHit) {
+  if (!spawn && !spawnHit) {
     scene.remove(visual);
-    throw new Error('Could not find a walkable floor in gm_construct.glb.');
+    throw new Error('Could not find a walkable floor in this map.');
   }
 
   // Start safely above the detected surface so the normal gravity/landing code
   // settles the player onto the top of the map instead of placing the feet
   // directly into a thin or double-sided floor mesh.
-  const spawnY = spawnHit.point.y + 2.0;
+  const spawnY = spawn ? spawn.position.y + 0.5 : spawnHit.point.y + 2.0;
+  if (spawn) { spawnX = spawn.position.x; spawnZ = spawn.position.z; }
+  const spawnYaw = spawn?.yaw || 0;
 
   const cast = createRayGrid(collisionMeshes);
   function groundHeight(x, y, z, stepUp = 0.6) {
@@ -362,14 +366,14 @@ export async function loadConstructMap(
   }
 
   return {
-    id: 'construct',
+    id,
     visual,
     collisionMeshes,
-    spawns: [{ classname: 'info_player_start', position: [spawnX, spawnY, spawnZ], yaw: 0 }],
+    spawns: [{ classname: 'info_player_start', position: [spawnX, spawnY, spawnZ], yaw: spawnYaw }],
     spawn: {
       classname: 'info_player_start',
       position: new THREE.Vector3(spawnX, spawnY, spawnZ),
-      yaw: 0
+      yaw: spawnYaw
     },
     groundHeight,
     slide

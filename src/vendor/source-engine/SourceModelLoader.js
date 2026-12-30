@@ -141,6 +141,7 @@ class SourceModelLoader {
 				const bones = mdl.bones.map( b => {
 
 					const bone = new Bone();
+					bone.name = b.name; // lets the shared animations find the bone
 					bone.position.set( b.pos.x, b.pos.y, b.pos.z );
 					bone.quaternion.set( b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w );
 					return bone;

@@ -2,6 +2,8 @@ import { parsePHY } from './phy.js';
 import { prepareRagdoll, SourceRagdoll } from './source-ragdoll.js';
 import { getAddon, forEachAddon } from './addon-library.js';
 import { spawnableEntities } from './addon-report.js';
+import { manifestOf } from './addon-assets.js';
+const ADDON_UNIT = 1.65 / 64; // metres per Source unit, as in addon-weapon-view.js
 import { createSky, setupSunShadow, updateShaders, applyGModVisualEffects } from './shaders/gmod-visual-effects.js?v=3';
 import './addon-vfs.js';
 
@@ -21,7 +23,7 @@ import {
   updateCameraMode
 } from './character-loader.js';
 
-import { loadFlatgrassMap, loadConstructMap } from './map-loader.js?v=2';
+import { loadFlatgrassMap, loadConstructMap } from './map-loader.js?v=3';
 let multiplayer = null;
 let multiplayerLoadPromise = null;
 
@@ -1190,10 +1192,12 @@ function findPhysgunTarget() {
   physgunRaycaster.setFromCamera(physgunNdc, camera);
   physgunRaycaster.far = 32;
   const hits = physgunRaycaster.intersectObjects(
-    physgunProps.map((prop) => prop.mesh), false
+    physgunProps.map((prop) => prop.mesh), true
   );
   if (!hits.length) return null;
-  return physgunProps.find((prop) => prop.mesh === hits[0].object) || null;
+  let object = hits[0].object;
+  while (object && !physgunProps.some((prop) => prop.mesh === object)) object = object.parent;
+  return physgunProps.find((prop) => prop.mesh === object) || null;
 }
 
 function beginPhysgunHold() {
@@ -1344,27 +1348,43 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  let addonNpcItems=[];
  let installedAddonWeapons=[];
  let installedAddonEntities=[];
+ let installedAddonProps=[];
+ let installedAddonMaps=[];
+ // One copy of each used addon stays in memory, so models, materials and textures load once.
+ const addonCache=new Map();
+ function cachedAddon(id){
+   if(!addonCache.has(id))addonCache.set(id,getAddon(id).then(record=>{if(!record)addonCache.delete(id);return record;},error=>{addonCache.delete(id);throw error;}));
+   return addonCache.get(id);
+ }
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
-     const found=[],weapons=[],entities=[];
-     const failed=await forEachAddon(addon=>{
-       const files=addon.files||[],byPath=new Map(files.map(file=>[String(file.path||'').toLowerCase(),file]));
-       const mdls=files.filter(file=>/\.mdl$/i.test(file.path||'')&&!/(^|\/)models\/weapons\//i.test(file.path));
+     const found=[],weapons=[],entities=[],props=[],maps=[];
+     let problems=0;
+     const failed=await forEachAddon(async addon=>{
+       const files=addon.files||[],addonName=addon.name||'Installed addon';
+       const manifest=await manifestOf(addon);
+       problems+=manifest.missing.length+manifest.unsupported.length;
        const glbs=files.filter(file=>/\.(glb|gltf)$/i.test(file.path||'')&&!/(^|\/)(models\/weapons|maps)\//i.test(file.path));
-       const mdlStems=new Set(mdls.map(file=>String(file.path).replace(/\.mdl$/i,'').toLowerCase()));
-       for(const file of mdls){
-         const path=file.path||'',stem=path.replace(/\.mdl$/i,''),base=path.split('/').pop()||path;
-         const complete=byPath.has((stem+'.vvd').toLowerCase())&&(byPath.has((stem+'.dx90.vtx').toLowerCase())||byPath.has((stem+'.vtx').toLowerCase()));
-         const fallback=glbs.find(entry=>String(entry.path||'').replace(/\.(glb|gltf)$/i,'').toLowerCase()===stem.toLowerCase())||glbs[0];
-         if(complete)found.push({name:base.replace(/\.mdl$/i,''),desc:(addon.name||'Installed addon')+' · Source MDL · companion files found',icon:'🧩',kind:'addon-source-model',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
-         else if(fallback)found.push({name:base.replace(/\.mdl$/i,''),desc:(addon.name||'Installed addon')+' · MDL incomplete · AI GLB fallback ready',icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:fallback.path,sourceMdlPath:path,addonName:addon.name});
+       const covered=new Set();
+       for(const model of manifest.models){
+         if(model.role==='animation')continue;
+         const stem=model.path.replace(/\.mdl$/i,'').toLowerCase();covered.add(stem);
+         const base={name:model.name,icon:'🧩',color:0x62ff91,addonId:addon.id,addonName,filePath:model.path,role:model.role};
+         const gaps=model.missing.length?' · '+model.missing.length+' file(s) missing':'';
+         if(!model.loadable){
+           const fallback=glbs.find(entry=>entry.path.replace(/\.(glb|gltf)$/i,'').toLowerCase()===stem);
+           if(fallback)found.push({...base,desc:addonName+' · MDL incomplete · GLB copy',kind:'addon-npc',filePath:fallback.path,sourceMdlPath:model.path});
+           continue;
+         }
+         if(model.role==='npc'||model.role==='player')found.push({...base,desc:addonName+' · Source '+(model.role==='player'?'player model':'NPC')+gaps,kind:'addon-source-model'});
+         else props.push({...base,desc:addonName+(model.role==='weapon'?' · weapon model only, no behaviour':' · Source prop')+(model.physics?' · has .phy':'')+gaps,kind:'addon-prop'});
        }
        for(const file of glbs){
-         const path=file.path||'',stem=path.replace(/\.(glb|gltf)$/i,'').toLowerCase();
-         if(mdlStems.has(stem))continue;
-         const base=path.split('/').pop()||path;
-         found.push({name:base.replace(/\.(glb|gltf)$/i,''),desc:(addon.name||'Installed addon')+' · GLB model',icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName:addon.name});
+         const path=file.path||'';
+         if(covered.has(path.replace(/\.(glb|gltf)$/i,'').toLowerCase()))continue;
+         found.push({name:path.split('/').pop().replace(/\.(glb|gltf)$/i,''),desc:addonName+' · GLB model',icon:'🧩',kind:'addon-npc',color:0x62ff91,addonId:addon.id,filePath:path,addonName});
        }
+       for(const map of manifest.maps)maps.push({name:map.name,addonId:addon.id,addonName,path:map.path});
        for(const [className,info] of Object.entries(spawnableEntities(files))){
          entities.push({name:info.name,desc:(addon.name||'Installed addon')+' · Lua entity',icon:'📦',kind:'addon-entity',color:0x6fbf73,addonId:addon.id,weaponName:className,addonName:addon.name,weaponPath:info.path});
        }
@@ -1376,15 +1396,16 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
          if(!weapons.some(item=>item.addonId===addon.id&&item.weaponName===weaponName))weapons.push({name:weaponName.replace(/^weapon_/i,'').replace(/[_-]/g,' '),desc:(addon.name||'Installed addon')+' · Lua weapon',icon:'🔫',kind:'addon-weapon',color:0xe0b45b,addonId:addon.id,weaponName,addonName:addon.name,weaponPath});
        }
      });
-     addonNpcItems=found;installedAddonWeapons=weapons;installedAddonEntities=entities;
-     return {npcs:found.length,weapons:weapons.length,entities:entities.length,failed};
+     addonNpcItems=found;installedAddonWeapons=weapons;installedAddonEntities=entities;installedAddonProps=props;installedAddonMaps=maps;
+     renderAddonMapCards();
+     return {npcs:found.length,weapons:weapons.length,entities:entities.length,props:props.length,maps:maps.length,problems,failed};
  }
  async function refreshAddonNpcItems(){
    if(spawnAddonRefresh){spawnAddonRefresh.disabled=true;spawnAddonRefresh.textContent='SCANNING…';}
    try{
      const counts=await readInstalledNpcModels();
      renderSpawnItems();
-     setSpawnStatus('Scanned installed addons: '+counts.npcs+' compatible GLB NPC model(s), '+counts.weapons+' detected weapon addon(s), '+counts.entities+' spawnable entity(ies).'+(counts.failed.length?' Could not read: '+counts.failed.join(', '):''));
+     setSpawnStatus('Scanned installed addons: '+counts.props+' prop/weapon model(s), '+counts.maps+' map(s), '+counts.npcs+' NPC/player model(s), '+counts.weapons+' detected weapon addon(s), '+counts.entities+' spawnable entity(ies).'+(counts.problems?' '+counts.problems+' missing or unsupported item(s): see ADDONS → INSTALLED.':'')+(counts.failed.length?' Could not read: '+counts.failed.join(', '):''));
    }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
    finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
  }
@@ -1524,11 +1545,12 @@ async function restoreAddonWeapons(){
   for(const item of savedWeapons())await loadAddonWeapon(item,{restoring:true});
 }
 window.addEventListener('gmod-addon-mounts-changed',({detail})=>{
+  addonCache.clear();
   if(!detail?.mounted){
     for(const weapon of [...addonWeapons.values()])if(weapon.addonId===detail.id){rememberWeapon(weapon.item,false);disposeAddonWeapon(weapon);}
     for(let i=addonNpcActors.length-1;i>=0;i--)if(addonNpcActors[i].item.addonId===detail.id){scene.remove(addonNpcActors[i].model);addonNpcActors.splice(i,1);}
   }
-  if(activeSpawnCategory.startsWith('addon-'))refreshAddonNpcItems();
+  refreshAddonNpcItems();
 });
 function updateAmmoHud(){
   const hud=document.getElementById('ammo-hud');
@@ -1672,15 +1694,54 @@ function makeAddonFallbackTexture(){
    model.updateMatrixWorld(true);
    return new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
  }
+ // Source models are Z up and in inches.
+ function uprightSourceModel(group){
+   group.rotation.x=-Math.PI/2;
+   const model=new THREE.Group();model.add(group);model.scale.setScalar(ADDON_UNIT);
+   return model;
+ }
+ function dropToFloor(model){
+   model.updateMatrixWorld(true);
+   model.position.y-=new THREE.Box3().setFromObject(model,true).min.y;
+ }
+ async function spawnAddonProp(item){
+   if(!ragdollWorld||isDead){setSpawnStatus('Physics is not ready yet. Try again when the world is loaded.');return;}
+   try{
+     setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
+     const addon=await cachedAddon(item.addonId);
+     if(!addon)throw new Error('The addon is no longer installed.');
+     const source=await (await import('./source-model.js')).loadAddonModel(addon,item.filePath);
+     if(!source)throw new Error('The model file is missing.');
+     const model=uprightSourceModel(source.group);
+     model.updateMatrixWorld(true);
+     const box=new THREE.Box3().setFromObject(model,true);
+     if(box.isEmpty())throw new Error('The model has no visible mesh.');
+     const size=box.getSize(new THREE.Vector3()),centre=box.getCenter(new THREE.Vector3());
+     model.position.sub(centre);
+     model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+     const mesh=new THREE.Group();mesh.add(model);
+     camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
+     const position=camera.position.clone().addScaledVector(physgunDirection,3+Math.max(size.x,size.z));
+     position.y=Math.max(position.y,player.position.y+size.y/2+.1);
+     mesh.position.copy(position);scene.add(mesh);
+     const body=ragdollWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x,position.y,position.z).setCcdEnabled(true).setLinearDamping(.08).setAngularDamping(.18));
+     // shortcut: a box around the model; use the .phy convex hulls when odd shapes need it.
+     ragdollWorld.createCollider(RAPIER.ColliderDesc.cuboid(Math.max(.02,size.x/2),Math.max(.02,size.y/2),Math.max(.02,size.z/2)).setDensity(1.2).setFriction(.75).setRestitution(.08),body);
+     const record={mesh,body,frozen:false,addonId:item.addonId};
+     physgunProps.push(record);
+     recordSpawnUndo(item.name,()=>removeProp(record),'prop');
+     setSpawnStatus('Spawned '+item.name+'. Use the Physics Gun to grab it.');
+   }catch(error){setSpawnStatus('MODEL LOAD ERROR: '+(error.message||String(error)));}
+ }
+ function removeProp(record){
+   scene.remove(record.mesh);
+   try{ragdollWorld.removeRigidBody(record.body);}catch{}
+   const index=physgunProps.indexOf(record);if(index>=0)physgunProps.splice(index,1);
+ }
  async function spawnAddonNpc(item){
    try{
      setSpawnStatus('Loading '+item.name+' from '+item.addonName+'…');
-     const request=indexedDB.open('gmod-mini-addon-library',3);
-   request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('addons'))request.result.createObjectStore('addons',{keyPath:'id'});};
-     const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
-     let addon;
-     try{addon=await new Promise((resolve,reject)=>{const tx=db.transaction('addons','readonly');const req=tx.objectStore('addons').get(item.addonId);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
-     finally{db.close();}
+     const addon=await cachedAddon(item.addonId);
      if(!addon)throw new Error('The installed addon record could not be found.');
      let model=null,clips=[],sourceMode=false,sourceError=null;
      if(item.kind==='addon-source-model'){
@@ -1689,9 +1750,13 @@ function makeAddonFallbackTexture(){
          const sourceModule=await import('./source-model.js');
          const source=await sourceModule.loadAddonModel(addon,item.filePath);
          if(!source)throw new Error('The model file is missing.');
-         source.group.rotation.x=-Math.PI/2; // Source is Z up
-         model=new THREE.Group();model.add(source.group);
+         model=uprightSourceModel(source.group);
          clips=[...source.clips.values()].map(entry=>entry.clip);
+         // Humanoid skeletons with no walk of their own get the shared Male 07 set.
+         if(!clips.some(clip=>/walk|run/i.test(clip.name))){
+           const shared=await retargetSharedAnimations(model).catch(()=>null);
+           if(shared)clips=[...Object.values(shared),...clips];
+         }
          sourceMode=true;
        }catch(error){
          sourceError=error;
@@ -1711,7 +1776,7 @@ function makeAddonFallbackTexture(){
        model=gltf.scene;clips=gltf.animations||[];
      }
      const appearance=prepareAddonModel(model);
-     normalizeAddonModel(model,1.7);
+     if(sourceMode)dropToFloor(model);else normalizeAddonModel(model,1.7);
      camera.updateMatrixWorld(true);camera.getWorldDirection(physgunDirection);
      const forward=new THREE.Vector3(physgunDirection.x,0,physgunDirection.z).normalize();
      model.position.copy(camera.position).addScaledVector(forward,4.5);
@@ -1722,7 +1787,7 @@ function makeAddonFallbackTexture(){
      const preferred=clips.find(clip=>/idle/i.test(clip.name))||clips.find(clip=>/walk|run/i.test(clip.name))||clips[0];
      if(preferred)mixer.clipAction(preferred).play();
      addonNpcActors.push({model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0});
-     setSpawnStatus('Spawned '+item.name+'. '+(sourceMode?'Loaded directly from Source MDL/VVD/VTX. ':'')+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':(sourceMode?'Source model animations are not decoded by this loader.':'No skeletal animation was included.'))+(sourceError?' AI used the GLB fallback after Source loading failed.':'')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
+     setSpawnStatus('Spawned '+item.name+'. '+(sourceMode?'Loaded directly from Source MDL/VVD/VTX. ':'')+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':(sourceMode?'It has no animation this loader can read.':'No skeletal animation was included.'))+(sourceError?' AI used the GLB fallback after Source loading failed.':'')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
    }catch(error){setSpawnStatus('NPC LOAD ERROR: '+(error.message||String(error)));}
  }
  function updateAddonNpcAI(dt){
@@ -1867,7 +1932,7 @@ function makeAddonFallbackTexture(){
    if(!spawnItems)return;
    spawnItems.replaceChildren();
    const query=(spawnSearch?.value||'').trim().toLowerCase();
-   const source=activeSpawnCategory==='addon-npcs'?addonNpcItems:activeSpawnCategory==='addon-weapons'?installedAddonWeapons:activeSpawnCategory==='addon-entities'?installedAddonEntities:(spawnCatalog[activeSpawnCategory]||[]);
+   const source=activeSpawnCategory==='addon-npcs'?addonNpcItems:activeSpawnCategory==='addon-weapons'?installedAddonWeapons:activeSpawnCategory==='addon-entities'?installedAddonEntities:activeSpawnCategory==='props'?[...(spawnCatalog.props||[]),...installedAddonProps]:(spawnCatalog[activeSpawnCategory]||[]);
    const entries=source.filter(item=>(item.name+' '+item.desc).toLowerCase().includes(query));
    if(!entries.length){const empty=document.createElement('p');empty.className='spawn-empty';empty.textContent='No items match this search.';spawnItems.append(empty);return;}
    for(const item of entries){
@@ -1876,8 +1941,9 @@ function makeAddonFallbackTexture(){
      const title=document.createElement('strong');title.textContent=item.name;
      const desc=document.createElement('small');desc.textContent=item.desc;
      card.append(image,title,desc);
+     if(item.kind==='addon-prop'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent=item.role==='weapon'?'ADDON WEAPON MODEL':'ADDON PROP';card.append(tag);}
      if(item.kind==='addon-npc'||item.kind==='addon-source-model'||item.kind==='addon-weapon'){const tag=document.createElement('span');tag.className='spawn-addon-tag';tag.textContent=item.kind==='addon-weapon'?'INSTALLED ADDON · SWEP DETECTED':item.kind==='addon-source-model'?'SOURCE MDL · DIRECT LOAD':'INSTALLED ADDON · GLB / AI FALLBACK';card.append(tag);}
-     card.addEventListener('click',()=>item.kind==='addon-npc'||item.kind==='addon-source-model'?spawnAddonNpc(item):item.kind==='addon-weapon'?loadAddonWeapon(item):item.kind==='addon-entity'?spawnAddonEntity(item):spawnMenuItem(item));
+     card.addEventListener('click',()=>item.kind==='addon-npc'||item.kind==='addon-source-model'?spawnAddonNpc(item):item.kind==='addon-weapon'?loadAddonWeapon(item):item.kind==='addon-entity'?spawnAddonEntity(item):item.kind==='addon-prop'?spawnAddonProp(item):spawnMenuItem(item));
      spawnItems.append(card);
    }
  }
@@ -1969,7 +2035,7 @@ function makeAddonFallbackTexture(){
    spawnCategories.forEach(tab=>tab.classList.toggle('active',tab===button));
    if(spawnAddonTools)spawnAddonTools.hidden=activeSpawnCategory!=='addon-npcs';
    renderSpawnItems();
-   if(activeSpawnCategory.startsWith('addon-'))refreshAddonNpcItems();
+   if(activeSpawnCategory.startsWith('addon-')||activeSpawnCategory==='props')refreshAddonNpcItems();
  }));
  spawnSearch?.addEventListener('input',renderSpawnItems);
  spawnAddonRefresh?.addEventListener('click',refreshAddonNpcItems);
@@ -2117,19 +2183,30 @@ addEventListener('wheel', (event) => {
   cycleWeapon(event.deltaY);
 }, { passive: true });
 
+function mapTitle(mapId) {
+  return mapId.startsWith('addon:') ? mapId.split('/').pop().replace(/\.bsp$/i, '') : 'gm_' + mapId;
+}
 async function switchSandboxMap(mapId) {
-  if (mapId !== 'flatgrass' && mapId !== 'construct') return;
+  const addonMap = mapId.match(/^addon:([^:]+):(.+)$/);
+  if (!addonMap && mapId !== 'flatgrass' && mapId !== 'construct') return;
   if (mapData?.id === mapId) {
-    setSpawnStatus('' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + ' is already loaded.');
+    setSpawnStatus(mapTitle(mapId) + ' is already loaded.');
     return;
   }
 
-  setSpawnStatus('Loading ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '…');
+  setSpawnStatus('Loading ' + mapTitle(mapId) + '…');
   const previousMap = mapData;
   try {
-    const nextMap = mapId === 'construct'
-      ? await loadConstructMap(scene, { renderer })
-      : await loadFlatgrassMap(scene, { renderer });
+    let nextMap;
+    if (addonMap) {
+      const addon = await cachedAddon(addonMap[1]);
+      if (!addon) throw new Error('The addon is no longer installed.');
+      nextMap = await (await import('./addon-map.js')).loadAddonMap(scene, addon, addonMap[2], { renderer });
+    } else {
+      nextMap = mapId === 'construct'
+        ? await loadConstructMap(scene, { renderer })
+        : await loadFlatgrassMap(scene, { renderer });
+    }
 
     if (previousMap?.visual) scene.remove(previousMap.visual);
     mapData = nextMap;
@@ -2150,7 +2227,7 @@ async function switchSandboxMap(mapId) {
 
     rebuildMapPhysicsColliders();
     clearCitizens();
-    setSpawnStatus('Loaded ' + (mapId === 'flatgrass' ? 'gm_flatgrass' : 'gm_construct') + '!');
+    setSpawnStatus('Loaded ' + mapTitle(mapId) + '!' + (nextMap.flatMaterials ? ' ' + nextMap.flatMaterials + ' material(s) not in the addon are shown as flat colour. Static props, lightmaps and water are not supported.' : ''));
     console.info('Map switched:', mapId, 'spawn:', mapData.spawn.position);
   } catch (error) {
     console.error('Map switch failed:', error);
@@ -2166,12 +2243,36 @@ function openMapSelector() {
   mapSelector.setAttribute('aria-hidden', 'false');
   document.exitPointerLock?.();
   const inGame = isGameStarted();
-  chooseMap(mapData?.id === 'construct' ? 'construct' : 'flatgrass');
+  chooseMap(mapData?.id || 'flatgrass');
+  refreshAddonNpcItems();
   document.getElementById('map-selector-close').textContent = inGame ? '◀ Back to Game' : '◀ Back to Main Menu';
   document.getElementById('map-players').hidden = inGame;
-  document.getElementById('map-selector-status').textContent = 'Current map: gm_' + (mapData?.id || 'flatgrass');
+  document.getElementById('map-selector-status').textContent = 'Current map: ' + mapTitle(mapData?.id || 'flatgrass');
 }
 const mapCards = [...document.querySelectorAll('[data-map-id]')];
+// Maps found in installed addons get cards next to the built-in ones.
+function renderAddonMapCards() {
+  const grid = document.querySelector('.ng-grid');
+  if (!grid) return;
+  const wanted = new Map(installedAddonMaps.map((map) => ['addon:' + map.addonId + ':' + map.path, map]));
+  // Cards already on screen stay, so a rescan never pulls one from under a tap.
+  for (let i = mapCards.length - 1; i >= 0; i--) {
+    const id = mapCards[i].dataset.mapId;
+    if (id.startsWith('addon:') && !wanted.delete(id)) mapCards.splice(i, 1)[0].remove();
+  }
+  for (const [id, map] of wanted) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'map-choice' + (chosenMap === id ? ' selected' : '');
+    card.dataset.mapId = id;
+    card.title = map.addonName;
+    card.append(Object.assign(document.createElement('span'), { textContent: map.name }));
+    bindMapCard(card);
+    mapCards.push(card);
+    grid.append(card);
+  }
+  filterMaps();
+}
 let chosenMap = 'flatgrass';
 let mapCategory = 'Sandbox';
 let favouriteMaps = [];
@@ -2179,23 +2280,25 @@ try { favouriteMaps = JSON.parse(localStorage.getItem('gmod-favourite-maps')) ||
 function chooseMap(mapId) {
   chosenMap = mapId;
   for (const card of mapCards) card.classList.toggle('selected', card.dataset.mapId === mapId);
-  document.getElementById('map-chosen').textContent = 'gm_' + mapId;
+  document.getElementById('map-chosen').textContent = mapTitle(mapId);
 }
 function filterMaps() {
   const query = document.getElementById('map-search').value.trim().toLowerCase();
   for (const card of mapCards) {
     const favourite = favouriteMaps.includes(card.dataset.mapId);
     card.classList.toggle('favourite', favourite);
-    card.hidden = (mapCategory === 'Favourites' && !favourite) || !('gm_' + card.dataset.mapId).includes(query);
+    card.hidden = (mapCategory === 'Favourites' && !favourite) || !mapTitle(card.dataset.mapId).toLowerCase().includes(query);
   }
   document.getElementById('map-category').textContent = mapCategory;
+  const sandboxCount = document.querySelector('[data-category="Sandbox"] small');
+  if (sandboxCount) sandboxCount.textContent = mapCards.length;
   document.getElementById('map-favourite-count').textContent = favouriteMaps.length;
 }
 async function startChosenMap() {
   const starting = !isGameStarted();
   if (starting && !mapReady) return;
   const multiplayerStart = starting && document.getElementById('map-players').value === 'multi';
-  document.getElementById('map-selector-status').textContent = 'Loading gm_' + chosenMap + '…';
+  document.getElementById('map-selector-status').textContent = 'Loading ' + mapTitle(chosenMap) + '…';
   if (starting && !multiplayerStart) enterGame(); // first, so the orientation lock still has the tap gesture
   await switchSandboxMap(chosenMap);
   if (starting) closeMapSelector();
@@ -2212,7 +2315,7 @@ function closeMapSelector() {
 }
 document.getElementById('map-select-open')?.addEventListener('click', openMapSelector);
 document.getElementById('map-selector-close')?.addEventListener('click', closeMapSelector);
-for (const card of mapCards) {
+function bindMapCard(card) {
   card.addEventListener('click', () => chooseMap(card.dataset.mapId));
   card.addEventListener('dblclick', startChosenMap);
   // Right-click, or long-press on touch, adds and removes a favourite.
@@ -2224,6 +2327,7 @@ for (const card of mapCards) {
     filterMaps();
   });
 }
+for (const card of mapCards) bindMapCard(card);
 for (const button of document.querySelectorAll('[data-category]')) button.addEventListener('click', () => {
   mapCategory = button.dataset.category;
   for (const other of document.querySelectorAll('[data-category]')) other.classList.toggle('active', other === button);
