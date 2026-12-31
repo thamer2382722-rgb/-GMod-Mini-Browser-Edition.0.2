@@ -1,4 +1,4 @@
-import { parsePHY } from './phy.js';
+import { parsePHY, fitHulls } from './phy.js';
 import { prepareRagdoll, SourceRagdoll } from './source-ragdoll.js';
 import { getAddon, forEachAddon } from './addon-library.js';
 import { spawnableEntities } from './addon-report.js';
@@ -1352,15 +1352,31 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
  let installedAddonMaps=[];
  // One copy of each used addon stays in memory, so models, materials and textures load once.
  const addonCache=new Map();
+ let contentIds=[],contentFiles=null;
+ async function readContentFiles(){
+   contentFiles||=Promise.all(contentIds.map(id=>getAddon(id))).then(records=>records.flatMap(record=>(record?.files||[]).map(file=>({...file,addonId:record.id}))));
+   return contentFiles;
+ }
  function cachedAddon(id){
-   if(!addonCache.has(id))addonCache.set(id,getAddon(id).then(record=>{if(!record)addonCache.delete(id);return record;},error=>{addonCache.delete(id);throw error;}));
-   return addonCache.get(id);
+   if(!addonCache.has(id))addonCache.set(id,(async()=>{
+     const record=await getAddon(id);
+     if(!record){addonCache.delete(id);return record;}
+     // Imported game content (VPK) stands behind every addon; the addon's own files win.
+     const base=(await readContentFiles()).filter(file=>file.addonId!==id);
+     return base.length?{...record,files:[...base,...record.files],fileMap:null}:record;
+   })().catch(error=>{addonCache.delete(id);throw error;}));
+   const result=addonCache.get(id);
+   // Keep the four most recent in memory; phones run out otherwise.
+   addonCache.delete(id);addonCache.set(id,result);
+   while(addonCache.size>4)addonCache.delete(addonCache.keys().next().value);
+   return result;
  }
  const addonNpcLoader=new GLTFLoader();
  async function readInstalledNpcModels(){
-     const found=[],weapons=[],entities=[],props=[],maps=[];
+     const found=[],weapons=[],entities=[],props=[],maps=[],bases=[];
      let problems=0;
      const failed=await forEachAddon(async addon=>{
+       if(addon.base){bases.push(addon.id);return;}
        const files=addon.files||[],addonName=addon.name||'Installed addon';
        const manifest=await manifestOf(addon);
        problems+=manifest.missing.length+manifest.unsupported.length;
@@ -1397,6 +1413,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
        }
      });
      addonNpcItems=found;installedAddonWeapons=weapons;installedAddonEntities=entities;installedAddonProps=props;installedAddonMaps=maps;
+     if(bases.join()!==contentIds.join()){contentIds=bases;contentFiles=null;addonCache.clear();}
      renderAddonMapCards();
      return {npcs:found.length,weapons:weapons.length,entities:entities.length,props:props.length,maps:maps.length,problems,failed};
  }
@@ -1409,7 +1426,7 @@ document.getElementById('spawn')?.addEventListener('click', spawnPhysgunProp);
    }catch(error){setSpawnStatus('Could not read installed addons: '+(error.message||error));}
    finally{if(spawnAddonRefresh){spawnAddonRefresh.disabled=false;spawnAddonRefresh.textContent='↻ REFRESH INSTALLED ADDONS';}}
  }
- const readAddonRecord=id=>getAddon(id);
+ const readAddonRecord=id=>cachedAddon(id);
  // Seconds since start, shared with the Lua sandbox.
 let addonClock=0;
 const SAVED_WEAPONS='gmm-addon-weapons-v1';
@@ -1545,7 +1562,7 @@ async function restoreAddonWeapons(){
   for(const item of savedWeapons())await loadAddonWeapon(item,{restoring:true});
 }
 window.addEventListener('gmod-addon-mounts-changed',({detail})=>{
-  addonCache.clear();
+  addonCache.clear();contentFiles=null;
   if(!detail?.mounted){
     for(const weapon of [...addonWeapons.values()])if(weapon.addonId===detail.id){rememberWeapon(weapon.item,false);disposeAddonWeapon(weapon);}
     for(let i=addonNpcActors.length-1;i>=0;i--)if(addonNpcActors[i].item.addonId===detail.id){scene.remove(addonNpcActors[i].model);addonNpcActors.splice(i,1);}
@@ -1704,6 +1721,21 @@ function makeAddonFallbackTexture(){
    model.updateMatrixWorld(true);
    model.position.y-=new THREE.Box3().setFromObject(model,true).min.y;
  }
+ // The model's own .phy shape, in the loaded model's space, or null.
+ async function propHulls(addon,path,group){
+   const {addonFiles}=await import('./source-model.js');
+   const file=addonFiles(addon).get(path.toLowerCase().replace(/\.mdl$/,'.phy'));
+   if(!file)return null;
+   const data=file.data instanceof Blob?await file.data.arrayBuffer():file.data instanceof ArrayBuffer?file.data:file.data.slice().buffer;
+   const {solids}=parsePHY(data);
+   if(solids.length!==1)return null;
+   let bone=null;
+   group.traverse(o=>{if(o.isSkinnedMesh)bone||=o.skeleton.bones[0];});
+   const box=new THREE.Box3().setFromObject(group,true);
+   const turns=[p=>p,p=>[p[1],-p[0],p[2]],p=>[-p[1],p[0],p[2]],p=>[-p[0],-p[1],p[2]]];
+   if(bone)turns.unshift(p=>new THREE.Vector3(...p).applyMatrix4(bone.matrixWorld).toArray());
+   return fitHulls(solids[0].hulls,[box.min.toArray(),box.max.toArray()],turns);
+ }
  async function spawnAddonProp(item){
    if(!ragdollWorld||isDead){setSpawnStatus('Physics is not ready yet. Try again when the world is loaded.');return;}
    try{
@@ -1712,6 +1744,8 @@ function makeAddonFallbackTexture(){
      if(!addon)throw new Error('The addon is no longer installed.');
      const source=await (await import('./source-model.js')).loadAddonModel(addon,item.filePath);
      if(!source)throw new Error('The model file is missing.');
+     source.group.updateMatrixWorld(true);
+     const hulls=await propHulls(addon,item.filePath,source.group).catch(()=>null);
      const model=uprightSourceModel(source.group);
      model.updateMatrixWorld(true);
      const box=new THREE.Box3().setFromObject(model,true);
@@ -1725,8 +1759,18 @@ function makeAddonFallbackTexture(){
      position.y=Math.max(position.y,player.position.y+size.y/2+.1);
      mesh.position.copy(position);scene.add(mesh);
      const body=ragdollWorld.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x,position.y,position.z).setCcdEnabled(true).setLinearDamping(.08).setAngularDamping(.18));
-     // shortcut: a box around the model; use the .phy convex hulls when odd shapes need it.
-     ragdollWorld.createCollider(RAPIER.ColliderDesc.cuboid(Math.max(.02,size.x/2),Math.max(.02,size.y/2),Math.max(.02,size.z/2)).setDensity(1.2).setFriction(.75).setRestitution(.08),body);
+     const shapes=[];
+     if(hulls){
+       mesh.updateMatrixWorld(true);
+       const point=new THREE.Vector3();
+       for(const hull of hulls){
+         const points=new Float32Array(hull.flatMap(p=>mesh.worldToLocal(source.group.localToWorld(point.set(...p))).toArray()));
+         const shape=RAPIER.ColliderDesc.convexHull(points);
+         if(shape)shapes.push(shape);
+       }
+     }
+     if(!shapes.length)shapes.push(RAPIER.ColliderDesc.cuboid(Math.max(.02,size.x/2),Math.max(.02,size.y/2),Math.max(.02,size.z/2)));
+     for(const shape of shapes)ragdollWorld.createCollider(shape.setDensity(1.2).setFriction(.75).setRestitution(.08),body);
      const record={mesh,body,frozen:false,addonId:item.addonId};
      physgunProps.push(record);
      recordSpawnUndo(item.name,()=>removeProp(record),'prop');
@@ -1784,15 +1828,23 @@ function makeAddonFallbackTexture(){
      model.rotation.y=yaw;
      scene.add(model);
      const mixer=new THREE.AnimationMixer(model);
-     const preferred=clips.find(clip=>/idle/i.test(clip.name))||clips.find(clip=>/walk|run/i.test(clip.name))||clips[0];
-     if(preferred)mixer.clipAction(preferred).play();
-     addonNpcActors.push({model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0});
+     // Source sequences say what they are through their activity; names are the fallback.
+     const pick=(activity,name)=>clips.find(clip=>clip.userData?.activity?.startsWith(activity))||clips.find(clip=>name.test(clip.name));
+     const idleClip=pick('ACT_IDLE',/idle/i),walkClip=pick('ACT_WALK',/walk/i)||pick('ACT_RUN',/run/i);
+     const preferred=idleClip||walkClip||clips[0];
+     const actor={model,mixer,item,mode:spawnNpcAi?.value||'hostile',speed:1.35,think:0};
+     if(preferred)(actor.action=mixer.clipAction(preferred)).play();
+     if(idleClip&&walkClip)Object.assign(actor,{idle:mixer.clipAction(idleClip),walk:mixer.clipAction(walkClip)});
+     addonNpcActors.push(actor);
      setSpawnStatus('Spawned '+item.name+'. '+(sourceMode?'Loaded directly from Source MDL/VVD/VTX. ':'')+appearance.meshCount+' meshes prepared; '+appearance.missingTextureCount+' fallback textures added. '+(clips.length?'Playing '+clips.length+' included animation clip(s).':(sourceMode?'It has no animation this loader can read.':'No skeletal animation was included.'))+(sourceError?' AI used the GLB fallback after Source loading failed.':'')+' AI: '+(spawnNpcAi?.selectedOptions?.[0]?.textContent||'Hostile'));
    }catch(error){setSpawnStatus('NPC LOAD ERROR: '+(error.message||String(error)));}
  }
  function updateAddonNpcAI(dt){
    for(const actor of addonNpcActors){
      actor.mixer.update(dt);
+     const moving=actor.mode!=='idle'&&Math.hypot(player.position.x-actor.model.position.x,player.position.z-actor.model.position.z)>(actor.mode==='friendly'?3.2:1.8)+.05;
+     const next=moving?actor.walk:actor.idle;
+     if(next&&next!==actor.action){next.reset().play();actor.action.crossFadeTo(next,.25,false);actor.action=next;}
      if(actor.mode==='idle')continue;
      const dx=player.position.x-actor.model.position.x;
      const dz=player.position.z-actor.model.position.z;
@@ -2209,6 +2261,11 @@ async function switchSandboxMap(mapId) {
     }
 
     if (previousMap?.visual) scene.remove(previousMap.visual);
+    // Free the old addon map's buffers; phones have little graphics memory.
+    if (String(previousMap?.id).startsWith('addon:')) previousMap.visual.traverse((object) => {
+      object.geometry?.dispose();
+      object.material?.lightMap?.dispose();
+    });
     mapData = nextMap;
     mapData.id = mapId;
     applyGModVisualEffects(mapData.visual);
@@ -2227,7 +2284,7 @@ async function switchSandboxMap(mapId) {
 
     rebuildMapPhysicsColliders();
     clearCitizens();
-    setSpawnStatus('Loaded ' + mapTitle(mapId) + '!' + (nextMap.flatMaterials ? ' ' + nextMap.flatMaterials + ' material(s) not in the addon are shown as flat colour. Static props, lightmaps and water are not supported.' : ''));
+    setSpawnStatus('Loaded ' + mapTitle(mapId) + '!' + (nextMap.flatMaterials ? ' ' + nextMap.flatMaterials + ' material(s) not in the addon are shown as flat colour.' : '') + (nextMap.notes?.length ? ' ' + nextMap.notes.join('; ') + '.' : ''));
     console.info('Map switched:', mapId, 'spawn:', mapData.spawn.position);
   } catch (error) {
     console.error('Map switch failed:', error);

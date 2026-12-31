@@ -2,7 +2,7 @@
 // GMod Mini Browser Edition — Service Worker
 // Version 4: corrected file list
 
-const VERSION = 'gmm-v113-r37-texture-skip';
+const VERSION = 'gmm-v114-r38-source-conversion';
 // Large menu artwork is cached as it is shown and kept across versions.
 const BACKGROUND_CACHE = 'gmm-menu-backgrounds';
 
@@ -28,7 +28,7 @@ const SHELL = [
   './src/multiplayer.js',
   './src/addon-manager.js',
   './src/addon-report.js',
-  './src/addon-assets.js', './src/bsp.js', './src/addon-map.js',
+  './src/addon-assets.js', './src/bsp.js', './src/addon-map.js', './src/vpk.js',
   './src/shaders/gmod-visual-effects.js?v=3',
   './src/addon-vfs.js',
   './src/vendor/lzma-decode.js',

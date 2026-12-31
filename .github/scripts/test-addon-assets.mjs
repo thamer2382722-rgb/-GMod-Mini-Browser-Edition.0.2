@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { buildManifest } from '../../src/addon-assets.js';
 import { parseBSP } from '../../src/bsp.js';
 import { makeBSP } from './lib/test-bsp.mjs';
+import { makeFullBSP, makeVPK, vmt, vtf } from './lib/test-source.mjs';
+import { detectType } from '../../src/addon-assets.js';
+import { openVPK, pickNeeded } from '../../src/vpk.js';
+import { fitHulls } from '../../src/phy.js';
+import { decodeVTF } from '../../src/vtf.js';
 
 // The smallest header the scanner reads: one material "skin" in models/t/.
 function mdl({ sequences = 1 } = {}) {
@@ -48,4 +53,32 @@ assert.throws(() => parseBSP(new ArrayBuffer(2000)), /Not a Source/);
 // The floor's winding must face up (+Z), or the game treats it as a ceiling.
 const [ax, ay, , bx, by, , cx, cy] = bsp.groups.get('dev/test_floor').positions;
 assert.ok((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) > 0);
+const whole = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+const full = parseBSP(whole(makeFullBSP({ packed: { 'materials/dev/test_floor.vmt': vmt('dev/test_floor') } })));
+assert.deepEqual(full.files.map((f) => f.path), ['materials/dev/test_floor.vmt']);
+assert.deepEqual(full.props, [{ model: 'models/test/crate.mdl', pos: [100, 50, 0], angles: [0, 0, 0], solid: true }]);
+assert.equal(full.lightmap.width, 1024);
+assert.deepEqual(full.skipped, []);
+// Every lit corner points inside its own patch, not at the white fallback texel.
+const uv = full.groups.get('dev/test_floor').lightUvs;
+assert.ok(uv[0] * full.lightmap.width >= 4);
+
+const named = (buffer, name) => Object.assign(new Blob([buffer]), { name });
+const content = { 'materials/a/skin.vmt': vmt('a/skin'), 'materials/a/skin.vtf': vtf([9, 9]), 'materials/a/other.vmt': vmt('a/other') };
+const split = makeVPK(content, { split: true });
+for (const files of [await openVPK(named(makeVPK(content), 'x_dir.vpk')), await openVPK(named(split.dir, 'x_dir.vpk'), [named(split.part, 'x_000.vpk')])]) {
+  assert.equal(files.size, 3);
+  assert.deepEqual(Buffer.from(await files.get('materials/a/skin.vmt').read()), content['materials/a/skin.vmt']);
+  assert.deepEqual((await pickNeeded(files, ['materials/a/skin.vmt'])).map((f) => f.path).sort(), ['materials/a/skin.vmt', 'materials/a/skin.vtf']);
+}
+await assert.rejects((await openVPK(named(split.dir, 'x_dir.vpk'))).get('materials/a/skin.vmt').read(), /_000\.vpk/);
+
+assert.equal(detectType(new Uint8Array(Buffer.from('GMAD')), 'renamed.zip'), 'gma');
+assert.equal(detectType(new Uint8Array([0x34, 0x12, 0xaa, 0x55]), 'x'), 'vpk');
+assert.equal(detectType(new Uint8Array([0x5d, 0, 0, 1]), 'ws_123.bin'), 'gma');
+
+const cube = [{ vertices: [[0, 0, 0], [4, 2, 1]] }], quarter = (p) => [-p[1], p[0], p[2]];
+assert.deepEqual(fitHulls(cube, [[-2, 0, 0], [0, 4, 1]], [(p) => p, quarter])[0], [[-0, 0, 0], [-2, 4, 1]]);
+assert.equal(fitHulls(cube, [[50, 50, 50], [60, 60, 60]], [(p) => p]), null);
+assert.equal(decodeVTF(whole(vtf([1, 2], 3)), { frame: 2 }).data[2], 2);
 console.log('addon assets OK');

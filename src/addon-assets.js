@@ -1,5 +1,17 @@
 // What an imported addon holds, read from its files only. Lua is matched as text and never run.
-export const MANIFEST_VERSION = 1;
+export const MANIFEST_VERSION = 2;
+
+const MAGIC = { IDST: 'mdl', IDSV: 'vvd', VBSP: 'bsp', 'VTF\0': 'vtf', GMAD: 'gma', 'PK\x03\x04': 'zip', '\x34\x12\xaa\x55': 'vpk' };
+
+/** What a file is, from its first bytes; its name decides only when they say nothing. */
+export function detectType(head, name = '') {
+  const magic = MAGIC[String.fromCharCode(...head.subarray(0, 4))];
+  if (magic) return magic;
+  const extension = String(name).toLowerCase().split('.').pop();
+  // A downloaded GMA is often LZMA packed: properties byte 0x5d, no GMAD header.
+  if (head[0] === 0x5d && !['mdl', 'vvd', 'bsp', 'vtf', 'zip', 'vpk'].includes(extension)) return 'gma';
+  return extension;
+}
 
 const clean = (path) => String(path || '').replace(/\\/g, '/').toLowerCase();
 
@@ -106,7 +118,16 @@ export async function buildManifest(addon) {
     maps.push({ path: files.get(path).path, name: path.slice(5, -4) });
   }
   if (paths.some((path) => path.endsWith('.pcf'))) unsupported.add('particle files (.pcf)');
-  if (paths.some((path) => path.endsWith('.ani'))) unsupported.add('external animation blocks (.ani)');
+  if (paths.some((path) => /\.(smd|qc|dmx|vta)$/.test(path))) unsupported.add('model source files (.smd .qc .dmx .vta) are not loaded');
+  if (paths.some((path) => /\.(nav|ain)$/.test(path))) unsupported.add('NPC navigation files (.nav .ain) are not used');
+  // A file whose header disagrees with its name would only fail later, so say so now.
+  for (const path of paths.filter((path) => /\.(vvd|vtf|bsp)$/.test(path))) {
+    const data = files.get(path).data;
+    if (!data || data instanceof Blob || typeof data === 'string') continue;
+    const head = ArrayBuffer.isView(data) ? data.subarray(0, 4) : new Uint8Array(data, 0, Math.min(4, data.byteLength));
+    const expected = path.split('.').pop();
+    if (MAGIC[String.fromCharCode(...head)] !== expected) unsupported.add(path + ': the contents are not a ' + expected.toUpperCase() + ' file');
+  }
   const ending = (pattern) => paths.filter((path) => pattern.test(path));
   return {
     version: MANIFEST_VERSION, models, maps,

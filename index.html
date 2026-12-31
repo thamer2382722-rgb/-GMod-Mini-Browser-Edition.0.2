@@ -172,7 +172,8 @@
         </section>
         <div class="workshop-divider"><span>OR IMPORT A FILE YOU ALREADY HAVE</span></div>
         <p class="addons-intro">Import a Garry’s Mod .GMA addon or a standard .ZIP exported by Gmad. ZIP files are extracted in-browser with their original folder paths preserved.</p>
-        <button id="gma-import" class="addon-primary">＋ IMPORT .GMA / ZIP</button><input id="gma-file" type="file" accept=".gma,.zip,application/octet-stream" multiple hidden>
+        <button id="gma-import" class="addon-primary">＋ IMPORT .GMA / ZIP</button><input id="gma-file" type="file" accept=".gma,.zip,.vpk,.bsp,application/octet-stream" multiple hidden>
+        <button id="gma-cancel" class="addon-primary" type="button" hidden>✕ CANCEL IMPORT</button>
         <button id="gma-folder-import" class="addon-primary" type="button" hidden>＋ IMPORT EXTRACTED FOLDER</button><input id="gma-folder" type="file" webkitdirectory hidden>
         <div id="gma-status" role="status">Source Engine assets and Lua scripts may need conversion before they work in the browser.</div>
       </div>
@@ -348,8 +349,8 @@
       });
     })();
   </script>
-  <script type="module" src="./src/main.js?v=addons-1"></script>
-  <script type="module" src="./src/addon-manager.js?v=addons-1"></script>
+  <script type="module" src="./src/main.js?v=source-1"></script>
+  <script type="module" src="./src/addon-manager.js?v=source-1"></script>
   <script type="module" src="./src/addon-ai.js?v=shaders-1"></script>
   <script type="module" src="./src/touch-controls.js?v=gdroid-1"></script>
   <script type="module" src="./src/menu-backgrounds.js?v=1"></script>

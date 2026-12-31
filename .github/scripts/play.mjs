@@ -2,6 +2,8 @@
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { makeBSP, makeGMA } from './lib/test-bsp.mjs';
+import { makeFullBSP, makeVPK, vmt, vtf } from './lib/test-source.mjs';
+import { checkAnimations } from './lib/test-anim.mjs';
 
 const hook = `
 window.__ready = () => mapReady && isGameStarted() && Boolean(ragdollWorld);
@@ -60,7 +62,7 @@ await tap('#map-start');
 await page.waitForFunction("__state().map === 'construct'", null, { timeout: 120000 });
 await step('7-construct');
 // An imported addon map: it must show up, load, and hold the player up.
-await page.setInputFiles('#gma-file', { name: 'testmap.gma', mimeType: 'application/octet-stream', buffer: makeGMA('Test map', { 'maps/gm_test.bsp': makeBSP({ displacement: true }) }) });
+await page.setInputFiles('#gma-file', { name: 'testmap.gma', mimeType: 'application/octet-stream', buffer: makeGMA('Test map', { 'maps/gm_test.bsp': makeBSP({ displacement: true }), 'maps/gm_lit.bsp': makeFullBSP({ prop: 'models/whatsapp_perfume/bottle.mdl' }) }) });
 await page.waitForFunction(() => document.getElementById('gma-status').textContent.includes('IMPORTED'), null, { timeout: 90000 });
 await tap('#map-select-open');
 await tap('.map-choice:has-text("gm_test")');
@@ -71,6 +73,18 @@ await hold('KeyW', 1500);
 await step('8-addon-map');
 const height = (await page.evaluate('__state()')).pos[1];
 if (!(height > -0.5 && height < 3)) errors.push('The player is not standing on the addon map floor: y=' + height);
+// Game content from a VPK textures a map that does not pack its own.
+await page.setInputFiles('#gma-file', { name: 'content_dir.vpk', mimeType: 'application/octet-stream', buffer: makeVPK({ 'materials/dev/test_floor.vmt': vmt('dev/test_floor'), 'materials/dev/test_floor.vtf': vtf([220, 40]) }) });
+await page.waitForFunction(() => document.getElementById('gma-status').textContent.includes('content'), null, { timeout: 90000 });
+await tap('#map-select-open');
+await tap('.map-choice:has-text("gm_lit")');
+await tap('#map-start');
+await page.waitForFunction("__state().map.includes('gm_lit')", null, { timeout: 120000 });
+if (await page.locator('#map-selector:not(.map-selector-hidden)').count()) await tap('#map-selector-close');
+await hold('KeyW', 800);
+await step('9-lit-map');
+const animation = await page.evaluate(checkAnimations);
+if (animation.activity !== 'ACT_WALK' || animation.tracks !== 2 || String(animation.values) !== '3,4,5,3,4,5') errors.push('Animation parsing: ' + JSON.stringify(animation));
 console.log('ERRORS', JSON.stringify(errors));
 await browser.close();
 if (errors.length) process.exit(1);

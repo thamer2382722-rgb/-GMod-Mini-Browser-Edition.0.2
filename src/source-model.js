@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { loadSourceModelFromAddon } from './source-addon-loader.js';
 import { buildClips } from './source-mdl-anim.js';
+import { readMdlHeader } from './addon-assets.js';
 import { decodeVTF } from './vtf.js';
 
 const clean = (path) => String(path || '').replace(/\\/g, '/').toLowerCase();
@@ -18,6 +19,34 @@ export function addonFiles(addon) {
 }
 
 const materialCache = new WeakMap();
+/** $basetexturetransform, the TextureScroll proxy and multi-frame textures. */
+function animate(material, source, value) {
+  const map = material.map;
+  if (!map) return;
+  const transform = value('basetexturetransform')?.match(/center\s+(\S+)\s+(\S+)\s+scale\s+(\S+)\s+(\S+)\s+rotate\s+(\S+)\s+translate\s+(\S+)\s+(\S+)/i)?.slice(1).map(parseFloat);
+  if (transform?.every(Number.isFinite)) {
+    const [cx, cy, sx, sy, angle, tx, ty] = transform;
+    map.center.set(cx, cy); map.repeat.set(sx, sy); map.offset.set(tx, ty); map.rotation = THREE.MathUtils.degToRad(angle);
+  }
+  const number = (name) => parseFloat(source.match(new RegExp('"?' + name + '"?\\s+"?([-\\d.]+)', 'i'))?.[1]);
+  const rate = /texturescroll/i.test(source) ? number('texturescrollrate') : NaN;
+  const angle = THREE.MathUtils.degToRad(number('texturescrollangle') || 0);
+  const frames = map.userData.frames;
+  const fps = number('animatedtextureframerate') || 15;
+  if (!frames && !rate) return;
+  let shown = 0;
+  material.onBeforeRender = () => {
+    const seconds = performance.now() / 1000;
+    if (rate) map.offset.set(Math.cos(angle) * rate * seconds % 1, Math.sin(angle) * rate * seconds % 1);
+    if (!frames) return;
+    const frame = Math.floor(seconds * fps) % frames.count;
+    if (frame === shown) return;
+    shown = frame;
+    map.image.data.set(decodeVTF(frames.buffer, { frame }).data);
+    map.needsUpdate = true;
+  };
+}
+
 /** name is relative to materials/, without extension. Returns null when the addon lacks it. */
 export async function loadAddonMaterial(addon, name) {
   if (!materialCache.has(addon)) materialCache.set(addon, new Map());
@@ -25,7 +54,12 @@ export async function loadAddonMaterial(addon, name) {
   if (!cache.has(key)) cache.set(key, (async () => {
     const vmt = addonFiles(addon).get('materials/' + key + '.vmt');
     if (!vmt) return null;
-    const source = new TextDecoder().decode(await bufferOf(vmt)).replace(/\/\/.*$/gm, '');
+    const read = async (file) => new TextDecoder().decode(await bufferOf(file)).replace(/\/\/.*$/gm, '');
+    let source = await read(vmt);
+    // "patch" materials (common in maps) add to another one; the patch's own values come first.
+    const include = source.match(/"?include"?\s+"([^"]+)"/i)?.[1];
+    const base = include && addonFiles(addon).get(clean(include));
+    if (base) source += '\n' + await read(base);
     const value = (param) => source.match(new RegExp('"?\\$' + param + '"?\\s+"?([^"\\r\\n]+)', 'i'))?.[1].trim();
     const on = (param) => value(param) === '1';
     const load = async (name, colorSpace) => {
@@ -36,6 +70,7 @@ export async function loadAddonMaterial(addon, name) {
       try { image = decodeVTF(await bufferOf(vtf)); }
       catch (error) { console.warn('Addon texture skipped:', name, error.message); return null; }
       const texture = new THREE.DataTexture(image.data, image.width, image.height);
+      if (image.frames > 1) texture.userData.frames = { buffer: await bufferOf(vtf), count: image.frames };
       texture.colorSpace = colorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.magFilter = THREE.LinearFilter;
@@ -67,6 +102,7 @@ export async function loadAddonMaterial(addon, name) {
     }
     const alpha = parseFloat(value('alpha'));
     if (alpha < 1) { material.opacity = alpha; material.transparent = true; }
+    animate(material, source, value);
     if (on('additive')) { material.blending = THREE.AdditiveBlending; material.transparent = true; material.depthWrite = false; }
     else if (on('translucent')) material.transparent = true;
     if (on('alphatest')) material.alphaTest = parseFloat(value('alphatestreference')) || 0.5;
@@ -107,6 +143,29 @@ export async function loadAddonModel(addon, path) {
     if (mesh.userData.bodyPart === part) mesh.visible = mesh.userData.variant === variant;
   });
   new Set(parts.map((mesh) => mesh.userData.bodyPart)).forEach((part) => bodygroup(part, 0));
-  const clips = bones ? buildClips(await bufferOf(mdlFile), bones) : new Map();
+  const clips = bones ? await animationsOf(addon, mdlFile, bones) : new Map();
   return { group, clips, bodygroup };
+}
+
+/** The model's own sequences plus those of its $includemodel files; .ani blocks included. */
+async function animationsOf(addon, mdlFile, bones) {
+  const clips = new Map(), seen = new Set();
+  const visit = async (file, match) => {
+    const path = clean(file.path);
+    if (seen.has(path) || seen.size > 32) return;
+    seen.add(path);
+    try {
+      const buffer = await bufferOf(file);
+      const ani = addonFiles(addon).get(path.replace(/\.mdl$/, '.ani'));
+      for (const [name, clip] of buildClips(buffer, bones, { match, ani: ani ? await bufferOf(ani) : null })) {
+        if (!clips.has(name)) clips.set(name, clip);
+      }
+      for (const include of readMdlHeader(new Uint8Array(buffer)).includes) {
+        const next = addonFiles(addon).get(include);
+        if (next) await visit(next, true);
+      }
+    } catch (error) { console.warn('Animations skipped:', path, error.message); }
+  };
+  await visit(mdlFile, false);
+  return clips;
 }

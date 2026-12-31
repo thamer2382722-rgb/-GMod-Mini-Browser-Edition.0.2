@@ -48,7 +48,7 @@ function decodeBlocks(src, width, height, format) {
 }
 
 /** Returns { width, height, data } using the largest mip no wider than maxSize. */
-export function decodeVTF(buffer, maxSize = 1024) {
+export function decodeVTF(buffer, { maxSize = 1024, frame = 0 } = {}) {
   const bytes = new Uint8Array(buffer), view = new DataView(buffer);
   if (view.getUint32(0, true) !== 0x00465456) throw new Error('Not a VTF texture.');
   const minor = view.getUint32(8, true), headerSize = view.getUint32(12, true);
@@ -71,10 +71,11 @@ export function decodeVTF(buffer, maxSize = 1024) {
   while (level < mips - 1 && Math.max(width >> level, height >> level) > maxSize) level++;
   for (let m = mips - 1; m > level; m--) start += sizeOf(Math.max(1, width >> m), Math.max(1, height >> m)) * frames;
   const w = Math.max(1, width >> level), h = Math.max(1, height >> level);
+  start += sizeOf(w, h) * (frame % frames);
   const src = bytes.subarray(start, start + sizeOf(w, h));
   if (src.length < sizeOf(w, h)) throw new Error('VTF file is truncated.');
-  if (info.block) return { width: w, height: h, data: decodeBlocks(src, w, h, format) };
+  if (info.block) return { width: w, height: h, frames, data: decodeBlocks(src, w, h, format) };
   const data = new Uint8Array(w * h * 4).fill(255);
   for (let p = 0; p < w * h; p++) info.order.forEach((channel, i) => { data[p * 4 + channel] = src[p * info.bytes + i]; });
-  return { width: w, height: h, data };
+  return { width: w, height: h, frames, data };
 }

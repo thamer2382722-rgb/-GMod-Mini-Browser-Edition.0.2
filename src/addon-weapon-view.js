@@ -54,6 +54,7 @@ export class AddonWeaponView {
       this.viewModel = model.group;
       this.clips = model.clips;
       this.mixer = new THREE.AnimationMixer(model.group);
+      this.mixer.addEventListener('finished', () => this.play('act_vm_idle'));
       for (const [name, clip] of model.clips) durations[name] = clip.duration;
     } else if (await this.loadGltf(path, holder)) {
       // A GLB shipped beside the model path.
@@ -119,7 +120,9 @@ export class AddonWeaponView {
   play(name) {
     if (!this.mixer) return;
     const wanted = String(name).toLowerCase();
-    const match = [wanted, ...(ACTIVITIES[wanted] || [])].map((key) => this.clips.get(key)).find(Boolean);
+    const match = [wanted, ...(ACTIVITIES[wanted] || [])].map((key) => this.clips.get(key)).find(Boolean)
+      // Sequences with other names still say which activity they are.
+      || [...this.clips.values()].find((entry) => entry.activity?.toLowerCase() === wanted);
     if (!match) return;
     this.mixer.stopAllAction();
     const action = this.mixer.clipAction(match.clip);
@@ -274,6 +277,9 @@ export class AddonWeaponView {
   }
 
   update(dt, { equipped, firstPerson, hand, yaw }) {
+    // Taking the weapon out plays its draw animation, then the listener above goes to idle.
+    if (equipped && !this.wasEquipped) this.play(this.clips.size ? 'act_vm_draw' : '');
+    this.wasEquipped = equipped;
     this.view.visible = equipped && firstPerson;
     const k = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) / Math.tan(THREE.MathUtils.degToRad(VIEW_FOV) / 2);
     this.view.scale.set(k, k, 1);

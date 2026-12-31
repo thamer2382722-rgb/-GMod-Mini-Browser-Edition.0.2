@@ -2,7 +2,9 @@
 import { mountAddon, unmountAddon, isAddonMounted } from './addon-vfs.js';
 import { installAddon, deleteAddon } from './addon-library.js';
 import { describeAddon } from './addon-report.js';
-import { manifestOf } from './addon-assets.js';
+import { manifestOf, detectType } from './addon-assets.js';
+import { openVPK, pickNeeded } from './vpk.js';
+import { parseBSP } from './bsp.js';
 const panel=document.getElementById('addons-panel');
 const openButton=document.getElementById('addons-open');
 const closeButton=document.getElementById('addons-close');
@@ -455,7 +457,7 @@ async function downloadWorkshopItem(item,button){
     if(buffer.byteLength>250*1024*1024)throw new Error('Addon exceeds the 250 MB safety limit.');
     setWorkshopStatus('Checking GMA archive…');
     const parsed=await readGMA(buffer);
-    const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name||item.title,description:parsed.description||item.description||'',author:parsed.author||item.author||'',sourceName:'Steam Workshop · '+item.id,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,workshopId:String(item.id),required:parsed.required?.length?parsed.required:(Array.isArray(item.required)?item.required:[]),workshopMetadata:{id:String(item.id),title:item.title||parsed.name||'',author:item.author||'',description:item.description||'',tags:Array.isArray(item.tags)?item.tags:[],time:item.time||null,gma_crc:item.gma_crc??null,type:item.type||'',size:item.size??item.fileSize??parsed.total,required:Array.isArray(item.required)?item.required:[],preview:item.preview||item.previewUrl||'',format:item.format||'gma'},total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};
+    const record={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random(),name:parsed.name||item.title,description:parsed.description||item.description||'',author:parsed.author||item.author||'',sourceName:'Steam Workshop · '+item.id,version:parsed.version,addonVersion:parsed.addonVersion,steamId:parsed.steamId,workshopId:String(item.id),base:!!parsed.base,required:parsed.required?.length?parsed.required:(Array.isArray(item.required)?item.required:[]),workshopMetadata:{id:String(item.id),title:item.title||parsed.name||'',author:item.author||'',description:item.description||'',tags:Array.isArray(item.tags)?item.tags:[],time:item.time||null,gma_crc:item.gma_crc??null,type:item.type||'',size:item.size??item.fileSize??parsed.total,required:Array.isArray(item.required)?item.required:[],preview:item.preview||item.previewUrl||'',format:item.format||'gma'},total:parsed.total,fileCount:parsed.files.length,files:parsed.files,importedAt:Date.now(),enabled:false};
     setWorkshopStatus('Saving '+record.name+' to your in-game addon library…');
     await installAddon(record);
     await refreshList();
@@ -555,10 +557,12 @@ async function parseExtractedZip(buffer){
   return {name:'Imported GMod ZIP',description:'Extracted addon files imported from a ZIP archive.',author:'',version:1,addonVersion:1,steamId:'0',required:[],files,total};
 }
 // Parsing, decompression and CRC checks run off the main thread so the page stays responsive.
+let cancelImport=null,cancelled=false;
 function readGMA(buffer){
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('./gma-worker.js',import.meta.url),{type:'module'});
-    const done=(error,value)=>{worker.terminate();error?reject(error):resolve(value);};
+    const done=(error,value)=>{worker.terminate();cancelImport=null;error?reject(error):resolve(value);};
+    cancelImport=()=>done(new Error('Cancelled.'));
     worker.onmessage=({data})=>data.error?done(new Error(data.error)):done(null,data.parsed);
     worker.onerror=event=>done(new Error(event.message||'The GMA reader stopped, possibly out of memory.'));
     worker.postMessage(buffer,[buffer]);
@@ -598,26 +602,78 @@ folderInput?.addEventListener('change',async()=>{
   folderInput.value='';
   refreshList();
 });
+// A .vpk set (game content). Its files back up every addon, as mounted game content does in GMod.
+async function importVPK(dir,parts){
+  const files=await openVPK(dir,parts);
+  let chosen=[...files.values()],partial='';
+  if(chosen.reduce((sum,file)=>sum+file.size,0)>200*1024*1024){
+    // Too big to keep in the browser: take what installed addons and their maps still lack.
+    const wanted=new Set();
+    for(const addon of await transact('readonly',s=>s.getAll())){
+      if(addon.base)continue;
+      const manifest=await manifestOf(addon);
+      manifest.missing.forEach(path=>wanted.add(path));
+      for(const map of manifest.maps){
+        try{
+          const file=addon.files.find(entry=>entry.path===map.path);
+          const bsp=parseBSP(file.data instanceof Blob?await file.data.arrayBuffer():file.data instanceof ArrayBuffer?file.data:file.data.slice().buffer);
+          bsp.props.forEach(prop=>wanted.add(prop.model));
+          for(const name of bsp.groups.keys())wanted.add('materials/'+name+'.vmt');
+        }catch(error){console.warn('Map not scanned:',map.path,error.message);}
+      }
+    }
+    chosen=await pickNeeded(files,wanted);
+    partial=' Only the files your installed addons are missing were taken; import the addon first, then this VPK.';
+    if(!chosen.length)throw new Error('This VPK is too big to import whole, and holds nothing your installed addons are missing.');
+  }
+  const data=[];let total=0;
+  for(const [index,file] of chosen.entries()){
+    if(cancelled)throw new Error('Cancelled.');
+    total+=file.size;if(total>250*1024*1024)throw new Error('The needed files exceed the 250 MB safety limit.');
+    if(index%100===0)statusBox.textContent='Reading '+dir.name+': '+index+' of '+chosen.length+' files…';
+    data.push({path:file.path,size:file.size,data:(await file.read()).buffer});
+  }
+  const name=dir.name.replace(/(_dir)?\.vpk$/i,'');
+  return await importParsed({name,description:'Game content from a VPK.',author:'',version:1,addonVersion:1,steamId:'0',required:[],base:true,files:data,total},dir.name)+partial;
+}
+const cancelButton=document.getElementById('gma-cancel');
+cancelButton?.addEventListener('click',()=>{cancelled=true;cancelImport?.();});
 // Every chosen file is installed on its own; a bad one does not stop the others.
 fileInput?.addEventListener('change',async()=>{
   const chosen=[...fileInput.files||[]];if(!chosen.length)return;
-  importButton.disabled=true;
+  importButton.disabled=true;cancelled=false;if(cancelButton)cancelButton.hidden=false;
   const messages=[];
   const attempt=async(name,work)=>{
+    if(cancelled)return;
     statusBox.textContent='Reading '+name+'…';
     try{messages.push(await work());}
     catch(error){messages.push('Import failed ('+name+'): '+(error?.message||String(error)));}
   };
-  for(const file of chosen){
-    await attempt(file.name,async()=>{
-      if(/\.gma$/i.test(file.name))return importGMA(await file.arrayBuffer(),file.name);
-      if(!/\.zip$/i.test(file.name))throw new Error('Choose .gma files or standard .zip files.');
+  // Files are told apart by what is inside them; the name is only the fallback.
+  const kinds=new Map();
+  for(const file of chosen)kinds.set(file,detectType(new Uint8Array(await file.slice(0,16).arrayBuffer()),file.name));
+  const parts=chosen.filter(file=>/_\d{3}\.vpk$/i.test(file.name));
+  const work=chosen.filter(file=>!parts.includes(file));
+  if(!work.length&&parts.length)messages.push('Choose the _dir.vpk file together with its numbered parts.');
+  for(const [index,file] of work.entries()){
+    const label=file.name+(work.length>1?' ('+(index+1)+' of '+work.length+')':'');
+    await attempt(label,async()=>{
+      const kind=kinds.get(file);
+      if(kind==='vpk')return importVPK(file,parts.filter(part=>part.name.toLowerCase().startsWith(file.name.toLowerCase().replace(/(_dir)?\.vpk$/,'')+'_')));
+      if(kind==='gma')return importGMA(await file.arrayBuffer(),file.name);
+      if(kind==='bsp'){
+        const data=await file.arrayBuffer(),name=file.name.replace(/\.[^.]*$/,'');
+        return importParsed({name,description:'A single imported map.',author:'',version:1,addonVersion:1,steamId:'0',required:[],files:[{path:'maps/'+name+'.bsp',size:data.byteLength,data}],total:data.byteLength},file.name);
+      }
+      if(kind!=='zip')throw new Error('Choose .gma, .zip, .vpk or .bsp files.');
       const parsed=await parseExtractedZip(await file.arrayBuffer());
       if(!parsed.archives)return importParsed(parsed,file.name+' · extracted ZIP');
       for(const inner of parsed.archives)await attempt(inner.path,()=>importGMA(inner.data,inner.path.split('/').pop()));
       return 'Finished '+file.name+'.';
     });
   }
+  if(cancelled)messages.push('Cancelled. Addons already finished stay installed.');
+  if(cancelButton)cancelButton.hidden=true;
   statusBox.textContent=messages.join(' ')+' Open INSTALLED to inspect.';
   importButton.disabled=false;fileInput.value='';
   refreshList();

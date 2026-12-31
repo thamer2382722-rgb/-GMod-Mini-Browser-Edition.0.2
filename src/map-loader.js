@@ -235,7 +235,7 @@ export function mapFromScene(scene, visual, { id, renderer = null, spawn = null 
     if (!object.isMesh) return;
     object.castShadow = true;
     object.receiveShadow = true;
-    collisionMeshes.push(object);
+    if (!object.userData.noCollide) collisionMeshes.push(object);
 
     const materials = Array.isArray(object.material)
       ? object.material

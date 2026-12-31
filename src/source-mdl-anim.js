@@ -1,8 +1,11 @@
-// Animation sequences stored inside a Source v44-49 .mdl (not in external .ani blocks).
+// Animation sequences of a Source v44-49 .mdl, including blocks kept in its .ani file.
 import * as THREE from 'three';
 
-export function parseSequences(buffer) {
-  const view = new DataView(buffer), bytes = new Uint8Array(buffer);
+export function parseSequences(buffer, ani = null) {
+  const main = { view: new DataView(buffer), bytes: new Uint8Array(buffer) };
+  const external = ani && { view: new DataView(ani), bytes: new Uint8Array(ani) };
+  // The readers below work on whichever file holds the data being decoded.
+  let { view, bytes } = main;
   const i32 = (o) => view.getInt32(o, true), i16 = (o) => view.getInt16(o, true), f32 = (o) => view.getFloat32(o, true);
   const half = (o) => {
     const h = view.getUint16(o, true), e = (h >> 10) & 31, m = h & 1023, s = h >> 15 ? -1 : 1;
@@ -13,7 +16,7 @@ export function parseSequences(buffer) {
   for (let i = 0; i < i32(156); i++) {
     const o = i32(160) + 216 * i;
     const vec = (at) => [f32(o + at), f32(o + at + 4), f32(o + at + 8)];
-    bones.push({ pos: vec(32), quat: [...vec(44), f32(o + 56)], rot: vec(60), posScale: vec(72), rotScale: vec(84) });
+    bones.push({ name: text(o + i32(o)).toLowerCase(), pos: vec(32), quat: [...vec(44), f32(o + 56)], rot: vec(60), posScale: vec(72), rotScale: vec(84) });
   }
   const quat48 = (o) => {
     const z = view.getUint16(o + 4, true);
@@ -50,8 +53,14 @@ export function parseSequences(buffer) {
       index = i32(desc + sectionOffset + 8 * section + 4);
     }
     const pose = bones.map((b) => delta ? { pos: [0, 0, 0], quat: [0, 0, 0, 1] } : { pos: b.pos, quat: b.quat });
-    if (block) return pose; // external animation blocks are not supported
-    for (let p = desc + index; ;) {
+    let start = desc + index;
+    if (block) {
+      // studiohdr: numanimblocks 352, animblockindex 356; each block is {datastart, dataend}.
+      if (!external || block < 0 || block >= i32(352)) return pose;
+      start = i32(i32(356) + 8 * block) + index;
+      ({ view, bytes } = external);
+    }
+    for (let p = start; p >= 0 && p + 4 <= bytes.length;) {
       const bone = bytes[p], flags = bytes[p + 1], next = i16(p + 2);
       if (bone === 255 || !bones[bone]) break;
       const b = bones[bone];
@@ -75,6 +84,7 @@ export function parseSequences(buffer) {
       if (!next) break;
       p += next;
     }
+    ({ view, bytes } = main);
     return pose;
   }
 
@@ -85,7 +95,7 @@ export function parseSequences(buffer) {
     const desc = i32(184) + 100 * animation;
     const frames = i32(desc + 16), fps = f32(desc + 8) || 30;
     sequences.push({
-      name: text(o + i32(o + 4)), loop: Boolean(i32(o + 12) & 1), frames, fps,
+      name: text(o + i32(o + 4)), activity: i32(o + 8) ? text(o + i32(o + 8)).toUpperCase() : '', bones, loop: Boolean(i32(o + 12) & 1), frames, fps,
       duration: Math.max(frames - 1, 1) / fps,
       pose: (frame) => framePose(desc, frame)
     });
@@ -93,27 +103,34 @@ export function parseSequences(buffer) {
   return sequences;
 }
 
-/** AnimationClips for a skeleton whose bones are in the model's bone order. */
-export function buildClips(buffer, bones) {
+/**
+ * AnimationClips for a skeleton in the model's bone order. A shared animation model
+ * ($includemodel) has its own bone order, so pass match to map its bones by name.
+ */
+export function buildClips(buffer, bones, { ani = null, match = false } = {}) {
   const clips = new Map();
-  for (const sequence of parseSequences(buffer)) {
+  const byName = match && new Map(bones.map((bone) => [bone.name.toLowerCase(), bone]));
+  for (const sequence of parseSequences(buffer, ani)) {
+    const targets = match ? sequence.bones.map((bone) => byName.get(bone.name)) : bones;
     const count = Math.max(sequence.frames, 2);
     const times = new Float32Array(count);
-    const positions = bones.map(() => new Float32Array(count * 3));
-    const rotations = bones.map(() => new Float32Array(count * 4));
+    const positions = targets.map(() => new Float32Array(count * 3));
+    const rotations = targets.map(() => new Float32Array(count * 4));
     for (let f = 0; f < count; f++) {
       times[f] = f / sequence.fps;
       sequence.pose(Math.min(f, sequence.frames - 1)).forEach((bone, i) => {
-        if (!bones[i]) return;
+        if (!targets[i]) return;
         positions[i].set(bone.pos, f * 3);
         rotations[i].set(bone.quat, f * 4);
       });
     }
-    const tracks = bones.flatMap((bone, i) => [
+    const tracks = targets.flatMap((bone, i) => !bone ? [] : [
       new THREE.VectorKeyframeTrack(bone.uuid + '.position', times, positions[i]),
       new THREE.QuaternionKeyframeTrack(bone.uuid + '.quaternion', times, rotations[i])
     ]);
-    clips.set(sequence.name.toLowerCase(), { clip: new THREE.AnimationClip(sequence.name, -1, tracks), loop: sequence.loop, duration: sequence.duration });
+    const clip = new THREE.AnimationClip(sequence.name, -1, tracks);
+    clip.userData = { activity: sequence.activity };
+    clips.set(sequence.name.toLowerCase(), { clip, loop: sequence.loop, duration: sequence.duration, activity: sequence.activity });
   }
   return clips;
 }

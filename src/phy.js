@@ -79,3 +79,24 @@ export function parsePHY(buffer) {
   if (solids.length !== count || solids.some((solid) => !solid)) throw new Error('.phy text does not describe every solid.');
   return { solids, joints, pairs };
 }
+
+/**
+ * Hull points in model space. A prop's hulls are stored relative to a bone whose turn
+ * varies between models, so each candidate transform is tried against the visible
+ * model's bounds. Returns null when none fits, and the caller uses a box.
+ * bounds = [min, max]; transforms = functions of [x, y, z].
+ */
+export function fitHulls(hulls, bounds, transforms) {
+  const size = Math.max(...bounds[0].map((min, i) => bounds[1][i] - min), 1);
+  let best = null;
+  for (const transform of transforms) {
+    const moved = hulls.map((hull) => hull.vertices.map(transform));
+    const points = moved.flat();
+    const error = Math.max(...[0, 1, 2].flatMap((i) => [
+      Math.abs(Math.min(...points.map((p) => p[i])) - bounds[0][i]),
+      Math.abs(Math.max(...points.map((p) => p[i])) - bounds[1][i])
+    ])) / size;
+    if (error < 0.3 && (!best || error < best.error)) best = { error, hulls: moved };
+  }
+  return best?.hulls || null;
+}
